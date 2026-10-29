@@ -166,3 +166,19 @@ def feather(m: np.ndarray, sigma: float) -> np.ndarray:
     if sigma < 0.5:
         return m
     return cv2.GaussianBlur(m, (0, 0), sigma)
+
+
+def detect_cached(rgb: np.ndarray, ctx=None) -> list[Face]:
+    """detect() có cache trong phiên: các bước chỉ đổi màu (da, phong cách…) không làm thay đổi vị trí khuôn mặt nên
+    dùng lại kết quả; khoá cache là ảnh thu nhỏ 32×32 lượng tử hoá (đổi hình học -> khoá khác -> phát hiện lại)."""
+    if ctx is None:
+        return detect(rgb)
+    small = cv2.resize(cv2.cvtColor(np.ascontiguousarray(rgb, dtype=np.float32), cv2.COLOR_RGB2GRAY), (32, 32),
+                       interpolation=cv2.INTER_AREA)
+    key = (rgb.shape[:2], ((small * 12).astype(np.uint8)).tobytes())
+    cache = ctx.shared.setdefault("faces", {})
+    if key not in cache:
+        if len(cache) > 16:
+            cache.clear()
+        cache[key] = detect(rgb)
+    return cache[key]

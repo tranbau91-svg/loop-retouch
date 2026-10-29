@@ -95,7 +95,7 @@ class SkinOp(Operation):
     def analyze(self, rgb, p, ctx):
         if not F.available():
             raise OpError("Thiếu mô hình Face Landmarker (face_landmarker.task) – không retouch da được.")
-        faces = F.detect(rgb)
+        faces = F.detect_cached(rgb, ctx)
         if not faces:
             raise OpError("Không tìm thấy khuôn mặt đủ lớn để retouch da.")
         return faces[:1] if p["faces"] == "largest" else faces

@@ -17,6 +17,7 @@ from .widgets import CompareView, LatestOnlyRunner, run_task, to_qimage
 
 log = logging.getLogger(__name__)
 IMG_FILTER = "Ảnh (" + " ".join(f"*{e} *{e.upper()}" for e in sorted(SUPPORTED_EXTS)) + ")"
+CHOICE_VI = {"all": "Tất cả", "largest": "Lớn nhất / người chính"}
 SLIDER_SCALE = 100   # QSlider chỉ nhận số nguyên -> nhân tham số với hệ số này
 
 
@@ -149,7 +150,7 @@ class RetouchPanel(QWidget):
             elif p.kind == "choice":
                 w = QComboBox()
                 for c in p.choices:
-                    w.addItem(str(c), c)
+                    w.addItem(CHOICE_VI.get(c, str(c)), c)
                 w.currentIndexChanged.connect(lambda _i, op=op, p=p: self._changed(op, p, self.widgets[(op.key, p.name)].currentData()))
                 form.addRow(p.label, w)
             elif p.kind == "file":
