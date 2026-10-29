@@ -87,22 +87,43 @@ class SkinOp(Operation):
         Param("brightness", "Sáng da", 0.0, -50.0, 50.0, section="Da", tip="Giới hạn tối đa +6 L* để giữ da tự nhiên"),
         Param("faces", "Áp dụng cho", "all", kind="choice", choices=("all", "largest"), section="Khuôn mặt",
               analysis=True),
+        Param("body", "Mịn da toàn thân (cổ, vai, tay)", 0.0, 0.0, 100.0, section="Da toàn thân",
+              tip="Cần mô hình Selfie Multiclass; chỉ tác động vùng da người, không đụng quần áo/tóc/nền"),
     )
+    FACE_KEYS = ("smooth", "texture", "blemish", "even_tone", "dark_circles", "shine", "brightness")
 
     def is_identity(self, p):
-        return all(p[k] == 0 for k in ("smooth", "texture", "blemish", "even_tone", "dark_circles", "shine", "brightness"))
+        return all(p[k] == 0 for k in self.FACE_KEYS) and p["body"] == 0
+
+    def analysis_key(self, p):
+        return (("faces", p["faces"]), ("body_on", p["body"] > 0))
 
     def analyze(self, rgb, p, ctx):
-        if not F.available():
-            raise OpError("Thiếu mô hình Face Landmarker (face_landmarker.task) – không retouch da được.")
-        faces = F.detect_cached(rgb, ctx)
-        if not faces:
-            raise OpError("Không tìm thấy khuôn mặt đủ lớn để retouch da.")
-        return faces[:1] if p["faces"] == "largest" else faces
+        from ...vision import body as B
+        face_on = any(p[k] != 0 for k in self.FACE_KEYS)
+        faces, body = [], None
+        if face_on:
+            if not F.available():
+                raise OpError("Thiếu mô hình Face Landmarker (face_landmarker.task) – không retouch da được.")
+            faces = F.detect_cached(rgb, ctx)
+            if not faces:
+                raise OpError("Không tìm thấy khuôn mặt đủ lớn để retouch da.")
+            faces = faces[:1] if p["faces"] == "largest" else faces
+        if p["body"] > 0:
+            if not B.seg_available():
+                raise OpError("Thiếu mô hình Selfie Multiclass – không làm mịn da toàn thân được.")
+            seg = B.segment(rgb)
+            body = np.clip(seg["body_skin"] - 0.5 * seg.get("clothes", 0), 0, 1).astype(np.float32)
+        return {"faces": faces, "body": body}
 
-    def apply(self, rgb, p, faces):
+    def apply(self, rgb, p, state):
+        if isinstance(state, list):            # tương thích: state là danh sách khuôn mặt
+            state = {"faces": state, "body": None}
+        faces = state["faces"]
         out = np.array(rgb, dtype=np.float32, copy=True)
         h, w = rgb.shape[:2]
+        if state["body"] is not None and p["body"] > 0:
+            out = self._body(out, state["body"], faces, p["body"] / 100.0)
         for face in faces:
             x0, y0, x1, y1 = face.bbox_px(w, h)
             if x1 - x0 < 8 or y1 - y0 < 8:
@@ -110,6 +131,36 @@ class SkinOp(Operation):
             pts = face.px(w, h) - np.array([x0, y0], np.float32)
             fw = face.width_px(w, h)
             out[y0:y1, x0:x1] = self._retouch(out[y0:y1, x0:x1], pts, fw, p)
+        return out
+
+    def _body(self, img, mask_small, faces, k):
+        """Da cổ/vai/tay: guided filter trên L*, a*, b* trong mặt nạ da người (mặt do bước khuôn mặt xử lý riêng)."""
+        h, w = img.shape[:2]
+        m = cv2.resize(mask_small, (w, h), interpolation=cv2.INTER_LINEAR)
+        m = cv2.GaussianBlur(m, (0, 0), max(1.0, 0.002 * max(h, w)))
+        for f in faces:                       # tránh xử lý chồng lên vùng mặt
+            x0, y0, x1, y1 = f.bbox_px(w, h, pad=0.0)
+            m[y0:y1, x0:x1] *= 0.0
+        ys, xs = np.nonzero(m > 0.02)
+        if len(ys) == 0:
+            return img
+        y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        crop = img[y0:y1, x0:x1]
+        mm = m[y0:y1, x0:x1]
+        scale = faces[0].width_px(w, h) if faces else 0.12 * max(h, w)
+        lab = rgb_to_lab(crop)
+        L = lab[..., 0]
+        base = cv2.GaussianBlur(L, (0, 0), max(0.7, 0.0045 * scale))
+        fine = L - base
+        sm = _guided(base, base, 0.06 * scale, 30.0)
+        a_s = _guided(base, lab[..., 1], 0.06 * scale, 25.0)
+        b_s = _guided(base, lab[..., 2], 0.06 * scale, 25.0)
+        wgt = (mm * k)
+        newL = L + ((sm + fine) - L) * wgt
+        new = lab_to_rgb(np.dstack([np.clip(newL, 0, 100), lab[..., 1] + (a_s - lab[..., 1]) * wgt * 0.7,
+                                    lab[..., 2] + (b_s - lab[..., 2]) * wgt * 0.7]).astype(np.float32))
+        out = img.copy()
+        out[y0:y1, x0:x1] = np.where((mm > 0.02)[..., None], np.clip(np.nan_to_num(new), 0, 1), crop)
         return out
 
     # ------------------------------------------------------------------ xử lý một khuôn mặt
@@ -208,7 +259,8 @@ class SkinOp(Operation):
         touched = F.dilate(np.maximum(skin, under_eye_mask(hw, pts, fw) if p["dark_circles"] > 0 else 0), 2) > 1e-3
         return np.where(touched[..., None], out, crop)
 
-    def describe(self, p, faces):
+    def describe(self, p, state):
+        faces = state["faces"] if isinstance(state, dict) else state
         n = len(faces) if faces else 0
         lines = super().describe(p, faces)
         return [lines[0] + f" · {n} khuôn mặt"] if lines else []

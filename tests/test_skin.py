@@ -127,3 +127,19 @@ def test_real_portrait():
     assert faces
     out = OP.apply(rgb, OP.validate({"smooth": 60, "blemish": 60}), faces)
     assert out.shape == rgb.shape and np.all(np.isfinite(out))
+
+
+def test_body_skin_only_inside_segment(monkeypatch):
+    from loop_style.vision import body as B
+    rng = np.random.default_rng(3)
+    img = np.clip(np.array([0.85, 0.66, 0.56], np.float32) + rng.normal(0, 0.03, (300, 400, 3)).astype(np.float32), 0, 1)
+    seg = np.zeros((300, 400), np.float32)
+    seg[:, :200] = 1.0                                     # nửa trái là "da người", nửa phải là quần áo/nền
+    monkeypatch.setattr(B, "seg_available", lambda: True)
+    monkeypatch.setattr(B, "segment", lambda rgb, **k: {"body_skin": seg, "clothes": 1 - seg})
+    op = SkinOp()
+    p = op.validate({"body": 100})
+    out = op.apply(img, p, op.analyze(img, p, None))
+    assert np.array_equal(out[:, 230:], img[:, 230:])      # ngoài vùng da giữ nguyên tuyệt đối
+    mid = lambda x: (cv2.GaussianBlur(_L(x), (0, 0), 2) - cv2.GaussianBlur(_L(x), (0, 0), 12))[20:280, 20:170].std()  # noqa: E731
+    assert mid(out) < 0.7 * mid(img)
