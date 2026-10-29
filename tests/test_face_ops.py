@@ -124,7 +124,8 @@ def test_eye_white_brightens_sclera_only(face_img):
 def test_pipeline_order_and_errors(face_img):
     img, face = face_img
     s = EditSession(LoadedImage(rgb=img, path="/x.jpg"), default_ops())
-    assert [o.key for o in s.ops][2:5] == ["face_shape", "skin", "features"]
+    keys = [o.key for o in s.ops]
+    assert keys.index("face_shape") < keys.index("cleanup") < keys.index("skin") < keys.index("features")
     s.set("face_shape", {"slim": 50})
     s.set("skin", {"smooth": 50})
     s.set("features", {"teeth": 50})

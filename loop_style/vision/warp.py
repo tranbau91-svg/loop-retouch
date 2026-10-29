@@ -55,6 +55,7 @@ class Field:
     kernels: list = field(default_factory=list)
     roi: tuple[float, float, float, float] | None = None   # (x0, y0, x1, y1) chuẩn hoá theo (w, h)
     scale: float = 1.0                                     # hệ số an toàn sau kiểm tra gập ảnh
+    person: int = 0                                        # chỉ số người (với biến dạng cơ thể)
 
     def is_empty(self) -> bool:
         return not self.kernels or self.scale <= 0

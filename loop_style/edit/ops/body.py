@@ -11,6 +11,7 @@ import numpy as np
 
 from ...engine import _pchip
 from ...vision import body as B
+from ...vision.inpaint import inpaint, lama_available
 from ...vision.warp import Field, Squeeze, VerticalMap, apply_field, make_safe
 from .base import Operation, OpError, Param
 
@@ -39,6 +40,25 @@ def _plateau(y, a, b, r):
     up = np.clip((y - (a - r)) / r, 0, 1)
     down = np.clip(((b + r) - y) / r, 0, 1)
     return (0.5 - 0.5 * np.cos(np.pi * up)) * (0.5 - 0.5 * np.cos(np.pi * down))
+
+
+def warp_with_bg_repair(img: np.ndarray, f: Field, person_mask_small: np.ndarray) -> np.ndarray:
+    """Biến dạng chỉ áp lên người; nền trong vùng tác động lấy từ ảnh đã xoá người bằng LaMa (không bị co/cong).
+    Ngoài ROI và nơi biến dạng = 0 kết quả trùng ảnh gốc."""
+    h, w = img.shape[:2]
+    side = max(h, w)
+    x0, y0, x1, y1 = f.roi_px(w, h)
+    warped = apply_field(img, f)
+    m0 = (cv2.resize(person_mask_small, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5).astype(np.float32)
+    m1 = apply_field(np.repeat(m0[..., None], 3, axis=2), f)[..., 0]
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * max(1, int(0.006 * side)) + 1,) * 2)
+    # xoá TOÀN BỘ người để mép vùng lấp đều là nền (nếu chỉ xoá dải eo, màu áo ở trên/dưới sẽ lan vào nền)
+    hole = cv2.dilate(m0, k)
+    bg = inpaint(img, hole, "lama")
+    alpha = cv2.GaussianBlur(cv2.dilate(m1, np.ones((3, 3), np.uint8)), (0, 0), max(1.0, 0.0015 * side))[..., None]
+    out = warped.copy()
+    out[y0:y1, x0:x1] = warped[y0:y1, x0:x1] * alpha[y0:y1, x0:x1] + bg[y0:y1, x0:x1] * (1 - alpha[y0:y1, x0:x1])
+    return out
 
 
 def body_fields(rgb, people, target_idx, p, notes) -> list[Field]:
@@ -114,6 +134,7 @@ def body_fields(rgb, people, target_idx, p, notes) -> list[Field]:
         x0 = float(np.min(cx - hw)) / w
         x1 = float(np.max(cx + hw)) / w
         f = Field(ks, roi=(max(0, x0), max(0, ys[0] / h), min(1, x1), min(1, ys[-1] / h)))
+        f.person = ti
         fields.append(make_safe(f, w, h))
     return fields
 
@@ -129,6 +150,8 @@ class BodyOp(Operation):
               analysis=True),
         Param("protect_lines", "Bảo vệ nền có đường thẳng / người bên cạnh", True, kind="bool", section="Người",
               analysis=True),
+        Param("repair_bg", "Sửa nền bằng AI (LaMa) thay vì co giãn nền", True, kind="bool", section="Người",
+              tip="Nền quanh người không bị cong; cần mô hình LaMa, chậm hơn"),
     )
 
     def is_identity(self, p):
@@ -148,17 +171,22 @@ class BodyOp(Operation):
         fields = body_fields(rgb, people, idx, p, notes)
         if not fields:
             raise OpError(notes[0] if notes else "Không chỉnh được dáng cơ thể cho ảnh này.")
-        return {"fields": fields, "notes": notes, "people": len(people)}
+        masks = [people[f.person].mask for f in fields]
+        return {"fields": fields, "notes": notes, "people": len(people), "masks": masks}
 
     def apply(self, rgb, p, state):
         out = rgb
-        for f in state["fields"]:
-            out = apply_field(out, f)
+        repair = p["repair_bg"] and lama_available()
+        for f, m in zip(state["fields"], state.get("masks", [None] * len(state["fields"]))):
+            out = warp_with_bg_repair(out, f, m) if repair and m is not None else apply_field(out, f)
         return out if out is not rgb else np.array(rgb, dtype=np.float32)
 
     def describe(self, p, state):
         lines = super().describe(p, state)
         if lines and state:
+            if p["repair_bg"]:
+                lines.append("  Nền quanh người: " + ("sửa bằng LaMa (AI)" if lama_available()
+                                                      else "co giãn (chưa có mô hình LaMa)"))
             lines += ["  ⚠ " + n for n in state["notes"]]
             if any(f.scale < 1 for f in state["fields"]):
                 lines.append("  ⚠ Đã tự giảm biên độ để tránh gập/méo ảnh.")

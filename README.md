@@ -72,11 +72,16 @@ Dòng lệnh (tự động hoá / xử lý hàng loạt):
 4. “Xuất ảnh này…” (độ phân giải gốc) hoặc “Xuất cả bộ (cùng thiết lập)…” – mỗi ảnh được phân tích lại (mặt, dáng người)
    nhưng dùng chung thông số. Tuỳ chọn “Xoá vị trí GPS khi xuất”.
 
+5. **Xoá vật thừa (cọ)**: mở nhóm “Xoá vật thừa (cọ)” → tích “Bật cọ” → tô lên ảnh bên phải → vùng tô được lấp bằng
+   LaMa (AI) hoặc Telea. “Bỏ nét cuối” / “Xoá hết nét” / Hoàn tác đều dùng được.
+6. **Tóc con / tóc bay**, **Vải & phông nền** (làm phẳng nếp nhăn – giữ ren/thêu), và tuỳ chọn **Sửa nền bằng AI** khi
+   thon người (nền quanh người không bị cong).
+
 Các nhóm biến dạng (dáng mặt, dáng cơ thể, kéo chân) mặc định tắt và bị giới hạn biên độ. Chi tiết, giới hạn và kết
 quả kiểm thử: [docs/RETOUCH_REPORT.md](docs/RETOUCH_REPORT.md).
 
-Mô hình AI dùng cho Retouch (offline): YuNet + Face Landmarker (dùng chung với Loop AI Culling), Pose Landmarker heavy
-và Selfie Multiclass (trong `~/Library/Application Support/LoopStyleLearning/models/`).
+Mô hình AI dùng cho Retouch (offline): YuNet + Face Landmarker (dùng chung với Loop AI Culling), Pose Landmarker heavy,
+Selfie Multiclass và LaMa big-lama (trong `~/Library/Application Support/LoopStyleLearning/models/`; LaMa chạy trên MPS).
 
 ## 3. Cơ chế học phong cách (đúng như đang chạy)
 
@@ -147,9 +152,10 @@ loop_style/storage.py      SQLite
 loop_style/library.py      nghiệp vụ: nhập, phân tích, loại mẫu, sao lưu/khôi phục, tìm lại ảnh
 loop_style/engine.py       StyleTransferEngine (+ TraditionalBackend, AdjustmentPlan)
 loop_style/describe.py     diễn giải tiếng Việt
-loop_style/edit/           phiên chỉnh sửa non-destructive: session, history, ops/ (body, face_shape, skin,
-                           features, style, lut, light_color)
-loop_style/vision/         face (Face Landmarker), body (Pose, segmentation, LSD), warp (liquify chống gập)
+loop_style/edit/           phiên chỉnh sửa non-destructive: session, history, ops/ (body, face_shape, cleanup,
+                           skin, features, fabric, style, lut, light_color)
+loop_style/vision/         face (Face Landmarker), body (Pose, segmentation, LSD), warp (liquify chống gập),
+                           inpaint (LaMa / Telea)
 loop_style/ui/             giao diện PySide6 (retouch_panel.py = tab ④)
 tests/                     pytest (ảnh tổng hợp, chạy offline)
 docs/TEST_REPORT.md        báo cáo kiểm thử

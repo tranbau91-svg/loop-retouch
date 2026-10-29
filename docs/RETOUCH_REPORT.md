@@ -1,4 +1,4 @@
-# Loop AI Retouch – Báo cáo Giai đoạn 1 → 4
+# Loop AI Retouch – Báo cáo Giai đoạn 1 → 5
 
 Thực hiện đêm 2026-10-29 (21:53 → 22:30, +07) theo uỷ quyền của người dùng. Mỗi giai đoạn: viết code → chạy toàn bộ test →
 kiểm tra trực quan trên ảnh thật (chỉ trên máy, kết quả trong thư mục tạm, không đưa ảnh khách vào dự án) → commit.
@@ -87,3 +87,42 @@ toàn cảnh (thêm dò lại theo khuôn mặt YuNet); **kéo chân khi không 
 | 5 | Inpainting (LaMa ONNX hoặc CoreML) để: sửa nền sau khi thon người, xoá tóc con, nếp nhăn phông/váy, xoá vật thừa | Không tăng RAM > 5 GB ở 24 MP; vùng sửa không lộ vệt lặp; cần đánh giá license mô hình |
 | 6 | Plugin GFPGAN (venv riêng, Apache-2.0) cho mặt mờ/nhỏ; kiểm tra giữ nhận dạng bằng SFace | Độ tương đồng SFace trước/sau ≥ ngưỡng; tắt mặc định; thiếu plugin không crash |
 | + | Preset retouch lưu thành hồ sơ (dùng lại kho SQLite), áp cho cả bộ, xuất XMP | Cùng preset cho kết quả nhất quán giữa các ảnh của một bộ |
+
+
+---
+
+## Giai đoạn 5 – Inpainting (2026-10-29, sau khi bạn duyệt “Start phase 5”)
+
+**Mô hình:** LaMa big-lama (Apache-2.0, TorchScript từ bản phát hành GitHub của IOPaint `Sanster/models`), 196 MB,
+SHA-256 `344c77bbcb158f17dd143070d1e789f38a66c04202311ae3a258ef66667a9ea9`, đặt trong
+`~/Library/Application Support/LoopStyleLearning/models/`. Chạy bằng torch 2.14 có sẵn trên **MPS** (lỗi thì tự về CPU).
+Không cài/nâng cấp thư viện nào.
+
+| Tính năng | Cách làm | AI / truyền thống |
+|---|---|---|
+| Cọ xoá vật thừa | Tô trên ảnh bên phải (tab ④ → “Xoá vật thừa (cọ)” → Bật cọ); nét cọ lưu trong tham số → Undo/Redo, lưu phiên, xuất cả bộ đều dùng được | LaMa cho vùng lớn, Telea cho vùng mảnh (tự chọn) |
+| Sửa nền khi thon người | Biến dạng chỉ áp lên người; nền trong vùng tác động lấy từ “tấm nền sạch” (LaMa xoá toàn bộ người) → cột/cửa không còn bị cong | Pose mask + LaMa |
+| Xoá tóc con bay ra nền | Mặt nạ tóc (Selfie Multiclass) + top-hat/black-hat tìm sợi mảnh ngoài khối tóc, trên nền → Telea | Segmenter (AI) + truyền thống |
+| Làm phẳng nếp nhăn trang phục / phông | Giảm dải tần trung (nếp nhăn), bảo vệ cạnh sắc và **vải có hoa văn (ren, thêu, kim sa)**; tối đa 75% | Segmenter (AI) + truyền thống |
+
+**Đã xác minh:** 110/110 test đạt (gồm LaMa thật trên MPS và 2 ảnh thật). LaMa: nạp lần đầu 4 s, mỗi lần lấp 0,37 s
+(vùng 1600×1100), RAM tiến trình ~0,8 GB. Xoá nhẫn trên tay trong ảnh chân dung thật: sạch, không lộ vệt.
+Thon eo có sửa nền: nền ngoài người giữ nguyên tuyệt đối (test tổng hợp có cột thẳng). 24 MP: cọ + tóc + vải xuất 7,6 s;
+thon eo + LaMa xuất 3,4 s; RAM đỉnh ≤ 4,6 GB (gồm cả ảnh phóng to dùng để đo).
+
+**Lỗi tìm thấy & đã sửa:** `cv2.inpaint` với float32 cho kết quả sai trên OpenCV 5 (→ dùng 16-bit từng kênh);
+tấm nền sạch chỉ xoá dải eo nên màu áo lan vào nền (→ xoá toàn bộ người); làm phẳng nếp nhăn xoá luôn hoa văn ren áo dài
+(→ bảo vệ vải có hoa văn, giới hạn 75%); dò tóc con trên ảnh 24 MP mất 57 s (→ dò ở ≤ 2048 px, còn < 1 s).
+
+**Chưa xác minh / giới hạn:**
+- Tóc con tối trên nền tối/nhiều chi tiết (cây, hoa) thường KHÔNG được phát hiện; sợi tóc vắt ngang mặt không xử lý.
+  Hiệu quả nhất với phông studio sáng/trơn.
+- Làm phẳng vải ở mức cao làm mất khối nếp gấp tự nhiên (tay áo); vải ren/thêu được giữ nên hiệu quả chủ yếu với satin,
+  lụa, voan, phông. Chưa thử trên váy cưới satin thật.
+- LaMa lấp vùng lớn (> ~25% ảnh) hoặc vùng có cấu trúc phức tạp (chữ, hoa văn lặp) có thể sai; kết quả phóng từ ≤ 1024 px
+  nên vùng lấp mềm hơn xung quanh (đã thêm hạt nhiễu cùng mức để bù).
+- Sửa nền khi thon người phụ thuộc chất lượng mặt nạ người của Pose: tóc xoã, voan mỏng có thể bị cắt viền.
+- Chưa thử RAW, ảnh nhóm đông người, váy cưới xoè rộng thật.
+
+**Tiếp theo đề xuất:** GĐ6 – plugin GFPGAN (venv riêng) cho mặt nhỏ/mờ, kiểm tra nhận dạng bằng SFace; preset retouch
+lưu thành hồ sơ và áp cả bộ. Tiêu chí: SFace trước/sau ≥ ngưỡng, thiếu plugin không crash, preset cho kết quả nhất quán.

@@ -80,3 +80,27 @@ Mỗi test dùng thư mục dữ liệu tạm (`LOOP_STYLE_HOME`), không đụn
 | `tests/test_ui.py` | 2 | 0 | 0 |
 
 Nội dung kiểm tra, số đo hiệu năng và danh sách lỗi đã sửa: xem `docs/RETOUCH_REPORT.md`.
+
+
+---
+
+# Cập nhật: Loop AI Retouch GĐ5 – 2026-10-29 22:53 (+07)
+
+- Lệnh: `LOOP_TEST_LAMA=1 LOOP_TEST_FACE=<chân dung> LOOP_TEST_BODY=<toàn thân> QT_QPA_PLATFORM=offscreen ~/.venvs/loop-ai-culling/bin/python -m pytest`
+  (LaMa thật chạy trên MPS; không đặt biến môi trường thì 3 test này được bỏ qua, không tính là đạt)
+- **Kết quả thực tế: 110/110 đạt, 0 lỗi, 0 bỏ qua – 33.7 s**
+
+| File test | Đạt | Lỗi | Bỏ qua |
+|---|---|---|---|
+| `tests/test_body.py` | 7 | 0 | 0 |
+| `tests/test_cleanup.py` | 8 | 0 | 0 |
+| `tests/test_edit_session.py` | 12 | 0 | 0 |
+| `tests/test_engine.py` | 15 | 0 | 0 |
+| `tests/test_face_ops.py` | 10 | 0 | 0 |
+| `tests/test_image_io.py` | 7 | 0 | 0 |
+| `tests/test_library.py` | 12 | 0 | 0 |
+| `tests/test_light_color.py` | 22 | 0 | 0 |
+| `tests/test_regions.py` | 3 | 0 | 0 |
+| `tests/test_retouch_ui.py` | 3 | 0 | 0 |
+| `tests/test_skin.py` | 9 | 0 | 0 |
+| `tests/test_ui.py` | 2 | 0 | 0 |

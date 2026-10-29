@@ -104,11 +104,17 @@ def to_qimage(rgb: np.ndarray) -> QImage:
 
 
 class CompareView(QWidget):
-    """Hiển thị Trước/Sau: chế độ chia đôi (kéo thanh giữa), chỉ Trước, chỉ Sau, hoặc đặt cạnh nhau."""
+    """Hiển thị Trước/Sau: chế độ chia đôi (kéo thanh giữa), chỉ Trước, chỉ Sau, hoặc đặt cạnh nhau.
+    Chế độ cọ: tô lên ảnh, phát stroke_finished(điểm chuẩn hoá [[x, y]…], bán kính theo bề rộng ảnh)."""
     MODES = ("split", "before", "after", "side")
+    stroke_finished = Signal(list, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.brush_enabled = False
+        self.brush_radius = 0.01
+        self.overlay_strokes: list = []
+        self._stroke: list = []
         self.before: QImage | None = None
         self.after: QImage | None = None
         self.mode = "split"
@@ -131,8 +137,37 @@ class CompareView(QWidget):
         w, h = img.width() * s, img.height() * s
         return QRectF(area.x() + (area.width() - w) / 2, area.y() + (area.height() - h) / 2, w, h)
 
+    def _image_rect(self) -> QRectF | None:
+        """Khung ảnh “sau” đang hiển thị (nơi tô cọ)."""
+        if self.before is None:
+            return None
+        area = QRectF(self.rect()).adjusted(8, 8, -8, -8)
+        if self.mode == "side":
+            half = QRectF(area.x(), area.y(), area.width() / 2 - 4, area.height())
+            return self._fit(self.after or self.before, half.translated(area.width() / 2 + 4, 0))
+        return self._fit(self.before, area)
+
+    def _draw_strokes(self, p: QPainter):
+        r = self._image_rect()
+        if r is None or not self.brush_enabled:
+            return
+        for st in self.overlay_strokes + ([{"pts": self._stroke, "r": self.brush_radius}] if self._stroke else []):
+            pen = QPen(QColor(255, 60, 60, 120), max(1.0, 2 * st["r"] * r.width()))
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            p.setPen(pen)
+            pts = [QPointF(r.x() + x * r.width(), r.y() + y * r.height()) for x, y in st["pts"]]
+            if len(pts) == 1:
+                p.drawPoint(pts[0])
+            for a, b in zip(pts, pts[1:]):
+                p.drawLine(a, b)
+
     def paintEvent(self, _):
         p = QPainter(self)
+        self._paint(p)
+        self._draw_strokes(p)
+
+    def _paint(self, p: QPainter):
         p.fillRect(self.rect(), QColor("#0d1117"))
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         if self.before is None:
@@ -181,14 +216,36 @@ class CompareView(QWidget):
         self.split = float(np.clip((x - r.x()) / max(r.width(), 1), 0, 1))
         self.update()
 
+    def _norm(self, pos):
+        r = self._image_rect()
+        if r is None or r.width() < 1:
+            return None
+        x, y = (pos.x() - r.x()) / r.width(), (pos.y() - r.y()) / r.height()
+        return [float(np.clip(x, 0, 1)), float(np.clip(y, 0, 1))] if -0.02 <= x <= 1.02 and -0.02 <= y <= 1.02 else None
+
     def mousePressEvent(self, e):
+        if self.brush_enabled:
+            pt = self._norm(e.position())
+            self._stroke = [pt] if pt else []
+            self.update()
+            return
         if self.mode == "split":
             self._drag = True
             self._set_split(e.position().x())
 
     def mouseMoveEvent(self, e):
+        if self.brush_enabled and self._stroke:
+            pt = self._norm(e.position())
+            if pt:
+                self._stroke.append(pt)
+                self.update()
+            return
         if self._drag:
             self._set_split(e.position().x())
 
     def mouseReleaseEvent(self, _):
         self._drag = False
+        if self.brush_enabled and self._stroke:
+            pts, self._stroke = self._stroke, []
+            self.stroke_finished.emit(pts, float(self.brush_radius))
+            self.update()

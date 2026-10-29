@@ -98,6 +98,7 @@ class RetouchPanel(QWidget):
         mrow.addWidget(self.status)
         rv.addLayout(mrow)
         self.compare = CompareView()
+        self.compare.stroke_finished.connect(self._add_stroke)
         rv.addWidget(self.compare, 1)
         self.info = QPlainTextEdit()
         self.info.setReadOnly(True)
@@ -169,6 +170,8 @@ class RetouchPanel(QWidget):
             else:
                 continue
             self.widgets[(op.key, p.name)] = w
+        if op.key == "cleanup":
+            v.addWidget(self._build_brush_controls())
         b = QPushButton(f"Đặt lại “{op.label}”")
         b.clicked.connect(lambda _=False, op=op: self._reset_op(op))
         v.addWidget(b)
@@ -176,6 +179,67 @@ class RetouchPanel(QWidget):
         scroll.setWidget(inner)
         outer.addWidget(scroll)
         return page
+
+    def _build_brush_controls(self) -> QWidget:
+        gb = QGroupBox("Cọ xoá")
+        f = QFormLayout(gb)
+        self.brush_on = QCheckBox("Bật cọ – tô lên ảnh bên phải để xoá")
+        self.brush_on.toggled.connect(self._toggle_brush)
+        f.addRow(self.brush_on)
+        self.brush_size = QSlider(Qt.Horizontal)
+        self.brush_size.setRange(1, 100)
+        self.brush_size.setValue(15)
+        self.brush_size.valueChanged.connect(self._brush_size_changed)
+        f.addRow("Cỡ cọ", self.brush_size)
+        row = QHBoxLayout()
+        b1 = QPushButton("Bỏ nét cuối")
+        b1.clicked.connect(self._undo_stroke)
+        b2 = QPushButton("Xoá hết nét")
+        b2.clicked.connect(self._clear_strokes)
+        row.addWidget(b1)
+        row.addWidget(b2)
+        f.addRow(row)
+        self._brush_size_changed(self.brush_size.value())
+        return gb
+
+    def _brush_size_changed(self, v):
+        if hasattr(self, "compare"):
+            self.compare.brush_radius = 0.002 + 0.058 * (v / 100.0) ** 1.5
+
+    def _toggle_brush(self, on):
+        self.compare.brush_enabled = on
+        if on:
+            self._brush_size_changed(self.brush_size.value())
+        self._refresh_overlay()
+
+    def _refresh_overlay(self):
+        self.compare.overlay_strokes = list(self.session.params["cleanup"]["strokes"]) if self.session else []
+        self.compare.update()
+
+    def _add_stroke(self, pts, radius):
+        if self.session is None or not pts:
+            return
+        strokes = list(self.session.params["cleanup"]["strokes"]) + [{"pts": pts, "r": radius}]
+        self.session.set("cleanup", {"strokes": strokes}, label="Xoá vật thừa: nét cọ mới")
+        self._after_param_change()
+
+    def _undo_stroke(self):
+        if self.session and self.session.params["cleanup"]["strokes"]:
+            self.session.set("cleanup", {"strokes": self.session.params["cleanup"]["strokes"][:-1]},
+                             label="Xoá vật thừa: bỏ nét cuối")
+            self._after_param_change()
+
+    def _clear_strokes(self):
+        if self.session and self.session.params["cleanup"]["strokes"]:
+            self.session.set("cleanup", {"strokes": []}, label="Xoá vật thừa: xoá hết nét")
+            self._after_param_change()
+
+    def _after_param_change(self):
+        self.b_undo.setEnabled(self.session.history.can_undo())
+        self.b_redo.setEnabled(self.session.history.can_redo())
+        self._refresh_overlay()
+        self._save_timer.start()
+        self.request_preview()
 
     @staticmethod
     def _fmt(v: float) -> str:
@@ -230,6 +294,7 @@ class RetouchPanel(QWidget):
             self._loading = False
         self.b_undo.setEnabled(self.session.history.can_undo())
         self.b_redo.setEnabled(self.session.history.can_redo())
+        self._refresh_overlay()
 
     def _changed(self, op, p, value):
         if self._loading or self.session is None:

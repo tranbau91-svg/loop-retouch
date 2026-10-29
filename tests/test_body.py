@@ -71,7 +71,7 @@ def inject(monkeypatch):
 
 
 def _width(img, y):
-    row = img[y, :, 1] < 0.5                                   # áo đỏ có kênh G thấp
+    row = (img[y, :, 0] > 0.6) & (img[y, :, 1] < 0.45)        # chỉ màu áo đỏ (nền có thể có cột xám)
     idx = np.nonzero(row)[0]
     return idx.max() - idx.min() if len(idx) else 0
 
@@ -151,3 +151,22 @@ def test_real_full_body(monkeypatch):
     assert people
     out, _ = run(BodyOp(), rgb, waist=50)
     assert out.shape == rgb.shape
+
+
+def test_background_repair_keeps_lines_straight(inject, monkeypatch):
+    from loop_style.vision import inpaint as I
+    img, people = synthetic_person(lines=True)
+    inject(people)
+    monkeypatch.setattr(body_mod, "lama_available", lambda: True)
+    # LaMa thật cần mô hình 196 MB; trong test thay bằng Telea – kiểm tra phần ghép người/nền, không kiểm tra LaMa
+    monkeypatch.setattr(body_mod, "inpaint", lambda im, m, meth="auto": I.inpaint(im, m, "opencv"))
+    op = BodyOp()
+    p_on = op.validate({"waist": 100, "protect_lines": False, "repair_bg": True})
+    p_off = op.validate({"waist": 100, "protect_lines": False, "repair_bg": False})
+    st = op.analyze(img, p_on, None)
+    on, off = op.apply(img, p_on, st), op.apply(img, p_off, st)
+    m = cv2.dilate(people[0].mask, np.ones((25, 25), np.uint8)) < 0.5      # nền cách người > 12 px
+    y = int(220 + 0.72 * 250)
+    assert np.abs(on[y][m[y]] - img[y][m[y]]).max() < 1e-4                  # nền giữ nguyên -> đường thẳng không cong
+    assert np.abs(off[y][m[y]] - img[y][m[y]]).max() > 0.01                 # co giãn nền thì cột bị dịch
+    assert _width(on, y) < _width(img, y) - 6                               # eo vẫn thon

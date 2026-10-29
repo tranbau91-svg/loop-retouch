@@ -177,3 +177,22 @@ def straight_lines(rgb: np.ndarray, min_len: float) -> np.ndarray:
     lines = lines.reshape(-1, 4)
     ln = np.hypot(lines[:, 2] - lines[:, 0], lines[:, 3] - lines[:, 1])
     return lines[ln >= min_len]
+
+
+def _thumb_key(rgb: np.ndarray):
+    small = cv2.resize(cv2.cvtColor(np.ascontiguousarray(rgb, dtype=np.float32), cv2.COLOR_RGB2GRAY), (32, 32),
+                       interpolation=cv2.INTER_AREA)
+    return rgb.shape[:2], ((small * 12).astype(np.uint8)).tobytes()
+
+
+def segment_cached(rgb: np.ndarray, ctx=None) -> dict[str, np.ndarray] | None:
+    """segment() có cache trong phiên (các bước chỉ đổi màu dùng lại kết quả)."""
+    if ctx is None:
+        return segment(rgb)
+    cache = ctx.shared.setdefault("segment", {})
+    key = _thumb_key(rgb)
+    if key not in cache:
+        if len(cache) > 8:
+            cache.clear()
+        cache[key] = segment(rgb)
+    return cache[key]

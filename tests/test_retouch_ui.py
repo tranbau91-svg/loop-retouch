@@ -83,3 +83,22 @@ def test_session_restored_when_reopened(qapp, panel, new_image):
     assert panel.session.params["light"]["temperature"] == 40
     assert "khôi phục" in panel.image_info.text()
     assert np.isclose(panel.widgets[("light", "temperature")].value(), 4000)
+
+
+def test_brush_strokes_flow(qapp, panel, new_image):
+    panel.open_images([str(new_image)])
+    assert _pump(qapp, 20, lambda: panel.session is not None and panel.compare.after is not None)
+    panel.brush_on.setChecked(True)
+    assert panel.compare.brush_enabled
+    panel.session.set("cleanup", {"method": "opencv"})
+    panel.compare.stroke_finished.emit([[0.5, 0.5], [0.52, 0.5]], 0.02)
+    assert len(panel.session.params["cleanup"]["strokes"]) == 1
+    assert len(panel.compare.overlay_strokes) == 1
+    assert _pump(qapp, 20, lambda: not panel.runner.busy and "1 nét" in panel.info.toPlainText())
+    panel.compare.stroke_finished.emit([[0.2, 0.2]], 0.01)
+    panel._undo_stroke()
+    assert len(panel.session.params["cleanup"]["strokes"]) == 1
+    panel.undo()                                            # hoàn tác chung cũng gỡ được nét cọ
+    assert len(panel.session.params["cleanup"]["strokes"]) == 2
+    panel._clear_strokes()
+    assert panel.session.params["cleanup"]["strokes"] == [] and panel.compare.overlay_strokes == []
