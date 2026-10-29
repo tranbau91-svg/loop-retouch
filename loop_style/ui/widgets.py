@@ -57,6 +57,43 @@ def run_task(fn, on_done=None, on_error=None, on_progress=None) -> Task:
     return t
 
 
+class LatestOnlyRunner(QObject):
+    """Chỉ một tác vụ chạy tại một thời điểm; yêu cầu mới thay thế yêu cầu đang chờ (kéo thanh trượt liên tục
+    không làm chồng nhiều lần render). Tác vụ nhận hàm cancel() để dừng sớm khi đã có yêu cầu mới hơn."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._running = False
+        self._pending = None
+        self._generation = 0
+
+    @property
+    def busy(self) -> bool:
+        return self._running or self._pending is not None
+
+    def submit(self, fn, on_done=None, on_error=None):
+        self._generation += 1
+        self._pending = (fn, on_done, on_error, self._generation)
+        if not self._running:
+            self._start_next()
+
+    def _start_next(self):
+        if self._pending is None:
+            return
+        fn, on_done, on_error, gen = self._pending
+        self._pending = None
+        self._running = True
+        cancel = lambda: self._pending is not None  # noqa: E731
+
+        def finish(cb, value):
+            self._running = False
+            if cb is not None and gen == self._generation:
+                cb(value)
+            self._start_next()
+
+        run_task(lambda: fn(cancel), lambda r: finish(on_done, r), lambda e: finish(on_error, e))
+
+
 def to_qimage(rgb: np.ndarray) -> QImage:
     u8 = np.ascontiguousarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8))
     h, w = u8.shape[:2]

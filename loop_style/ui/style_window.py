@@ -18,6 +18,7 @@ from ..engine import StyleTransferEngine, unique_output_path
 from ..image_io import load_image, resize_max, save_image
 from ..library import StyleLibrary
 from ..profile import GROUPS, StyleProfile, merge_settings
+from .retouch_panel import RetouchPanel
 from .widgets import CompareView, run_task, to_qimage
 
 log = logging.getLogger(__name__)
@@ -93,6 +94,8 @@ class StyleLearningWindow(QMainWindow):
         self.tabs.addTab(self._build_samples_tab(), "① Ảnh mẫu")
         self.tabs.addTab(self._build_features_tab(), "② Đặc trưng đã học")
         self.tabs.addTab(self._build_apply_tab(), "③ Áp dụng phong cách")
+        self.retouch = RetouchPanel(self.lib)
+        self.tabs.addTab(self.retouch, "④ Chỉnh sửa / Retouch")
         rv.addWidget(self.tabs, 1)
         st = QHBoxLayout()
         self.status_lbl = QLabel("")
@@ -315,6 +318,8 @@ class StyleLearningWindow(QMainWindow):
                 sel_row = i
         self.profile_list.blockSignals(False)
         self.profile_combo.blockSignals(False)
+        if hasattr(self, "retouch"):
+            self.retouch.refresh_profiles()
         if self.profile_list.count():
             self.profile_list.setCurrentRow(sel_row)
             self._on_profile_selected(self.profile_list.currentItem(), None)

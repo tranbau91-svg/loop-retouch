@@ -58,6 +58,7 @@ class LoadedImage:
     icc_converted: bool = False          # đã chuyển từ không gian màu khác (Adobe RGB…) về sRGB
     orientation: int = 1                 # orientation gốc trong EXIF (đã áp dụng vào pixel)
     shooting: dict = field(default_factory=dict)
+    full_size: tuple[int, int] | None = None   # (w, h) gốc đã xoay đúng, kể cả khi đọc bản thu nhỏ
 
     @property
     def size(self) -> tuple[int, int]:
@@ -158,11 +159,15 @@ def _load_raw(path: str, half: bool) -> LoadedImage:
         raise ImageLoadError("Chưa cài rawpy nên không đọc được file RAW.")
     try:
         with rawpy.imread(path) as raw:
+            fs = (raw.sizes.width, raw.sizes.height)
+            if raw.sizes.flip in (5, 6):
+                fs = (fs[1], fs[0])
             rgb16 = raw.postprocess(use_camera_wb=True, output_bps=16, half_size=half,
                                     output_color=rawpy.ColorSpace.sRGB)
     except Exception as e:
         raise ImageLoadError(f"Không giải mã được RAW: {e}") from e
-    return LoadedImage(rgb=rgb16.astype(np.float32) / 65535.0, path=path, bit_depth=16, source_format="RAW")
+    return LoadedImage(rgb=rgb16.astype(np.float32) / 65535.0, path=path, bit_depth=16, source_format="RAW",
+                       full_size=fs)
 
 
 def _source_bits(path: str, img: Image.Image) -> int:
@@ -229,6 +234,7 @@ def load_image(path: str | Path, max_side: int | None = None) -> LoadedImage:
         if li is None:
             try:
                 fmt = img.format or ext.upper().lstrip(".")
+                src_size = img.size
                 if max_side and img.format == "JPEG":
                     img.draft("RGB", (max_side, max_side))
                 exif = img.getexif()
@@ -258,6 +264,12 @@ def load_image(path: str | Path, max_side: int | None = None) -> LoadedImage:
                 raise ImageLoadError(f"Ảnh lỗi hoặc không đọc được: {e}") from e
     if li.rgb.ndim != 3 or li.rgb.shape[2] != 3 or li.rgb.size == 0:
         raise ImageLoadError("Ảnh không có dữ liệu màu hợp lệ.")
+    if li.full_size is None:
+        if li.source_format not in ("RAW",) and "src_size" in locals():
+            fw, fh = src_size
+            li.full_size = (fh, fw) if li.orientation in (5, 6, 7, 8) else (fw, fh)
+        else:
+            li.full_size = (li.rgb.shape[1], li.rgb.shape[0])
     if max_side and max(li.rgb.shape[:2]) > max_side:
         li.rgb = resize_max(li.rgb, max_side)
     li.rgb = np.ascontiguousarray(li.rgb, dtype=np.float32)
@@ -282,7 +294,7 @@ def _same_file(a: Path, b: Path) -> bool:
 
 
 def save_image(rgb: np.ndarray, out_path: str | Path, source: LoadedImage | None = None, quality: int = 95,
-               overwrite: bool = False, bit_depth: int | None = None) -> Path:
+               overwrite: bool = False, bit_depth: int | None = None, strip_gps: bool = False) -> Path:
     """Ghi ảnh kết quả. Không bao giờ ghi đè ảnh nguồn; không ghi đè file khác trừ khi overwrite=True."""
     out = Path(out_path)
     if source is not None and _same_file(out, Path(source.path)):
@@ -296,6 +308,8 @@ def save_image(rgb: np.ndarray, out_path: str | Path, source: LoadedImage | None
     rgb = np.clip(rgb, 0.0, 1.0)
     depth = bit_depth or (source.bit_depth if source is not None else 8)
     exif = source.exif if source is not None else None
+    if exif and strip_gps:
+        exif = _without_gps(exif)
     srgb_icc = None
     if CMS_AVAILABLE:
         try:
@@ -331,6 +345,17 @@ def save_image(rgb: np.ndarray, out_path: str | Path, source: LoadedImage | None
     except Exception as e:
         raise ImageSaveError(f"Không ghi được ảnh: {e}") from e
     return out
+
+
+def _without_gps(exif_bytes: bytes) -> bytes | None:
+    """Bỏ khối GPS (0x8825) khỏi EXIF khi giao ảnh cho khách."""
+    try:
+        ex = Image.Exif()
+        ex.load(exif_bytes)
+        ex.pop(0x8825, None)
+        return ex.tobytes()
+    except Exception:
+        return None
 
 
 def make_thumbnail(rgb: np.ndarray, out_path: str | Path, side: int = 256) -> Path:

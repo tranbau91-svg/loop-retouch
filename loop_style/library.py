@@ -117,7 +117,7 @@ class StyleLibrary:
                 li = load_image(f, max_side=THUMB_SIDE * 2)  # đồng thời kiểm tra ảnh có đọc được không
                 s = Sample(path=ap, fingerprint=fp)
                 s.thumb = str(make_thumbnail(li.rgb, thumbs_dir() / p.id / f"{s.id}.jpg", THUMB_SIDE))
-                s.width, s.height = li.size
+                s.width, s.height = li.full_size or li.size
                 p.samples.append(s)
                 known_fp.add(fp)
                 known_path.add(os.path.normcase(ap))
