@@ -10,8 +10,9 @@ def default_ops() -> list[Operation]:
     """Danh sách thao tác theo đúng thứ tự áp dụng."""
     from .ops.light_color import LightColorOp
     from .ops.lut import LutOp
+    from .ops.skin import SkinOp
     from .ops.style import StyleOp
-    return [StyleOp(), LutOp(), LightColorOp()]
+    return [SkinOp(), StyleOp(), LutOp(), LightColorOp()]
 
 
 __all__ = ["EditSession", "History", "OpContext", "OpError", "Operation", "Param", "SessionCancelled", "default_ops"]

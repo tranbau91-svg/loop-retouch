@@ -91,3 +91,62 @@ def qapp():
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     yield app
+
+
+def synthetic_face(w: int = 640, h: int = 640, seed: int = 0, blemishes: int = 12):
+    """Khuôn mặt tổng hợp + landmark 478 điểm đặt đúng thứ tự chỉ số MediaPipe cho các đường viền dùng trong code
+    (oval, mắt, lông mày, môi, mống mắt, má, trán, cằm, hàm). Trả về (rgb, Face, toạ độ các đốm mụn)."""
+    from loop_style.vision import face as F
+    r = np.random.default_rng(seed)
+    img = np.zeros((h, w, 3), np.float32) + np.array([0.18, 0.32, 0.22], np.float32)   # nền xanh
+    cx, cy, rx, ry = w * 0.5, h * 0.52, w * 0.27, h * 0.36
+    pts = np.tile(np.array([cx, cy], np.float32), (F.N_LANDMARKS, 1))
+
+    def ring(idx, ccx, ccy, ax, ay, start=-np.pi / 2):
+        t = start + np.linspace(0, 2 * np.pi, len(idx), endpoint=False)
+        for i, tt in zip(idx, t):
+            pts[i] = [ccx + ax * np.cos(tt), ccy + ay * np.sin(tt)]
+
+    ring(F.FACE_OVAL, cx, cy, rx, ry)
+    ex, ey, ew, eh = rx * 0.45, cy - ry * 0.18, rx * 0.26, ry * 0.07
+    ring(F.RIGHT_EYE, cx - ex, ey, ew, eh, start=np.pi)
+    ring(F.LEFT_EYE, cx + ex, ey, ew, eh, start=0)
+    ring(F.RIGHT_BROW, cx - ex, ey - ry * 0.2, ew * 1.1, eh * 0.6)
+    ring(F.LEFT_BROW, cx + ex, ey - ry * 0.2, ew * 1.1, eh * 0.6)
+    my = cy + ry * 0.5
+    ring(F.LIPS_OUTER, cx, my, rx * 0.35, ry * 0.09, start=np.pi)
+    ring(F.LIPS_INNER, cx, my, rx * 0.28, ry * 0.035, start=np.pi)
+    ring(F.RIGHT_IRIS, cx - ex, ey, eh * 0.9, eh * 0.9)
+    ring(F.LEFT_IRIS, cx + ex, ey, eh * 0.9, eh * 0.9)
+    pts[F.RIGHT_IRIS_C] = [cx - ex, ey]
+    pts[F.LEFT_IRIS_C] = [cx + ex, ey]
+    pts[F.CHEEK_R] = [cx - rx * 0.55, cy + ry * 0.15]
+    pts[F.CHEEK_L] = [cx + rx * 0.55, cy + ry * 0.15]
+    pts[F.FOREHEAD] = [cx, cy - ry * 0.6]
+    pts[F.NOSE_TIP] = [cx, cy + ry * 0.15]
+    pts[F.NOSE_WING_R] = [cx - rx * 0.15, cy + ry * 0.2]
+    pts[F.NOSE_WING_L] = [cx + rx * 0.15, cy + ry * 0.2]
+    # các điểm oval có chỉ số trùng với hàm/cằm/hai bên giữ nguyên vị trí trên oval
+    yy, xx = np.mgrid[0:h, 0:w]
+    face = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1
+    skin = np.array([0.86, 0.68, 0.58], np.float32)
+    blotch = (cv2.GaussianBlur(r.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 14) * 0.6
+              + cv2.GaussianBlur(r.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 4) * 0.5)
+    pores = r.normal(0, 0.012, (h, w)).astype(np.float32)
+    for c in range(3):
+        img[..., c] = np.where(face, skin[c] + blotch * 0.04 + pores, img[..., c])
+    spots = []
+    for _ in range(blemishes):
+        sx, sy = cx + r.uniform(-0.45, 0.45) * rx, cy + r.uniform(0.0, 0.35) * ry
+        cv2.circle(img, (int(sx), int(sy)), 3, (0.62, 0.36, 0.32), -1, lineType=cv2.LINE_AA)
+        spots.append((int(sx), int(sy)))
+    for e in (F.RIGHT_EYE, F.LEFT_EYE):
+        cv2.fillPoly(img, [pts[e].round().astype(np.int32)], (0.95, 0.95, 0.95), lineType=cv2.LINE_AA)
+    for c_ in (F.RIGHT_IRIS_C, F.LEFT_IRIS_C):
+        cv2.circle(img, tuple(int(v) for v in pts[c_]), int(eh * 0.9), (0.25, 0.15, 0.1), -1)
+    for b_ in (F.RIGHT_BROW, F.LEFT_BROW):
+        cv2.fillPoly(img, [pts[b_].round().astype(np.int32)], (0.2, 0.15, 0.12), lineType=cv2.LINE_AA)
+    cv2.fillPoly(img, [pts[F.LIPS_OUTER].round().astype(np.int32)], (0.75, 0.25, 0.3), lineType=cv2.LINE_AA)
+    cv2.fillPoly(img, [pts[F.LIPS_INNER].round().astype(np.int32)], (0.9, 0.86, 0.72), lineType=cv2.LINE_AA)
+    img = np.clip(img, 0, 1)
+    return img, F.Face(pts / np.array([w, h], np.float32)), spots
