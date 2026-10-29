@@ -1,0 +1,10 @@
+# Bắt buộc
+PySide6>=6.6
+numpy>=1.26
+Pillow>=10.0
+# Dùng chung bản OpenCV với Loop AI Culling (mediapipe cài opencv-contrib-python); KHÔNG cài thêm opencv-python
+opencv-contrib-python>=4.8
+# Tuỳ chọn: đọc RAW (CR2, CR3, NEF, ARW, RAF, DNG…)
+rawpy>=0.19
+# Kiểm thử
+pytest>=8
