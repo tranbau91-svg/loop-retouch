@@ -54,3 +54,29 @@ Mỗi test dùng thư mục dữ liệu tạm (`LOOP_STYLE_HOME`), không đụn
   kiểm bằng bbox giả lập). Cần thử trên ảnh cưới thật của Loop.
 - Đọc file RAW (không có file RAW mẫu trong bộ test; mã dùng rawpy giống Loop AI Culling).
 - Chất lượng thẩm mỹ trên ảnh cưới thật – cần nhiếp ảnh gia đánh giá.
+
+
+---
+
+# Cập nhật: Loop AI Retouch GĐ1–4 – 2026-10-29 22:24 (+07)
+
+- Lệnh: `LOOP_TEST_FACE=<chân dung> LOOP_TEST_BODY=<toàn thân> QT_QPA_PLATFORM=offscreen ~/.venvs/loop-ai-culling/bin/python -m pytest`
+  (2 ảnh thật là ảnh áo dài của người dùng trên Desktop – chỉ đọc, không chép vào dự án)
+- **Kết quả thực tế: 100/100 đạt, 0 lỗi, 0 bỏ qua – 31.0 s**
+- Không đặt 2 biến môi trường trên thì 2 test ảnh thật được bỏ qua (SKIPPED), không bị tính là đạt.
+
+| File test | Đạt | Lỗi | Bỏ qua |
+|---|---|---|---|
+| `tests/test_body.py` | 6 | 0 | 0 |
+| `tests/test_edit_session.py` | 12 | 0 | 0 |
+| `tests/test_engine.py` | 15 | 0 | 0 |
+| `tests/test_face_ops.py` | 10 | 0 | 0 |
+| `tests/test_image_io.py` | 7 | 0 | 0 |
+| `tests/test_library.py` | 12 | 0 | 0 |
+| `tests/test_light_color.py` | 22 | 0 | 0 |
+| `tests/test_regions.py` | 3 | 0 | 0 |
+| `tests/test_retouch_ui.py` | 2 | 0 | 0 |
+| `tests/test_skin.py` | 9 | 0 | 0 |
+| `tests/test_ui.py` | 2 | 0 | 0 |
+
+Nội dung kiểm tra, số đo hiệu năng và danh sách lỗi đã sửa: xem `docs/RETOUCH_REPORT.md`.

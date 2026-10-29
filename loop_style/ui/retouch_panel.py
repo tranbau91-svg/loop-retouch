@@ -54,7 +54,7 @@ class RetouchPanel(QWidget):
 
         self.toolbox = QToolBox()
         for op in self.ops:
-            self.toolbox.addItem(self._build_op_page(op), op.label)
+            self.toolbox.addItem(self._build_op_page(op), op.label.replace("&", "&&"))
         lv.addWidget(self.toolbox, 1)
 
         row = QHBoxLayout()
@@ -120,7 +120,7 @@ class RetouchPanel(QWidget):
                 continue
             sec = p.section or op.label
             if sec not in sections:
-                gb = QGroupBox(sec)
+                gb = QGroupBox(sec.replace("&", "&&"))
                 sections[sec] = QFormLayout(gb)
                 v.addWidget(gb)
             form = sections[sec]

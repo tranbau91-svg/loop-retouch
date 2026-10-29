@@ -62,6 +62,22 @@ Dòng lệnh (tự động hoá / xử lý hàng loạt):
 ./run.sh backup ~/Desktop/loop_styles.loopstyle
 ```
 
+## 2b. Chỉnh sửa / Retouch (tab ④)
+
+1. Tab **④ Chỉnh sửa / Retouch** → “Mở ảnh cần chỉnh…” (một hoặc cả bộ).
+2. Mở từng nhóm bên trái và kéo thanh trượt: Dáng cơ thể, Kéo dài chân, Dáng khuôn mặt, Da mặt (+ da toàn thân),
+   Mắt·Răng·Môi, Phong cách đã học, LUT `.cube`, Ánh sáng & màu. Khung dưới ảnh ghi đúng những gì đang được áp dụng và
+   mọi cảnh báo (không thấy mặt, nền có đường thẳng, đã tự giảm biên độ…).
+3. Hoàn tác / Làm lại / Về ảnh gốc bất cứ lúc nào – ảnh gốc không bao giờ bị sửa. Phiên chỉnh tự lưu và tự mở lại.
+4. “Xuất ảnh này…” (độ phân giải gốc) hoặc “Xuất cả bộ (cùng thiết lập)…” – mỗi ảnh được phân tích lại (mặt, dáng người)
+   nhưng dùng chung thông số. Tuỳ chọn “Xoá vị trí GPS khi xuất”.
+
+Các nhóm biến dạng (dáng mặt, dáng cơ thể, kéo chân) mặc định tắt và bị giới hạn biên độ. Chi tiết, giới hạn và kết
+quả kiểm thử: [docs/RETOUCH_REPORT.md](docs/RETOUCH_REPORT.md).
+
+Mô hình AI dùng cho Retouch (offline): YuNet + Face Landmarker (dùng chung với Loop AI Culling), Pose Landmarker heavy
+và Selfie Multiclass (trong `~/Library/Application Support/LoopStyleLearning/models/`).
+
 ## 3. Cơ chế học phong cách (đúng như đang chạy)
 
 | Lớp | Là gì | Lưu ở đâu |
@@ -131,7 +147,10 @@ loop_style/storage.py      SQLite
 loop_style/library.py      nghiệp vụ: nhập, phân tích, loại mẫu, sao lưu/khôi phục, tìm lại ảnh
 loop_style/engine.py       StyleTransferEngine (+ TraditionalBackend, AdjustmentPlan)
 loop_style/describe.py     diễn giải tiếng Việt
-loop_style/ui/             giao diện PySide6
+loop_style/edit/           phiên chỉnh sửa non-destructive: session, history, ops/ (body, face_shape, skin,
+                           features, style, lut, light_color)
+loop_style/vision/         face (Face Landmarker), body (Pose, segmentation, LSD), warp (liquify chống gập)
+loop_style/ui/             giao diện PySide6 (retouch_panel.py = tab ④)
 tests/                     pytest (ảnh tổng hợp, chạy offline)
 docs/TEST_REPORT.md        báo cáo kiểm thử
 ```

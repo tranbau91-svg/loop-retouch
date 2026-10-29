@@ -33,8 +33,11 @@ class Task(QRunnable):
             res = self.fn(self.signals.progress.emit) if self.with_progress else self.fn()
             self.signals.done.emit(res)
         except Exception as e:  # mọi lỗi phải hiện cho người dùng, không làm treo giao diện
+            if type(e).__name__ == "SessionCancelled":      # bị thay bằng yêu cầu mới hơn – không phải lỗi
+                self.signals.error.emit("SessionCancelled")
+                return
             log.error("Tác vụ lỗi: %s\n%s", e, traceback.format_exc())
-            self.signals.error.emit(str(e))
+            self.signals.error.emit(str(e) or type(e).__name__)
 
 
 _alive: set = set()   # giữ tham chiếu tới signals cho tới khi tác vụ xong (tránh bị thu gom rác -> mất kết quả)
