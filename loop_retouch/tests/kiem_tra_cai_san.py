@@ -40,11 +40,15 @@ def main():
         print("Đã ghi ảnh chuẩn:", sum(len(v) for v in hien.values()), "kết quả")
         return 0
     chuan = json.load(open(TEP, encoding="utf-8"))
-    sai = [(a, f) for a, v in hien.items() for f, h in v.items() if chuan.get(a, {}).get(f) != h]
-    tong = sum(len(v) for v in hien.values())
-    print(f"Cài sẵn khớp ảnh chuẩn: {tong - len(sai)}/{tong}")
+    # chỉ so những cài sẵn đã có ảnh chuẩn; cài sẵn người dùng tạo sau được liệt kê riêng
+    co = [(a, f, h) for a, v in hien.items() for f, h in v.items() if f in chuan.get(a, {})]
+    moi = sorted({f for a, v in hien.items() for f in v if f not in chuan.get(a, {})})
+    sai = [(a, f) for a, f, h in co if chuan[a][f] != h]
+    print(f"Cài sẵn khớp ảnh chuẩn: {len(co) - len(sai)}/{len(co)}")
     for a, f in sai:
         print("  KHÁC:", a, f)
+    if moi:
+        print("  Cài sẵn mới (chưa có ảnh chuẩn, không so):", ", ".join(moi))
     return 1 if sai else 0
 
 

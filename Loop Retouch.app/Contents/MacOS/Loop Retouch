@@ -1,0 +1,11 @@
+#!/bin/bash
+# Mở Loop Retouch trong cửa sổ ứng dụng riêng. Mã nguồn nằm cạnh file .app này (thư mục loop_retouch).
+DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+PY="$HOME/.venvs/loop-retouch/bin/python"
+if [ ! -x "$PY" ]; then
+  osascript -e 'display alert "Loop Retouch" message "Chưa cài môi trường. Bấm đúp CAI DAT LOOP RETOUCH.command trong thư mục phần mềm trước."'
+  exit 1
+fi
+export OPENCV_LOG_LEVEL=ERROR
+mkdir -p "$HOME/Library/Logs"
+exec "$PY" "$DIR/loop_retouch/loop_retouch_app.py" >> "$HOME/Library/Logs/LoopRetouch.log" 2>&1

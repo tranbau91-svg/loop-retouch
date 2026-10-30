@@ -1,27 +1,30 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-loop_retouch.py – Loop Retouch: giao diện chỉnh ảnh kiểu Evoto cho phần mềm chỉnh ảnh của Loop.
+loop_retouch.py – máy chủ nội bộ của Loop Retouch (phần mềm chỉnh ảnh độc lập, giao diện kiểu Evoto).
 
-Phần mềm ĐỘC LẬP. Lõi xử lý ảnh (loi_chinh_anh.py) là bản sao từ phần mềm chỉnh ảnh cũ để học tính năng; mọi
-dữ liệu, cài sẵn, mô hình nằm trong thư mục này và ~/Library/Application Support/LoopRetouch.
-File này thêm:
-  - giao diện mới (loop_retouch_ui.html) dùng lại JavaScript chức năng của lõi;
-  - làm việc theo THƯ MỤC: dải ảnh, ảnh thu nhỏ, mở ảnh từ đĩa (không phải tải lên);
-  - phiên chỉnh của từng ảnh (tự lưu, đánh dấu đã chỉnh), Đồng bộ thiết lập cho ảnh đã chọn;
-  - xuất cả bộ chạy nền (TIFF in + JPEG khách như nút Xuất cũ).
-
-Chạy:  python3 loop_retouch.py   -> trình duyệt mở http://localhost:8765
+Chạy như ứng dụng Mac: python3 loop_retouch_app.py (cửa sổ riêng, không cần trình duyệt).
+File này: lõi xử lý (loi_chinh_anh.py – bản sao để học tính năng) + phần mở rộng:
+  - THƯ VIỆN DỰ ÁN: tạo / mở / đổi tên / chuyển nhóm / xoá dự án; mỗi dự án có danh sách ảnh và phiên chỉnh riêng;
+  - mở ảnh NHANH: hiện ảnh ngay sau khi giải mã, phân tích khuôn mặt/phân vùng chạy nền, phân tích sẵn ảnh kế bên;
+  - ảnh thu nhỏ tạo song song (JPEG giải mã ở độ phân giải thấp, RAW lấy ảnh nhúng);
+  - xem trước độ phân giải cao khi phóng to;
+  - xuất ảnh có tuỳ chọn thư mục / định dạng / chất lượng / hậu tố, không ghi đè;
+  - học phong cách từ nhiều ảnh mẫu (engine loop_style).
+Mọi dữ liệu nằm trong thư mục này và ~/Library/Application Support/LoopRetouch.
 """
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
 import time
-import webbrowser
+import uuid
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -95,69 +98,178 @@ def chinh_mo_rong(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
 
 
 ca.chinh = chinh_mo_rong      # các nút Xem / Xuất của lõi gọi tên 'chinh' trong module -> dùng bản mở rộng
-DU_LIEU = os.environ.get("LOOP_RETOUCH_DU_LIEU") or os.path.join(os.path.expanduser("~"), "Library", "Application Support", "LoopRetouch")
-THU_MUC_PHIEN = os.path.join(DU_LIEU, "phien")
+
+# ===================== đường dẫn dữ liệu =====================
+DU_LIEU = os.environ.get("LOOP_RETOUCH_DU_LIEU") or os.path.join(
+    os.path.expanduser("~"), "Library", "Application Support", "LoopRetouch")
+THU_MUC_DU_AN = os.path.join(DU_LIEU, "du_an")
 THU_MUC_ANH_NHO = os.path.join(DU_LIEU, "anh_nho")
 TEP_CAU_HINH = os.path.join(DU_LIEU, "cau_hinh.json")
 DUOI_ANH = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".rw2", ".cr2", ".cr3", ".nef", ".arw", ".dng", ".raf", ".orf"}
-CANH_ANH_NHO = 320
+DUOI_RAW = {".rw2", ".cr2", ".cr3", ".nef", ".arw", ".dng", ".raf", ".orf"}
+CANH_ANH_NHO = 360
+CANH_XEM_LON = 4000          # xem trước khi phóng to: tối đa cạnh dài này (đủ cho 100% với ảnh ≤ 16 MP)
+NHOM_MAC_DINH = "Dự án chưa phân nhóm"
 
 
-# ===================== thư mục & ảnh =====================
-class BO:
-    """Bộ ảnh đang làm việc (một thư mục)."""
-    thu_muc = ""
-    tep: list = []
-    dang_mo = -1
-    khoa = threading.Lock()
+def doc_json(duong, mac_dinh=None):
+    try:
+        with open(duong, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return mac_dinh
+
+
+def ghi_json(duong, d):
+    os.makedirs(os.path.dirname(duong), exist_ok=True)
+    tam = duong + ".tmp"
+    with open(tam, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1)
+    os.replace(tam, duong)
 
 
 def doc_cau_hinh():
-    try:
-        with open(TEP_CAU_HINH, encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, ValueError):
-        return {}
+    return doc_json(TEP_CAU_HINH, {}) or {}
 
 
 def luu_cau_hinh(**kw):
-    os.makedirs(DU_LIEU, exist_ok=True)
     d = doc_cau_hinh()
     d.update(kw)
-    with open(TEP_CAU_HINH, "w", encoding="utf-8") as fh:
-        json.dump(d, fh, ensure_ascii=False, indent=1)
+    ghi_json(TEP_CAU_HINH, d)
 
 
-def mo_thu_muc(duong):
-    if not duong or not os.path.isdir(duong):
-        raise ValueError("Không tìm thấy thư mục: " + str(duong))
-    ds = sorted(f for f in os.listdir(duong)
-                if not f.startswith(".") and not f.startswith("._") and os.path.splitext(f)[1].lower() in DUOI_ANH)
-    # Chụp RAW + JPG cùng tên: chỉ hiện 1 tấm (ưu tiên JPG – mở nhanh; RAW vẫn dùng được khi mở riêng)
-    theo_ten = {}
-    for f in ds:
-        goc, duoi = os.path.splitext(f)
-        if goc in theo_ten and duoi.lower() not in (".jpg", ".jpeg"):
+def lay_anh_trong(duong):
+    """Danh sách ảnh trong thư mục (đệ quy 1 cấp con), RAW + JPG cùng tên chỉ lấy JPG; bỏ file rác exFAT."""
+    ds = []
+    for goc, _, files in os.walk(duong):
+        if goc.count(os.sep) - duong.rstrip(os.sep).count(os.sep) > 1:
             continue
-        theo_ten[goc] = f
-    with BO.khoa:
-        BO.thu_muc = duong
-        BO.tep = [os.path.join(duong, f) for f in sorted(theo_ten.values())]
-        BO.dang_mo = -1
-    luu_cau_hinh(thu_muc=duong)
-    return BO.tep
+        for f in files:
+            if f.startswith(".") or os.path.splitext(f)[1].lower() not in DUOI_ANH:
+                continue
+            ds.append(os.path.join(goc, f))
+    theo_ten = {}
+    for f in sorted(ds):
+        k, duoi = os.path.splitext(f)
+        if k in theo_ten and duoi.lower() not in (".jpg", ".jpeg"):
+            continue
+        theo_ten[k] = f
+    return sorted(theo_ten.values())
 
 
+# ===================== DỰ ÁN =====================
+class DA:
+    """Dự án đang mở."""
+    id = ""
+    ten = ""
+    tep: list = []
+    khoa = threading.RLock()
+    dang_mo = -1
+
+
+def tep_du_an(pid):
+    return os.path.join(THU_MUC_DU_AN, pid, "du_an.json")
+
+
+def ds_du_an():
+    ds = []
+    if os.path.isdir(THU_MUC_DU_AN):
+        for pid in os.listdir(THU_MUC_DU_AN):
+            d = doc_json(tep_du_an(pid))
+            if d:
+                ds.append({"id": d["id"], "ten": d["ten"], "nhom": d.get("nhom") or NHOM_MAC_DINH,
+                           "so_anh": len(d.get("anh", [])), "tao": d.get("tao"), "cap_nhat": d.get("cap_nhat"),
+                           "nguon": d.get("nguon", [])})
+    return ds
+
+
+def tao_du_an(ten, duong=None, nhom=None):
+    ten = (ten or "").strip() or (os.path.basename(os.path.normpath(duong)) if duong else "Dự án mới")
+    pid = time.strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    bay = time.strftime("%Y-%m-%d %H:%M:%S")
+    anh = lay_anh_trong(duong) if duong else []
+    d = {"id": pid, "ten": ten, "nhom": nhom or NHOM_MAC_DINH, "tao": bay, "cap_nhat": bay,
+         "nguon": [duong] if duong else [], "anh": anh}
+    ghi_json(tep_du_an(pid), d)
+    return d
+
+
+def sua_du_an(pid, **kw):
+    d = doc_json(tep_du_an(pid))
+    if not d:
+        raise ValueError("Không tìm thấy dự án")
+    d.update(kw)
+    d["cap_nhat"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    ghi_json(tep_du_an(pid), d)
+    if pid == DA.id:
+        with DA.khoa:
+            DA.ten, DA.tep = d["ten"], list(d.get("anh", []))
+    return d
+
+
+def them_vao_du_an(pid, duong):
+    d = doc_json(tep_du_an(pid))
+    if not d:
+        raise ValueError("Không tìm thấy dự án")
+    moi = lay_anh_trong(duong) if os.path.isdir(duong) else ([duong] if os.path.isfile(duong) else [])
+    co = set(d.get("anh", []))
+    them = [f for f in moi if f not in co]
+    nguon = d.get("nguon", [])
+    if duong not in nguon:
+        nguon.append(duong)
+    sua_du_an(pid, anh=d.get("anh", []) + them, nguon=nguon)
+    return len(them)
+
+
+def xoa_du_an(pid):
+    """Xoá dữ liệu dự án (danh sách ảnh, phiên chỉnh). Ảnh gốc trên ổ đĩa KHÔNG bị đụng tới."""
+    tm = os.path.join(THU_MUC_DU_AN, pid)
+    if os.path.isdir(tm) and os.path.abspath(tm).startswith(os.path.abspath(THU_MUC_DU_AN) + os.sep):
+        shutil.rmtree(tm)
+    if pid == DA.id:
+        with DA.khoa:
+            DA.id, DA.ten, DA.tep, DA.dang_mo = "", "", [], -1
+
+
+def mo_du_an(pid):
+    d = doc_json(tep_du_an(pid))
+    if not d:
+        raise ValueError("Không tìm thấy dự án")
+    with DA.khoa:
+        DA.id, DA.ten, DA.tep, DA.dang_mo = d["id"], d["ten"], list(d.get("anh", [])), -1
+    luu_cau_hinh(du_an=pid)
+    TAO_ANH_NHO.submit(lambda tep=list(DA.tep): [anh_nho_an_toan(f) for f in tep])
+    return d
+
+
+def tep_i(i):
+    with DA.khoa:
+        return DA.tep[i] if 0 <= i < len(DA.tep) else None
+
+
+# ===================== ảnh & ảnh thu nhỏ =====================
 def khoa_anh(duong):
     st = os.stat(duong)
     return hashlib.sha1(f"{os.path.abspath(duong)}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:20]
 
 
+_ANH = OrderedDict()           # đường dẫn -> ảnh BGR đã giải mã (giữ 3 ảnh gần nhất)
+_ANH_KHOA = threading.Lock()
+
+
 def doc_anh(duong):
+    with _ANH_KHOA:
+        if duong in _ANH:
+            _ANH.move_to_end(duong)
+            return _ANH[duong]
     with open(duong, "rb") as fh:
         img = ca.doc_anh_bytes(fh.read(), os.path.basename(duong))
     if img is None:
         raise ValueError("Không đọc được ảnh " + os.path.basename(duong))
+    with _ANH_KHOA:
+        _ANH[duong] = img
+        while len(_ANH) > 3:
+            _ANH.popitem(last=False)
     return img
 
 
@@ -165,128 +277,248 @@ def anh_nho(duong):
     os.makedirs(THU_MUC_ANH_NHO, exist_ok=True)
     tep = os.path.join(THU_MUC_ANH_NHO, khoa_anh(duong) + ".jpg")
     if not os.path.exists(tep):
-        img = ca.thu_nho(doc_anh(duong), CANH_ANH_NHO)
-        cv2.imwrite(tep, img, [cv2.IMWRITE_JPEG_QUALITY, 82])
+        img = None
+        if os.path.splitext(duong)[1].lower() in (".jpg", ".jpeg"):
+            try:                   # JPEG: giải mã thẳng ở 1/8 kích thước -> nhanh hơn nhiều lần
+                from PIL import Image, ImageOps
+                with Image.open(duong) as im:
+                    im.draft("RGB", (CANH_ANH_NHO * 2, CANH_ANH_NHO * 2))
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im.thumbnail((CANH_ANH_NHO, CANH_ANH_NHO))
+                    img = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)
+            except Exception:
+                img = None
+        if img is None:
+            with open(duong, "rb") as fh:
+                img = ca.thu_nho(ca.doc_anh_bytes(fh.read(), os.path.basename(duong)), CANH_ANH_NHO)
+        cv2.imwrite(tep + ".tmp.jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 82])
+        os.replace(tep + ".tmp.jpg", tep)
     with open(tep, "rb") as fh:
         return fh.read()
 
 
-# ===================== phiên chỉnh từng ảnh =====================
-def tep_phien(duong):
-    return os.path.join(THU_MUC_PHIEN, khoa_anh(duong) + ".json")
-
-
-def doc_phien(duong):
+def anh_nho_an_toan(duong):
     try:
-        with open(tep_phien(duong), encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, ValueError):
+        return anh_nho(duong)
+    except Exception:
         return None
 
 
+TAO_ANH_NHO = ThreadPoolExecutor(max_workers=4, thread_name_prefix="anh_nho")
+
+
+# ===================== phân tích chạy nền (khuôn mặt, vai, phân vùng) =====================
+MO_HINH = threading.Lock()     # các mô hình AI dùng chung -> phân tích lần lượt
+_PT = OrderedDict()            # đường dẫn -> (mats theo toạ độ ảnh gốc, độ nghiêng)
+_PT_KHOA = threading.Lock()
+_HANG_DOI = []                 # đường dẫn chờ phân tích (ưu tiên đầu danh sách)
+_HANG_DOI_CO = threading.Condition()
+
+
+def phan_tich(img):
+    tim = ca.thu_nho(img, ca.CANH_DAI_TIM_MAT)
+    with MO_HINH:
+        mats = ca.nhan_dien_vai(tim, ca.tim_mat(tim, ca.THU_MUC_GOC), ca.THU_MUC_GOC)
+        mats = ca.phan_vung_nguoi(tim, mats, ca.THU_MUC_GOC)
+        mats = ca.phan_vung_than(tim, mats, ca.THU_MUC_GOC)
+    return ca.doi_ty_le(mats, max(img.shape[:2]) / max(tim.shape[:2])), ca.do_nghieng(img)
+
+
+def ket_qua_phan_tich(duong):
+    with _PT_KHOA:
+        return _PT.get(duong)
+
+
+def phan_tich_co_dem(duong):
+    kq = ket_qua_phan_tich(duong)
+    if kq is None:
+        kq = phan_tich(doc_anh(duong))
+        with _PT_KHOA:
+            _PT[duong] = kq
+            while len(_PT) > 60:
+                _PT.popitem(last=False)
+    return kq
+
+
+def xep_hang(ds, dau=False):
+    with _HANG_DOI_CO:
+        for f in reversed(ds) if dau else ds:
+            if f in _HANG_DOI:
+                _HANG_DOI.remove(f)
+            if ket_qua_phan_tich(f) is None:
+                _HANG_DOI.insert(0, f) if dau else _HANG_DOI.append(f)
+        _HANG_DOI_CO.notify()
+
+
+def _tho_phan_tich():
+    while True:
+        with _HANG_DOI_CO:
+            while not _HANG_DOI:
+                _HANG_DOI_CO.wait()
+            duong = _HANG_DOI.pop(0)
+        try:
+            mats, ng = phan_tich_co_dem(duong)
+        except Exception as e:
+            ca._LM["ghi"] = f"Không phân tích được {os.path.basename(duong)}: {e}"
+            continue
+        with TT.khoa:      # ảnh đang mở vừa phân tích xong -> gắn kết quả để lần xem sau dùng
+            if getattr(TT, "duong", None) == duong:
+                TT.mats, TT.nghieng = mats, ng
+                TT.phien_ban = getattr(TT, "phien_ban", 0) + 1
+
+
+threading.Thread(target=_tho_phan_tich, daemon=True, name="phan_tich").start()
+
+
+# ===================== phiên chỉnh từng ảnh (theo dự án) =====================
+def tep_phien(duong):
+    return os.path.join(THU_MUC_DU_AN, DA.id or "_le", "phien", khoa_anh(duong) + ".json")
+
+
+def doc_phien(duong):
+    return doc_json(tep_phien(duong))
+
+
 def luu_phien(duong, ts, cs=None):
-    os.makedirs(THU_MUC_PHIEN, exist_ok=True)
-    d = {"duong": os.path.abspath(duong), "ts": ts, "cs": cs, "luc": time.strftime("%Y-%m-%d %H:%M:%S")}
-    tam = tep_phien(duong) + ".tmp"
-    with open(tam, "w", encoding="utf-8") as fh:
-        json.dump(d, fh, ensure_ascii=False)
-    os.replace(tam, tep_phien(duong))
+    ghi_json(tep_phien(duong), {"duong": os.path.abspath(duong), "ts": ts, "cs": cs,
+                                "luc": time.strftime("%Y-%m-%d %H:%M:%S")})
 
 
 def da_chinh(ph):
-    """Phiên có thông số khác mặc định không."""
     if not ph or not isinstance(ph.get("ts"), dict):
         return False
     p = ca.doc_tham_so(ph["ts"])
     return any(p[k] != ca.MAC_DINH[k] for k in ca.MAC_DINH if k != "nhom") or bool(p.get("nhom"))
 
 
-# ===================== mở ảnh (giống /mo của chinh_anh, nhưng đọc từ đĩa) =====================
-def phan_tich(img):
-    tim = ca.thu_nho(img, ca.CANH_DAI_TIM_MAT)
-    mats = ca.nhan_dien_vai(tim, ca.tim_mat(tim, ca.THU_MUC_GOC), ca.THU_MUC_GOC)
-    mats = ca.phan_vung_nguoi(tim, mats, ca.THU_MUC_GOC)
-    mats = ca.phan_vung_than(tim, mats, ca.THU_MUC_GOC)
-    return ca.doi_ty_le(mats, max(img.shape[:2]) / max(tim.shape[:2])), ca.do_nghieng(img)
-
-
+# ===================== mở ảnh (nhanh) =====================
 def mo_anh(i):
-    with BO.khoa:
-        if not (0 <= i < len(BO.tep)):
-            raise ValueError("Ảnh không tồn tại")
-        duong = BO.tep[i]
+    duong = tep_i(i)
+    if duong is None:
+        raise ValueError("Ảnh không tồn tại")
     img = doc_anh(duong)
-    mats, nghieng = phan_tich(img)
+    kq = ket_qua_phan_tich(duong)
     with TT.khoa:
+        TT.duong = duong
         TT.ten = os.path.splitext(os.path.basename(duong))[0]
         TT.goc = img
         TT.xem = ca.thu_nho(img, ca.CANH_DAI_XEM)
         TT.anh_in = ca.thu_nho(img, ca.CANH_DAI_IN)
-        TT.mats = mats
-        TT.nghieng = nghieng
-    BO.dang_mo = i
+        TT.mats, TT.nghieng = kq if kq else ([], 0.0)
+        TT.phien_ban = getattr(TT, "phien_ban", 0) + 1
+    DA.dang_mo = i
+    # phân tích ảnh này trước, rồi phân tích sẵn 2 ảnh kế bên
+    with DA.khoa:
+        ke = [DA.tep[j] for j in (i + 1, i - 1, i + 2) if 0 <= j < len(DA.tep)]
+    xep_hang([duong], dau=True)
+    xep_hang(ke)
     h, w = img.shape[:2]
-    return {"ok": True, "i": i, "ten": os.path.basename(duong), "rong": w, "cao": h, "so_mat": len(TT.mats),
-            "co_diem": any(f["lm"] is not None for f in TT.mats),
+    return dict(thong_tin_mo(), ok=True, i=i, ten=os.path.basename(duong), rong=w, cao=h,
+                phien=doc_phien(duong), xong=kq is not None)
+
+
+def thong_tin_mo():
+    return {"so_mat": len(TT.mats), "co_diem": any(f["lm"] is not None for f in TT.mats),
             "loi_mp": ca._LM.get("loi", "") or ca._LM.get("ghi", ""), "python": sys.executable,
-            "goi_y_xoay": round(-TT.nghieng, 1), "mat": ca.thong_tin_mat(), "dang_ky": ca.dem_dang_ky(),
-            "loi_nhan": ca._NHAN.get("loi", ""), "co_phan_vung": any(f.get("seg") is not None for f in TT.mats),
-            "loi_phan_vung": ca._SEG.get("loi", ""), "phien": doc_phien(duong)}
+            "goi_y_xoay": round(-TT.nghieng, 1), "mat": ca.thong_tin_mat() if TT.goc is not None else [],
+            "dang_ky": ca.dem_dang_ky(), "loi_nhan": ca._NHAN.get("loi", ""),
+            "co_phan_vung": any(f.get("seg") is not None for f in TT.mats), "loi_phan_vung": ca._SEG.get("loi", ""),
+            "phien_ban": getattr(TT, "phien_ban", 0)}
 
 
-# ===================== xuất cả bộ (chạy nền) =====================
+# ===================== xem trước độ phân giải cao (khi phóng to) =====================
+_LON = {"khoa": None, "du_lieu": None}
+
+
+def xem_lon(p):
+    khoa = (TT.duong if hasattr(TT, "duong") else TT.ten, getattr(TT, "phien_ban", 0), json.dumps(p, sort_keys=True))
+    if _LON["khoa"] == khoa:
+        return _LON["du_lieu"]
+    with TT.khoa:
+        if TT.goc is None:
+            return None
+        src = ca.thu_nho(TT.goc, CANH_XEM_LON)
+        out = ca.chinh(src.copy(), ca.mats_cho(src), p, TT.nghieng)
+    try:
+        out = ca.xem_thu_in(out)
+    except Exception:
+        pass
+    du_lieu = ca.jpg(out, 90)
+    _LON.update(khoa=khoa, du_lieu=du_lieu)
+    return du_lieu
+
+
+# ===================== xuất ảnh =====================
 class XUAT:
     dang = False
     xong = 0
     tong = 0
     loi: list = []
-    ket_qua: list = []
     thu_muc = ""
 
 
-def xuat_mot(duong, p):
+def ten_khong_trung(thu_muc, ten, duoi):
+    p = os.path.join(thu_muc, ten + duoi)
+    k = 2
+    while os.path.exists(p):
+        p = os.path.join(thu_muc, f"{ten}_{k}{duoi}")
+        k += 1
+    return p
+
+
+def xuat_mot(duong, p, tuy_chon):
+    """tuy_chon: thu_muc, dang ('ca_hai' | 'jpg' | 'tif'), chat_luong (60–100), hau_to, canh_dai (0 = gốc)."""
+    thu_muc = tuy_chon["thu_muc"]
+    os.makedirs(thu_muc, exist_ok=True)
+    if os.path.abspath(thu_muc) == os.path.abspath(os.path.dirname(duong)) and not tuy_chon.get("hau_to"):
+        tuy_chon = dict(tuy_chon, hau_to="_loop")       # cùng thư mục ảnh gốc -> bắt buộc có hậu tố, không ghi đè
     img = doc_anh(duong)
-    mats, nghieng = phan_tich(img)
-    anh_in = ca.thu_nho(img, ca.CANH_DAI_IN)
-    s_in = max(anh_in.shape[:2]) / max(img.shape[:2])
-    out = ca.chinh(anh_in.copy(), ca.doi_ty_le(mats, s_in), p, nghieng)
-    lon = ca.chinh(img.copy(), ca.doi_ty_le(mats, 1.0), p, nghieng)
-    os.makedirs(ca.THU_MUC_XUAT, exist_ok=True)
-    ten = os.path.join(ca.THU_MUC_XUAT, os.path.splitext(os.path.basename(duong))[0])
-    with open(ten + "_IN.tif", "wb") as fh:
-        fh.write(ca.tiff_in_bytes(out))
-    with open(ten + "_KHACH.jpg", "wb") as fh:
-        fh.write(ca.jpg_khach_bytes(lon))
-    return ten
+    mats, nghieng = phan_tich_co_dem(duong)
+    ten = os.path.splitext(os.path.basename(duong))[0] + (tuy_chon.get("hau_to") or "")
+    ra = []
+    dang = tuy_chon.get("dang", "ca_hai")
+    if dang in ("ca_hai", "tif"):
+        anh_in = ca.thu_nho(img, ca.CANH_DAI_IN)
+        out = ca.chinh(anh_in.copy(), ca.doi_ty_le(mats, max(anh_in.shape[:2]) / max(img.shape[:2])), p, nghieng)
+        f = ten_khong_trung(thu_muc, ten + ("_IN" if dang == "ca_hai" else ""), ".tif")
+        with open(f, "wb") as fh:
+            fh.write(ca.tiff_in_bytes(out))
+        ra.append(f)
+    if dang in ("ca_hai", "jpg"):
+        cd = int(tuy_chon.get("canh_dai") or 0)
+        src = ca.thu_nho(img, cd) if cd and cd < max(img.shape[:2]) else img
+        lon = ca.chinh(src.copy(), ca.doi_ty_le(mats, max(src.shape[:2]) / max(img.shape[:2])), p, nghieng)
+        f = ten_khong_trung(thu_muc, ten + ("_KHACH" if dang == "ca_hai" else ""), ".jpg")
+        with open(f, "wb") as fh:
+            fh.write(ca.jpg_khach_bytes(lon, int(tuy_chon.get("chat_luong") or 97)))
+        ra.append(f)
+    return ra
 
 
-def xuat_bo(ds_i, ts_chung=None):
-    with BO.khoa:
-        ds = [BO.tep[i] for i in ds_i if 0 <= i < len(BO.tep)]
-    XUAT.dang, XUAT.xong, XUAT.tong, XUAT.loi, XUAT.ket_qua = True, 0, len(ds), [], []
-    XUAT.thu_muc = ca.THU_MUC_XUAT
+def xuat_bo(ds_i, tuy_chon):
+    ds = [f for f in (tep_i(i) for i in ds_i) if f]
+    XUAT.dang, XUAT.xong, XUAT.tong, XUAT.loi, XUAT.thu_muc = True, 0, len(ds), [], tuy_chon["thu_muc"]
     for duong in ds:
         try:
-            ph = doc_phien(duong)
-            ts = ts_chung if ts_chung is not None else (ph or {}).get("ts") or {}
-            with TT.khoa:      # dùng chung mô hình với phần xem trước -> lần lượt, không chạy song song
-                XUAT.ket_qua.append(xuat_mot(duong, ca.doc_tham_so(ts)))
+            ts = (doc_phien(duong) or {}).get("ts") or {}
+            xuat_mot(duong, ca.doc_tham_so(ts), tuy_chon)
         except Exception as e:
             XUAT.loi.append(f"{os.path.basename(duong)}: {e}")
         XUAT.xong += 1
     XUAT.dang = False
+    luu_cau_hinh(xuat=tuy_chon)
 
 
-def chon_thu_muc_mac():
-    """Hộp thoại chọn thư mục của macOS (máy chủ chạy trên chính máy này)."""
-    r = subprocess.run(["osascript", "-e", 'POSIX path of (choose folder with prompt "Chọn thư mục ảnh")'],
+def chon_thu_muc_mac(loi_nhac="Chọn thư mục"):
+    """Hộp thoại chọn thư mục của macOS (dự phòng khi không chạy trong cửa sổ ứng dụng)."""
+    r = subprocess.run(["osascript", "-e", f'POSIX path of (choose folder with prompt "{loi_nhac}")'],
                        capture_output=True, text=True, timeout=600)
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
 # ===================== giao diện =====================
 def trang():
-    """Trang mới = khung Loop Retouch + toàn bộ JavaScript chức năng lấy từ chinh_anh.TRANG (luôn đồng bộ bản mới)."""
+    """Trang = khung Loop Retouch + JavaScript chức năng của lõi (lấy từ loi_chinh_anh.TRANG)."""
     js = re.search(r"<script>(.*)</script>", ca.TRANG, re.S)
     css = re.search(r"<style>(.*?)</style>", ca.TRANG, re.S)
     with open(os.path.join(THU_MUC_GOC, "loop_retouch_ui.html"), encoding="utf-8") as fh:
@@ -296,31 +528,47 @@ def trang():
 
 
 class XuLy(ca.XuLy):
+    def doc_d(self):
+        return json.loads(self.doc_than() or b"{}")
+
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
             if u.path == "/":
                 return self.gui(200, trang().encode("utf-8"), "text/html; charset=utf-8")
+            if u.path == "/du_an":
+                return self.gui_json({"ds": ds_du_an(), "dang_mo": DA.id, "nhom_mac_dinh": NHOM_MAC_DINH})
+            if u.path == "/bia":
+                d = doc_json(tep_du_an(q.get("id", [""])[0])) or {}
+                anh = d.get("anh") or []
+                b = anh_nho_an_toan(anh[0]) if anh else None
+                return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
             if u.path == "/bo_anh":
-                with BO.khoa:
-                    tep = list(BO.tep)
+                with DA.khoa:
+                    tep = list(DA.tep)
                 ds = [{"i": i, "ten": os.path.basename(f), "duoi": os.path.splitext(f)[1][1:].upper(),
-                       "da_chinh": da_chinh(doc_phien(f))} for i, f in enumerate(tep)]
-                return self.gui_json({"thu_muc": BO.thu_muc, "ds": ds, "dang_mo": BO.dang_mo,
-                                      "thu_muc_cu": doc_cau_hinh().get("thu_muc", "")})
+                       "da_chinh": da_chinh(doc_phien(f)), "co": os.path.exists(f)} for i, f in enumerate(tep)]
+                return self.gui_json({"id": DA.id, "ten": DA.ten, "ds": ds, "dang_mo": DA.dang_mo})
             if u.path == "/anh_nho":
-                i = int(q.get("i", ["-1"])[0])
-                with BO.khoa:
-                    duong = BO.tep[i] if 0 <= i < len(BO.tep) else None
-                if duong is None:
-                    return self.gui(404, b"", "text/plain")
-                return self.gui(200, anh_nho(duong), "image/jpeg")
-            if u.path == "/chon_thu_muc":
-                d = chon_thu_muc_mac()
-                if not d:
-                    return self.gui_json({"ok": False})
-                return self.gui_json({"ok": True, "so_anh": len(mo_thu_muc(d)), "thu_muc": d})
+                f = tep_i(int(q.get("i", ["-1"])[0]))
+                b = anh_nho_an_toan(f) if f else None
+                return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
+            if u.path == "/trang_thai_mo":
+                with TT.khoa:
+                    d = thong_tin_mo()
+                    d["xong"] = ket_qua_phan_tich(getattr(TT, "duong", "")) is not None
+                return self.gui_json(d)
+            if u.path == "/tien_do":
+                return self.gui_json({"dang": XUAT.dang, "xong": XUAT.xong, "tong": XUAT.tong, "loi": XUAT.loi,
+                                      "thu_muc": XUAT.thu_muc})
+            if u.path == "/cau_hinh_xuat":
+                c = doc_cau_hinh().get("xuat") or {}
+                return self.gui_json({"thu_muc": c.get("thu_muc") or os.path.join(os.path.expanduser("~"), "Pictures", "Loop Retouch"),
+                                      "dang": c.get("dang", "ca_hai"), "chat_luong": c.get("chat_luong", 97),
+                                      "hau_to": c.get("hau_to", ""), "canh_dai": c.get("canh_dai", 0)})
+            if u.path == "/chon_thu_muc_mac":
+                return self.gui_json({"duong": chon_thu_muc_mac(q.get("nhac", ["Chọn thư mục"])[0])})
             if u.path == "/ls/ho_so":
                 lib = thu_vien_phong_cach()
                 if lib is None:
@@ -332,53 +580,70 @@ class XuLy(ca.XuLy):
                                "trang_thai": pr.status, "tin_cay": (pr.confidence or {}).get("level"),
                                "canh_bao": pr.warnings, "cap_nhat": pr.updated_at})
                 return self.gui_json({"ok": True, "ds": ds})
-            if u.path == "/tien_do":
-                return self.gui_json({"dang": XUAT.dang, "xong": XUAT.xong, "tong": XUAT.tong, "loi": XUAT.loi,
-                                      "thu_muc": XUAT.thu_muc})
         except Exception as e:
             return self.gui_json({"ok": False, "loi": str(e)}, 500)
         return super().do_GET()
 
     def do_POST(self):
         try:
-            if self.path == "/mo_thu_muc":
-                d = json.loads(self.doc_than() or b"{}")
-                return self.gui_json({"ok": True, "so_anh": len(mo_thu_muc(d.get("thu_muc", "")))})
+            if self.path == "/xem":
+                d = self.doc_d()
+                if d.get("lon"):
+                    b = xem_lon(ca.doc_tham_so(d))
+                    return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
+                self._than_cache = json.dumps(d).encode()
+                return super().do_POST()
+            if self.path == "/du_an/tao":
+                d = self.doc_d()
+                da = tao_du_an(d.get("ten"), d.get("duong") or None, d.get("nhom"))
+                return self.gui_json({"ok": True, "id": da["id"], "so_anh": len(da["anh"])})
+            if self.path == "/du_an/mo":
+                d = mo_du_an(self.doc_d()["id"])
+                return self.gui_json({"ok": True, "so_anh": len(d.get("anh", []))})
+            if self.path == "/du_an/sua":
+                d = self.doc_d()
+                kw = {k: d[k].strip() for k in ("ten", "nhom") if isinstance(d.get(k), str) and d[k].strip()}
+                sua_du_an(d["id"], **kw)
+                return self.gui_json({"ok": True})
+            if self.path == "/du_an/them":
+                d = self.doc_d()
+                return self.gui_json({"ok": True, "them": them_vao_du_an(d["id"], d["duong"])})
+            if self.path == "/du_an/xoa":
+                xoa_du_an(self.doc_d()["id"])
+                return self.gui_json({"ok": True})
             if self.path == "/mo_i":
-                d = json.loads(self.doc_than() or b"{}")
-                return self.gui_json(mo_anh(int(d.get("i", -1))))
+                return self.gui_json(mo_anh(int(self.doc_d().get("i", -1))))
             if self.path == "/phien":
-                d = json.loads(self.doc_than() or b"{}")
-                i = int(d.get("i", -1))
-                with BO.khoa:
-                    duong = BO.tep[i] if 0 <= i < len(BO.tep) else None
-                if duong:
-                    luu_phien(duong, d.get("ts") or {}, d.get("cs"))
-                return self.gui_json({"ok": bool(duong)})
+                d = self.doc_d()
+                f = tep_i(int(d.get("i", -1)))
+                if f:
+                    luu_phien(f, d.get("ts") or {}, d.get("cs"))
+                return self.gui_json({"ok": bool(f)})
             if self.path == "/dong_bo":
-                d = json.loads(self.doc_than() or b"{}")
-                with BO.khoa:
-                    ds = [BO.tep[i] for i in d.get("ds", []) if 0 <= i < len(BO.tep)]
+                d = self.doc_d()
+                ds = [f for f in (tep_i(i) for i in d.get("ds", [])) if f]
                 for f in ds:
                     luu_phien(f, d.get("ts") or {}, d.get("cs"))
                 return self.gui_json({"ok": True, "so_anh": len(ds)})
+            if self.path == "/xuat_bo":
+                if XUAT.dang:
+                    return self.gui_json({"ok": False, "loi": "Đang xuất bộ khác"})
+                d = self.doc_d()
+                tc = d.get("tuy_chon") or {}
+                if not tc.get("thu_muc"):
+                    return self.gui_json({"ok": False, "loi": "Chưa chọn thư mục xuất"})
+                threading.Thread(target=xuat_bo, args=(d.get("ds", []), tc), daemon=True).start()
+                return self.gui_json({"ok": True})
             if self.path.startswith("/ls/"):
                 lib = thu_vien_phong_cach()
                 if lib is None:
                     return self.gui_json({"ok": False, "loi": _LS["loi"]})
-                d = json.loads(self.doc_than() or b"{}")
+                d = self.doc_d()
                 if self.path == "/ls/tao":
                     pr = lib.create_profile(d.get("ten", ""))
                     return self.gui_json({"ok": True, "id": pr.id})
                 if self.path == "/ls/them_anh":
-                    if d.get("thu_muc"):
-                        tm = chon_thu_muc_mac()
-                        if not tm:
-                            return self.gui_json({"ok": False, "loi": "Chưa chọn thư mục"})
-                        ds = [tm]
-                    else:
-                        with BO.khoa:
-                            ds = [BO.tep[i] for i in d.get("ds", []) if 0 <= i < len(BO.tep)]
+                    ds = [d["duong"]] if d.get("duong") else [f for f in (tep_i(i) for i in d.get("ds", [])) if f]
                     bc = lib.add_samples(d["id"], ds)
                     return self.gui_json({"ok": True, "them": len(bc["added"]), "trung": len(bc["duplicates"]),
                                           "loi": bc["errors"][:5]})
@@ -389,41 +654,57 @@ class XuLy(ca.XuLy):
                 if self.path == "/ls/xoa":
                     lib.delete_profile(d["id"])
                     return self.gui_json({"ok": True})
-            if self.path == "/xuat_bo":
-                if XUAT.dang:
-                    return self.gui_json({"ok": False, "loi": "Đang xuất bộ khác"})
-                d = json.loads(self.doc_than() or b"{}")
-                threading.Thread(target=xuat_bo, args=(d.get("ds", []), d.get("ts")), daemon=True).start()
-                return self.gui_json({"ok": True})
         except Exception as e:
             return self.gui_json({"ok": False, "loi": str(e)}, 500)
         return super().do_POST()
 
+    def doc_than(self):
+        cache = getattr(self, "_than_cache", None)
+        if cache is not None:          # /xem: thân đã đọc ở trên -> trả lại cho lõi đọc lần nữa
+            self._than_cache = None
+            return cache
+        return super().doc_than()
 
-def main():
-    cong = int(os.environ.get("LOOP_RETOUCH_CONG", CONG))
-    url = f"http://localhost:{cong}"
-    cu = doc_cau_hinh().get("thu_muc")
-    if cu and os.path.isdir(cu):
+
+def chuyen_du_lieu_cu():
+    """Bản trước làm việc theo 1 thư mục + phiên chỉnh chung: chuyển thành một dự án (chạy 1 lần)."""
+    ch = doc_cau_hinh()
+    tm, cu_phien = ch.get("thu_muc"), os.path.join(DU_LIEU, "phien")
+    if not tm or ch.get("da_chuyen") or ds_du_an():
+        return
+    if os.path.isdir(tm):
+        d = tao_du_an("", tm)
+        moi = os.path.join(THU_MUC_DU_AN, d["id"], "phien")
+        if os.path.isdir(cu_phien):
+            os.makedirs(moi, exist_ok=True)
+            for f in os.listdir(cu_phien):
+                if f.endswith(".json"):
+                    shutil.move(os.path.join(cu_phien, f), os.path.join(moi, f))
+        luu_cau_hinh(du_an=d["id"])
+    luu_cau_hinh(da_chuyen=True)
+
+
+def khoi_dong(cong=0):
+    """Chạy máy chủ ở luồng nền (cổng 0 = tự chọn cổng trống). Trả về (máy chủ, cổng)."""
+    try:
+        chuyen_du_lieu_cu()
+    except Exception:
+        pass
+    cu = doc_cau_hinh().get("du_an")
+    if cu and os.path.exists(tep_du_an(cu)):
         try:
-            mo_thu_muc(cu)
+            mo_du_an(cu)
         except Exception:
             pass
+    may = ThreadingHTTPServer(("127.0.0.1", cong), XuLy)
+    threading.Thread(target=may.serve_forever, daemon=True, name="may_chu").start()
+    return may, may.server_address[1]
+
+
+if __name__ == "__main__":       # chạy riêng máy chủ (kiểm thử / gỡ lỗi): mở http://127.0.0.1:<cổng>
+    may, cong = khoi_dong(int(os.environ.get("LOOP_RETOUCH_CONG", CONG)))
+    print(f"Loop Retouch (máy chủ) đang chạy: http://127.0.0.1:{cong}")
     try:
-        may = ThreadingHTTPServer(("127.0.0.1", cong), XuLy)
-    except OSError:
-        print("Phần mềm đã đang chạy - mở lại trình duyệt.")
-        webbrowser.open(url)
-        return 0
-    print(f"Loop Retouch đang chạy: {url}  (đóng cửa sổ này để tắt)")
-    if "--khong-mo" not in sys.argv:
-        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
-    try:
-        may.serve_forever()
+        threading.Event().wait()
     except KeyboardInterrupt:
         pass
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
