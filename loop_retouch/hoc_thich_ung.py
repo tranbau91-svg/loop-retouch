@@ -193,6 +193,29 @@ def ghi_them(thu_muc, ten, p_them, luoi):
 
 
 _LUOI = {}
+_BC = {}
+
+
+def doc_bao_cao(thu_muc, lut):
+    """Báo cáo học của bảng màu (trong <tên>.json cùng tên .cube) – cài sẵn học bản cũ vẫn có màu trung tính ảnh gốc."""
+    duong = os.path.join(thu_muc, lut[:-5] + ".json")
+    try:
+        t = os.path.getmtime(duong)
+        if _BC.get(duong, (None,))[0] != t:
+            with open(duong, encoding="utf-8") as fh:
+                _BC[duong] = (t, json.load(fh).get("bao_cao_mau") or {})
+        return _BC[duong][1]
+    except (OSError, ValueError):
+        return {}
+
+
+def tt_mau(p, thu_muc):
+    """Màu trung tính (a*, b*) của ảnh gốc mẫu: học bản mới, hoặc lấy từ báo cáo học bản cũ. None nếu không có."""
+    if p.get("hoc_tt_co"):
+        return p["hoc_tt_a"], p["hoc_tt_b"]
+    bc = doc_bao_cao(thu_muc, p["lut"])
+    a, b = bc.get("trung_tinh_a"), bc.get("trung_tinh_b")
+    return (float(a[0]), float(b[0])) if a and b else None
 
 
 def doc_luoi(thu_muc, lut):
@@ -230,9 +253,14 @@ def thich_ung(img, p, thu_muc, mats=()):
     lin = _lin(f)
     ghi, doi = [], False
     # 1. cân trắng
-    tt = trung_tinh(lab)
-    if tt and p.get("hoc_tt_co"):
-        da, db = (np.clip(np.array([p["hoc_tt_a"] - tt[0], p["hoc_tt_b"] - tt[1]]), -8, 8) * k * 0.85)
+    tt, mau = trung_tinh(lab), tt_mau(p, thu_muc)
+    if not p.get("hoc_L_nen"):
+        ghi.append("cài sẵn học bản cũ: chỉ cân trắng – học lại để có đủ thích ứng" if mau else
+                   "cài sẵn chưa có dữ liệu thích ứng – hãy học lại cặp ảnh")
+    if tt is None and mau:
+        ghi.append("ảnh không có vùng trung tính, bỏ qua cân trắng")
+    if tt and mau:
+        da, db = (np.clip(np.array([mau[0] - tt[0], mau[1] - tt[1]]), -8, 8) * k * 0.85)
         if np.hypot(da, db) > 1.0:
             lin = lin * _gian_trang(tt[0], tt[1], tt[0] + da, tt[1] + db).astype(np.float32)
             ghi.append(f"cân trắng a{da:+.1f} b{db:+.1f}")

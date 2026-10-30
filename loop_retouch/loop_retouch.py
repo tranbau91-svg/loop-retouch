@@ -479,7 +479,8 @@ def mau_sac_thich_ung(img, p):
     except Exception as e:
         img2, muc, ghi = img, 1.0, "thích ứng lỗi: " + str(e)
     p2 = dict(p)
-    p2["hoc_can_sang"] = 0                    # đã cân sáng theo vùng trung + da (không theo trung vị cả ảnh)
+    if p.get("hoc_L_nen"):
+        p2["hoc_can_sang"] = 0                # đã cân sáng theo vùng trung + da (không theo trung vị cả ảnh)
     p2["hoc_muc"] = p["hoc_muc"] * muc
     out, tt = _mau_sac_lop(img2, p2)
     return out, (tt + (" · " + ghi if ghi else "")).strip(" ·")
