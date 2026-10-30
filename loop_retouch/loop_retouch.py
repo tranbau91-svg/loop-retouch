@@ -101,6 +101,7 @@ if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
     ca.GIAO_DIEN.append({"tab": "Xoá", "sections": [{"title": "Xoá & phục hồi thông minh", "items": [{"t": "xoa_tm"}]}]})
 
 import lop_chinh as lc  # noqa: E402
+import cap_nhat_mau as cnm  # noqa: E402
 lc.lap_vao_loi()
 
 THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Xoá", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
@@ -671,24 +672,64 @@ GOI_Y = [
      "ts": {"tuong_phan": 15, "bao_hoa": -12, "cg_toi_h": 200, "cg_toi_s": 20, "cg_sang_h": 35, "cg_sang_s": 15, "mau_den": 10}},
     {"id": "den_trang", "ten": "Đen trắng", "nhom": "Đơn sắc", "ts": {"bao_hoa": -100, "tuong_phan": 15}},
 ]
-THU_MUC_MAU_AI = os.path.join(THU_MUC_GOC, "mau_ai")
+THU_MUC_MAU_AI = os.path.join(THU_MUC_GOC, "mau_ai")          # gói kèm phần mềm
+THU_MUC_MAU_TAI = os.path.join(DU_LIEU, "mau_ai")              # gói tải về từ nguồn cập nhật
+
+
+def goi_kem_phan_mem():
+    return cnm.goi_da_cai(THU_MUC_MAU_AI)
 
 
 def ds_goi_y():
-    """Mẫu đề xuất = mẫu có sẵn trong mã + các GÓI MẪU trong thư mục mau_ai/*.json (thêm gói mới vào đây là
-    Màu AI tự có thêm mẫu, không phải sửa phần mềm). Mỗi gói: {"goi", "phien_ban", "mau": [{id, ten, nhom, ts}]}."""
+    """Mẫu đề xuất = mẫu có sẵn trong mã + GÓI MẪU kèm phần mềm (mau_ai/) + gói tải từ nguồn cập nhật
+    (gói tải về cùng tên thay cho gói kèm theo). Mỗi gói: {"goi", "phien_ban", "mau": [{id, ten, nhom, ts}]}."""
     ds = [dict(g, goi="Có sẵn") for g in GOI_Y]
-    if os.path.isdir(THU_MUC_MAU_AI):
-        for ten in sorted(os.listdir(THU_MUC_MAU_AI)):
-            if not ten.endswith(".json") or ten.startswith("."):
-                continue
-            d = doc_json(os.path.join(THU_MUC_MAU_AI, ten)) or {}
-            for m in d.get("mau") or []:
-                if isinstance(m, dict) and m.get("id") and isinstance(m.get("ts"), dict):
-                    ds.append({"id": ten[:-5] + "/" + str(m["id"]), "ten": str(m.get("ten") or m["id"]),
-                               "nhom": str(m.get("nhom") or d.get("goi") or ""), "ts": m["ts"],
-                               "goi": f'{d.get("goi") or ten[:-5]} {d.get("phien_ban") or ""}'.strip()})
+    goi = goi_kem_phan_mem()
+    goi.update(cnm.goi_da_cai(THU_MUC_MAU_TAI))
+    for ten, d in sorted(goi.items()):
+        for m in d["mau"]:
+            ds.append({"id": ten[:-5] + "/" + m["id"], "ten": m["ten"], "nhom": m["nhom"] or d["goi"], "ts": m["ts"],
+                       "goi": f'{d["goi"]} v{d["phien_ban"]}'})
     return ds
+
+
+# ===================== nguồn cập nhật gói mẫu Màu AI =====================
+_CN = {"dang": False}
+
+
+def nguon_mau():
+    return dict(doc_cau_hinh().get("mau_ai_nguon") or {})
+
+
+def kiem_tra_mau(tu_dong=False):
+    """Kiểm tra nguồn cập nhật gói mẫu; tu_dong=True: chỉ chạy nếu bật tự kiểm tra và đã quá ~1 ngày."""
+    ng = nguon_mau()
+    if not ng.get("duong") or _CN["dang"]:
+        return None
+    if tu_dong and (not ng.get("tu_dong") or time.time() - float(ng.get("lan_cuoi_s") or 0) < 20 * 3600):
+        return None
+    _CN["dang"] = True
+    try:
+        bc = cnm.cap_nhat(ng, THU_MUC_MAU_TAI, {t: g["phien_ban"] for t, g in goi_kem_phan_mem().items()})
+    except Exception as e:
+        bc = {"luc": time.strftime("%Y-%m-%d %H:%M:%S"), "loi": [str(e)], "them": [], "sua": [], "giu": []}
+    finally:
+        _CN["dang"] = False
+    ng.update(lan_cuoi_s=time.time(), ket_qua=bc)
+    luu_cau_hinh(mau_ai_nguon=ng)
+    if bc.get("them") or bc.get("sua"):
+        for k in [k for k in _MAU_NHO if k[1] == "goi_y"]:
+            _MAU_NHO.pop(k, None)
+    return bc
+
+
+def tt_mau_ai():
+    kem, tai = goi_kem_phan_mem(), cnm.goi_da_cai(THU_MUC_MAU_TAI)
+    ds = [{"tep": t, "goi": g["goi"], "phien_ban": g["phien_ban"], "so_mau": len(g["mau"]), "tai_luc": g.get("tai_luc", ""),
+           "loai": "tai" if t in tai else "kem"} for t, g in sorted(dict(kem, **tai).items())]
+    ng = nguon_mau()
+    return {"nguon": {k: ng.get(k) for k in ("loai", "duong", "tu_dong")}, "ket_qua": ng.get("ket_qua"),
+            "dang": _CN["dang"], "goi": ds, "khoa": cnm.khoa_duoc_phep()}
 
 
 # ===================== gắn sao (đánh giá ảnh) – lưu theo dự án =====================
@@ -926,6 +967,8 @@ class XuLy(ca.XuLy):
                     d = thong_tin_mo()
                     d["xong"] = ket_qua_phan_tich(getattr(TT, "duong", "")) is not None
                 return self.gui_json(d)
+            if u.path == "/mau_ai/tt":
+                return self.gui_json(tt_mau_ai())
             if u.path == "/xoa/tt":
                 return self.gui_json({"lama": lc.xtm.co_lama(), "loi": lc.xtm._MH["loi"],
                                       "thiet_bi": lc.xtm._MH["dev"] or ""})
@@ -989,6 +1032,24 @@ class XuLy(ca.XuLy):
                     return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
                 self._than_cache = json.dumps(d).encode()
                 return super().do_POST()
+            if self.path == "/mau_ai/nguon":
+                d = self.doc_d()
+                loai = d.get("loai") if d.get("loai") in ("thu_muc", "url") else ""
+                duong = str(d.get("duong") or "").strip()
+                if loai == "url" and duong and not cnm._url_hop_le(duong):
+                    return self.gui_json({"ok": False, "loi": "Địa chỉ phải bắt đầu bằng https://"})
+                ng = nguon_mau()
+                ng.update(loai=loai, duong=duong, tu_dong=bool(d.get("tu_dong")))
+                luu_cau_hinh(mau_ai_nguon=ng)
+                return self.gui_json({"ok": True})
+            if self.path == "/mau_ai/cap_nhat":
+                self.doc_d()                       # luôn đọc hết thân yêu cầu (giữ kết nối dùng lại không bị lệch)
+                bc = kiem_tra_mau()
+                return self.gui_json({"ok": bc is not None, "bao_cao": bc,
+                                      "loi": None if bc is not None else "Chưa đặt nguồn cập nhật hoặc đang kiểm tra"})
+            if self.path == "/mau_ai/go":
+                cnm.go_goi(THU_MUC_MAU_TAI, self.doc_d().get("tep", ""))
+                return self.gui_json({"ok": True})
             if self.path == "/sao":
                 d = self.doc_d()
                 return self.gui_json({"ok": True, "sao": dat_sao(d.get("ds") or [], int(d.get("sao") or 0))})
@@ -996,6 +1057,7 @@ class XuLy(ca.XuLy):
                 d = self.doc_d()
                 return self.gui_json(tu_dong_mot(int(d["i"]), d.get("nhom") if d.get("nhom") in ("wb", "tong") else "tat_ca"))
             if self.path == "/xem_mau_xoa":
+                self.doc_d()
                 for k in [k for k in _MAU_NHO if k[1] == "goi_y"]:
                     _MAU_NHO.pop(k, None)
                 return self.gui_json({"ok": True})
@@ -1131,6 +1193,7 @@ def khoi_dong(cong=0):
             mo_du_an(cu)
         except Exception:
             pass
+    threading.Thread(target=lambda: kiem_tra_mau(tu_dong=True), daemon=True, name="cap_nhat_mau").start()
     may = ThreadingHTTPServer(("127.0.0.1", cong), XuLy)
     threading.Thread(target=may.serve_forever, daemon=True, name="may_chu").start()
     return may, may.server_address[1]

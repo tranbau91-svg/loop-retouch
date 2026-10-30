@@ -339,6 +339,59 @@ def _():
     assert lr.xem_mau("goi_y", goi[0]["id"], None)[:2] == b"\xff\xd8"
 
 
+@kiem("Nguồn cập nhật mẫu Màu AI: cài gói mới, chỉ tải khi phiên bản tăng, lọc thông số lạ, sai sha256 bị từ chối, gỡ cất vào _cu")
+def _():
+    import subprocess
+    import http.server
+    import threading as th
+    ng = os.path.join(TAM, "nguon_mau")
+    os.makedirs(ng)
+
+    def ghi(ten, ban, ts):
+        json.dump({"goi": "Gói thử", "phien_ban": ban, "mau": [{"id": "a", "ten": "A", "ts": ts}, {"id": "x y", "ts": {}}]},
+                  open(os.path.join(ng, ten), "w"))
+    ghi("goi_thu.json", "1", {"nhiet_do_k": 99999, "phoi_sang": 0.3, "khong_co": 5, "lut": "x.cube", "min_da": 50})
+    r = subprocess.run([sys.executable, os.path.join(GOC, "cong_cu", "xuat_muc_luc.py"), ng], capture_output=True, text=True)
+    assert r.returncode == 0 and os.path.exists(os.path.join(ng, "muc_luc.json")), r.stdout + r.stderr
+    lr.luu_cau_hinh(mau_ai_nguon={"loai": "thu_muc", "duong": ng, "tu_dong": True})
+    bc = lr.kiem_tra_mau()
+    assert len(bc["them"]) == 1 and not bc["loi"], bc
+    g = lr.cnm.goi_da_cai(lr.THU_MUC_MAU_TAI)["goi_thu.json"]
+    assert g["mau"][0]["ts"] == {"nhiet_do_k": 12000.0, "phoi_sang": 0.3} and len(g["mau"]) == 1, g
+    assert any(x["id"] == "goi_thu/a" for x in lr.ds_goi_y())
+    assert lr.kiem_tra_mau()["giu"] == ["goi_thu.json"]                 # cùng phiên bản: không tải lại
+    assert lr.kiem_tra_mau(tu_dong=True) is None                        # vừa kiểm tra: tự động chưa chạy lại
+    ghi("goi_thu.json", "2", {"phoi_sang": 0.5})
+    ml = json.load(open(os.path.join(ng, "muc_luc.json")))
+    ml["goi"][0]["phien_ban"] = "2"                                     # mục lục báo bản mới nhưng mã sha256 cũ
+    json.dump(ml, open(os.path.join(ng, "muc_luc.json"), "w"))
+    bc = lr.kiem_tra_mau()
+    assert bc["loi"] and "sha256" in bc["loi"][0], bc
+    subprocess.run([sys.executable, os.path.join(GOC, "cong_cu", "xuat_muc_luc.py"), ng], capture_output=True)
+    bc = lr.kiem_tra_mau()
+    assert len(bc["sua"]) == 1 and os.listdir(os.path.join(lr.THU_MUC_MAU_TAI, "_cu")), bc
+    # nguồn https: chỉ chấp nhận https (http chỉ cho máy này để thử)
+    assert not lr.cnm._url_hop_le("http://vi-du.com/mau") and lr.cnm._url_hop_le("https://vi-du.com/mau")
+
+    class Im(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=ng, **k)
+
+        def log_message(self, *a):
+            pass
+    may = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Im)
+    th.Thread(target=may.serve_forever, daemon=True).start()
+    try:
+        lr.cnm.go_goi(lr.THU_MUC_MAU_TAI, "goi_thu.json")
+        assert "goi_thu.json" not in lr.cnm.goi_da_cai(lr.THU_MUC_MAU_TAI)
+        lr.luu_cau_hinh(mau_ai_nguon={"loai": "url", "duong": f"http://127.0.0.1:{may.server_address[1]}/"})
+        bc = lr.kiem_tra_mau()
+        assert len(bc["them"]) == 1 and lr.cnm.goi_da_cai(lr.THU_MUC_MAU_TAI)["goi_thu.json"]["phien_ban"] == "2", bc
+    finally:
+        may.shutdown()
+    lr.luu_cau_hinh(mau_ai_nguon={})
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -386,7 +439,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veXoaTM", "apCSNhieu", 'id="locSao"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veXoaTM", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
         assert k in t, k
 
 

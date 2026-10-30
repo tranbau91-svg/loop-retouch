@@ -259,6 +259,14 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
   <div class="ghi">Không bao giờ ghi đè: trùng tên sẽ tự thêm _2, _3… Xuất vào đúng thư mục ảnh gốc thì tự thêm “_loop”.</div>
   <div class="nut"><button onclick="$('hopXuat').classList.remove('mo')">Huỷ</button><button class="chinh" onclick="batDauXuat()">Xuất</button></div>
 </div></div>
+<div class="hopThoai" id="hopNguon" onclick="if(event.target==this)this.classList.remove('mo')"><div class="khung" style="width:500px">
+  <h3>Nguồn cập nhật mẫu Màu AI</h3>
+  <div class="ghi">Nơi máy / phiên Claude bên ngoài đặt gói mẫu màu mới (file .json + muc_luc.json). Loop Retouch đọc gói từ đây, kiểm tra kỹ rồi mới cài; gói chỉ chứa thông số thanh trượt, không chạy mã.</div>
+  <div class="dong"><label>Loại nguồn</label><select id="ngLoai"><option value="thu_muc">Thư mục (ổ mạng / NAS / iCloud / Google Drive đồng bộ…)</option><option value="url">Địa chỉ mạng https://</option><option value="">Không dùng nguồn cập nhật</option></select></div>
+  <div class="dong"><label>Đường dẫn / địa chỉ</label><div class="duong"><input type="text" id="ngDuong" placeholder="/Users/…/Loop Mau AI  hoặc  https://…/mau_ai"><button id="ngChon" onclick="chonNguonMau()">Chọn…</button></div></div>
+  <label class="bat"><span>Tự kiểm tra mỗi ngày khi mở phần mềm</span><input type="checkbox" id="ngTuDong" checked></label>
+  <div class="nut"><button onclick="$('hopNguon').classList.remove('mo')">Huỷ</button><button onclick="luuNguonMau(false)">Lưu</button><button class="chinh" onclick="luuNguonMau(true)">Lưu &amp; kiểm tra ngay</button></div>
+</div></div>
 <div class="hopThoai" id="hopPham" onclick="if(event.target==this)dongPham(null)"><div class="khung" style="width:430px">
   <h3 id="phTieu"></h3><div class="ghi" id="phGhi"></div><div id="phLua"></div>
   <div class="nut"><button onclick="dongPham(null)">Huỷ</button><button class="chinh" onclick="dongPham(true)">Áp dụng</button></div>
@@ -760,7 +768,7 @@ function veThuVienPC(){const the=TVPC.the;
   :PC.ds.map(h=>({kieu:"pc",ten:h.id,nhan:h.ten,phu:h.trang_thai=="ready"?`${h.dung} ảnh mẫu`:"cần phân tích"}));
  const dung=x=>x.kieu=="pc"?ts.ls_phong_cach==x.ten:x.kieu=="cs"?!!(csChon&&csChon.ten==x.ten):false;
  return `<div class="doan">${[["goi_y","Đề xuất"],["cs","Cài sẵn của tôi"],["pc","Đã học"]].map(([k,n])=>`<button class="${the==k?'chon':''}" onclick="TVPC.the='${k}';veThan()">${n}</button>`).join("")}</div>
- ${the=="goi_y"?'<div class="ghi">Mẫu đề xuất là các bộ thông số (gói mẫu trong thư mục <b>mau_ai</b>, thêm gói mới là có thêm mẫu) – bấm để áp lên ảnh rồi chỉnh tiếp.</div><div class="hang"><button onclick="capNhatMau()">↻ Cập nhật mẫu</button></div>':''}
+ ${the=="goi_y"?'<div class="ghi">Mẫu đề xuất là các bộ thông số trong các <b>gói mẫu</b> – bấm để áp lên ảnh rồi chỉnh tiếp. Gói mới đến từ nguồn cập nhật bên dưới.</div>'+veNguonMau():''}
  ${the=="pc"?`<div class="hang"><button onclick="moBang('Học màu')">＋ Huấn luyện mẫu phong cách của bạn</button></div>${ts.ls_phong_cach?`<div class="hang"><button onclick="ts.ls_phong_cach='';veThan();capNhat()">Bỏ phong cách đang áp</button></div>`:''}`:''}
  ${!dangXem?'<div class="ghi">Mở một ảnh để xem trước các mẫu.</div>':''}
  <div class="luoiPC">${TVPC.ds.map((x,i)=>{const k=dangI+"|"+x.kieu+"|"+x.ten;return `<div class="thePC ${dung(x)?'on':''}" onclick="apMauPC(${i})" title="${esc(x.nhan)}">
@@ -813,6 +821,27 @@ async function apCSNhieu(){if(!csChon){alert("Bấm chọn một cài sẵn trư
  if(!ds||!ds.length)return;const base=Object.assign(sao(MD),await(await fetch("/cong_thuc?ten="+encodeURIComponent(ten))).json());
  const j=await goi("/dong_bo",{ds,ts:base,cs:ten});ds.forEach(i=>{const a=BO.ds[i];if(a)a.da_chinh=true});veFilm();
  if(ds.includes(dangI))await moI(dangI,true);thongBao(`Đã áp “${ten}” cho ${j.so_anh} ảnh`)}
+/* ---------- Nguồn cập nhật gói mẫu Màu AI ---------- */
+let MAI={goi:[],nguon:{}};const taiMAI=async()=>{MAI=await goi("/mau_ai/tt");if(MO_BANG.includes("Màu AI"))veThan()};taiMAI();
+function veNguonMau(){const n=MAI.nguon||{},k=MAI.ket_qua;
+ const mo=n.duong?`${n.loai=="url"?"🌐":"📁"} ${esc(n.duong)}${n.tu_dong?" · tự kiểm tra hằng ngày":""}`:"Chưa đặt nguồn – chỉ dùng gói kèm phần mềm";
+ const kq=k?`Lần kiểm tra cuối ${esc(k.luc)}: ${k.them&&k.them.length?"thêm "+k.them.map(esc).join(", "):""}${k.sua&&k.sua.length?" · cập nhật "+k.sua.map(esc).join(", "):""}${!(k.them||[]).length&&!(k.sua||[]).length&&!(k.loi||[]).length?"không có gói mới":""}${(k.loi||[]).length?` · <span style="color:#f39a9a">lỗi: ${k.loi.slice(0,3).map(esc).join("; ")}</span>`:""}`:"";
+ return `<div class="hop"><b>Nguồn cập nhật mẫu</b><div class="ghi" style="margin:4px 0">${mo}</div>${kq?`<div class="ghichu">${kq}</div>`:''}
+ <div class="hang"><button class="chinh" onclick="kiemTraMau()" ${MAI.dang?'disabled':''}>${MAI.dang?'Đang kiểm tra…':'↻ Kiểm tra cập nhật'}</button><button onclick="moNguonMau()">⚙ Nguồn…</button></div>
+ <details><summary style="font-size:12.5px!important;padding-right:0">Gói đã có (${(MAI.goi||[]).length})</summary>${(MAI.goi||[]).map(g=>`<div class="ct"><span>${esc(g.goi)} <small>v${esc(g.phien_ban)} · ${g.so_mau} mẫu · ${g.loai=="tai"?"tải về "+esc(g.tai_luc||""):"kèm phần mềm"}</small></span>${g.loai=="tai"?`<button onclick="goGoiMau('${esc(g.tep)}')">Gỡ</button>`:''}</div>`).join("")}</details></div>`}
+function moNguonMau(){const n=MAI.nguon||{};$("ngLoai").value=n.loai||"thu_muc";$("ngDuong").value=n.duong||"";$("ngTuDong").checked=n.duong?!!n.tu_dong:true;
+ $("ngChon").style.display=$("ngLoai").value=="thu_muc"?"":"none";$("hopNguon").classList.add("mo")}
+$("ngLoai").onchange=()=>$("ngChon").style.display=$("ngLoai").value=="thu_muc"?"":"none";
+async function chonNguonMau(){const d=await chonThuMuc("Chọn thư mục nguồn gói mẫu Màu AI");if(d)$("ngDuong").value=d}
+async function luuNguonMau(kiem){const loai=$("ngLoai").value,duong=loai?$("ngDuong").value.trim():"";
+ if(loai&&!duong){alert("Nhập đường dẫn thư mục hoặc địa chỉ https.");return}
+ const j=await goi("/mau_ai/nguon",{loai,duong,tu_dong:$("ngTuDong").checked});if(!j.ok){alert(j.loi);return}
+ $("hopNguon").classList.remove("mo");await taiMAI();if(kiem&&duong)kiemTraMau();else thongBao("Đã lưu nguồn cập nhật mẫu")}
+async function kiemTraMau(){if(!(MAI.nguon||{}).duong){moNguonMau();return}MAI.dang=true;veThan();
+ const j=await goi("/mau_ai/cap_nhat",{});await taiMAI();await capNhatMau();
+ const b=j.bao_cao||{};thongBao(!j.ok?j.loi:(b.loi||[]).length&&!(b.them||[]).length&&!(b.sua||[]).length?"Không kiểm tra được: "+b.loi[0]
+  :`Mẫu Màu AI: ${(b.them||[]).length} gói mới · ${(b.sua||[]).length} gói cập nhật${(b.loi||[]).length?` · ${b.loi.length} lỗi`:""}`,4500)}
+async function goGoiMau(tep){if(!confirm("Gỡ gói mẫu này? (được cất vào thư mục _cu, không xoá hẳn)"))return;await goi("/mau_ai/go",{tep});await taiMAI();await capNhatMau()}
 async function capNhatMau(){await goi("/xem_mau_xoa",{});GOI_Y=(await goi("/goi_y")).ds||[];for(const k in ANH_MAU)if(k.includes("|goi_y|"))delete ANH_MAU[k];veThan();
  thongBao(`Đã nạp ${GOI_Y.length} mẫu từ ${new Set(GOI_Y.map(g=>g.goi)).size} gói`)}
 const VE_RIENG={xoa_tm:veXoaTM,chon_td:veTDCu,wb:veWB,dua_tong:veDuaTong,mau_ai_td:veMauAI,phoi_mau:vePhoiMau,thu_vien_pc:veThuVienPC,mat_na:veMatNa};
