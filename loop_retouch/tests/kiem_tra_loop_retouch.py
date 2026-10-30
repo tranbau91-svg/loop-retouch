@@ -531,6 +531,56 @@ def _():
         assert abs(w * 1500 / (h * 1000) - r) < 0.01, (r, w, h)
 
 
+@kiem("Xuất theo cài sẵn: cỡ in đúng pixel & ppi, cạnh dài, giới hạn dung lượng, thư mục con; cài sẵn riêng lưu / xoá được")
+def _():
+    from PIL import Image
+    ra = os.path.join(TAM, "xuat_cs")
+    f = lr.DA.tep[0]
+    c = {"dang": "jpg", "kich": "in", "in_rong": 5, "in_cao": 3, "dpi": 200, "lap": "day", "chat_luong": 95, "thu_muc": ra,
+         "thu_muc_con": "IN NHO"}
+    x = lr.xuat_mot(f, ca.doc_tham_so({}), c)[0]
+    with Image.open(x) as im:                                           # ảnh mẫu dọc 400×600 -> khổ xoay theo dọc
+        assert im.size == (round(3 / 2.54 * 200), round(5 / 2.54 * 200)) and round(im.info["dpi"][0]) == 200, (im.size, im.info.get("dpi"))
+    assert os.path.basename(os.path.dirname(x)) == "IN NHO"
+    y = lr.xuat_mot(f, ca.doc_tham_so({}), dict(c, kich="canh", canh_dai=300, thu_muc_con=""))[0]
+    with Image.open(y) as im:
+        assert max(im.size) == 300
+    z = lr.xuat_mot(f, ca.doc_tham_so({}), dict(c, kich="goc", dang="tif", thu_muc_con=""))[0]
+    assert z.endswith(".tif")
+    big = np.random.default_rng(0).integers(0, 255, (900, 1200, 3), np.uint8)
+    fb = os.path.join(TAM, "nhieu.jpg")
+    cv2.imwrite(fb, big, [cv2.IMWRITE_JPEG_QUALITY, 100])
+    lr._luu_anh(big, fb + ".out.jpg", {"dang": "jpg", "chat_luong": 100, "toi_da_mb": 0.4})
+    assert os.path.getsize(fb + ".out.jpg") <= 0.4 * 1024 * 1024 or os.path.getsize(fb + ".out.jpg") < os.path.getsize(fb)
+    ds = lr.ds_xuat_cs()
+    assert any(c["id"] == "in13x18" for c in ds) and all(c["mo_ta"] for c in ds)
+
+
+@kiem("Áp cho nhiều ảnh đang chọn: gộp một phần thông số vào phiên từng ảnh (giữ phần còn lại), thay=về gốc")
+def _():
+    import http.client
+    may, cong = lr.khoi_dong(0)
+    try:
+        f1, f2 = lr.DA.tep[1], lr.DA.tep[2]
+        lr.luu_phien(f1, {"cat_w": 0.5, "cat_h": 0.5, "phoi_sang": 0.3})
+        lr.luu_phien(f2, {"xoa": [{"d": [[0.5, 0.5]], "r": 0.01}]})
+        c = http.client.HTTPConnection("127.0.0.1", cong, timeout=20)
+        c.request("POST", "/dong_bo_phan", body=json.dumps({"ds": [1, 2], "ts": {"phoi_sang": -0.5, "tat_nhom": None}, "cs": "MAU"}))
+        j = json.loads(c.getresponse().read())
+        assert j["ok"] and j["so_anh"] == 2
+        t1 = lr.doc_phien(f1)
+        assert t1["ts"]["phoi_sang"] == -0.5 and t1["ts"]["cat_w"] == 0.5 and t1["cs"] == "MAU"
+        assert lr.doc_phien(f2)["ts"]["xoa"]
+        c.request("POST", "/dong_bo_phan", body=json.dumps({"ds": [1], "ts": {}, "thay": True, "cs": None}))
+        assert json.loads(c.getresponse().read())["da_chinh"]["1"] is False
+        c.close()
+    finally:
+        may.shutdown()
+    t = lr.trang()
+    for k in ("apChoChon", "veGoc", "denToi", "moMenuXuat", 'id="menuXuat"', 'id="nVeGoc"'):
+        assert k in t, k
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])

@@ -111,7 +111,7 @@ details{border-color:var(--vien)}summary{font-size:13.5px!important}.tt label{fo
 /* hộp thoại */
 .hopThoai{position:fixed;inset:0;background:#0009;z-index:90;display:none;align-items:center;justify-content:center}
 .hopThoai.mo{display:flex}
-.hopThoai .khung{background:var(--the);border:1px solid var(--vien);border-radius:14px;padding:18px 20px;width:480px;max-height:86vh;overflow:auto;box-shadow:0 20px 60px #000b}
+.hopThoai .khung{display:block;height:auto;background:var(--the);border:1px solid var(--vien);border-radius:14px;padding:18px 20px;width:480px;max-height:86vh;overflow:auto;box-shadow:0 20px 60px #000b}
 .hopThoai h3{margin:0 0 12px;font-size:16px}
 .hopThoai .dong{margin:12px 0}.hopThoai .dong>label{display:block;color:var(--phu);margin-bottom:5px}
 .hopThoai .duong{display:flex;gap:6px}.hopThoai .duong input{flex:1;min-width:0}
@@ -196,6 +196,12 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 .tlRC{display:flex;align-items:flex-end;gap:8px;margin:8px 0}.tlRC label{flex:1;font-size:12px;color:var(--phu);display:flex;flex-direction:column;gap:4px}
 .tlRC input{width:100%;background:var(--the2);border:1px solid var(--vien);color:var(--chu);border-radius:7px;padding:6px 8px}.tlRC .cuNho{height:32px}
 #chonCL{background:var(--the2);color:var(--chu);border:1px solid var(--vien);border-radius:7px;padding:3px 6px;font-size:12px}
+.ls.toi{opacity:.5;font-style:italic}.ls.toi:hover{opacity:.85}
+.hopThoai .hai{display:flex;gap:10px}.hopThoai .hai>.dong{flex:1;min-width:0}
+#menuXuat .dau{padding:6px 10px;color:var(--phu);font-size:12px;cursor:default}#menuXuat .dau:hover{background:none}
+#menuXuat .mx{display:flex;gap:10px;align-items:flex-start;padding:8px 10px}#menuXuat .mx i{font-style:normal;font-size:9px;font-weight:800;border:1px solid #fff6;border-radius:3px;padding:1px 3px;margin-top:3px;min-width:30px;text-align:center}
+#menuXuat .mx b{display:block;font-weight:600}#menuXuat .mx small{display:block;color:var(--phu);font-size:11.5px;margin-top:2px}#menuXuat .mx .bo{margin-left:auto;color:var(--phu);padding:0 4px}
+#menuXuat hr{border:0;border-top:1px solid var(--vien);margin:4px 0}
 .thongBao{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:var(--nhan);color:var(--muc);padding:8px 14px;border-radius:9px;font-weight:600;box-shadow:0 8px 24px #000a;display:none;z-index:95}
 </style></head><body>
 <div class="app" id="app">
@@ -213,6 +219,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
     <div class="grow"></div>
     <button class="tb" id="nTach" title="So sánh chia đôi trước / sau (B)"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></button>
     <button class="tb" id="nutGoc" title="Giữ để xem ảnh gốc (hoặc giữ phím Space)">Gốc</button>
+    <button class="tb" id="nVeGoc" title="Về ảnh gốc: bỏ mọi chỉnh sửa của ảnh đang mở (và các ảnh đang chọn) – ⌘Z để lấy lại"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg> Về gốc</button>
     <div class="vsep"></div>
     <button class="nutXuat" id="nXuat">Xuất</button>
   </header>
@@ -288,20 +295,25 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 
 <div class="menu" id="menuDA"></div>
 <div class="menu" id="zoomMenu"></div>
-<div class="hopThoai" id="hopXuat"><div class="khung">
-  <h3>Xuất ảnh</h3>
+<div class="hopThoai" id="hopXuat"><div class="khung" style="width:540px">
+  <h3>Xuất tuỳ chỉnh</h3>
   <div class="dong"><label>Ảnh cần xuất</label><select id="xPham"></select></div>
   <div class="dong"><label>Thư mục xuất</label><div class="duong"><input type="text" id="xThuMuc"><button onclick="chonThuMucXuat()">Chọn…</button></div></div>
-  <div class="dong"><label>Định dạng</label><select id="xDang">
-    <option value="ca_hai">TIFF in (2100 px, 300 dpi) + JPEG gửi khách</option>
-    <option value="jpg">Chỉ JPEG</option><option value="tif">Chỉ TIFF in</option></select></div>
-  <div class="dong" id="xDongJpg"><label>JPEG: chất lượng <b id="xClV">97</b> · cạnh dài</label>
-    <input type="range" id="xCl" min="60" max="100" value="97" oninput="$('xClV').textContent=this.value">
-    <select id="xCanh" style="margin-top:8px"><option value="0">Giữ độ phân giải gốc</option><option value="4000">4000 px</option><option value="3000">3000 px</option><option value="2048">2048 px (mạng xã hội)</option></select></div>
-  <div class="dong"><label>Thêm vào cuối tên file (không bắt buộc)</label><input type="text" id="xHauTo" placeholder="vd: _loop"></div>
-  <div class="ghi">Không bao giờ ghi đè: trùng tên sẽ tự thêm _2, _3… Xuất vào đúng thư mục ảnh gốc thì tự thêm “_loop”.</div>
+  <div class="hai"><div class="dong"><label>Thư mục con (không bắt buộc)</label><input type="text" id="xCon" placeholder="vd: GUI KHACH"></div>
+   <div class="dong"><label>Thêm vào cuối tên file</label><input type="text" id="xHauTo" placeholder="vd: _loop"></div></div>
+  <div class="hai"><div class="dong"><label>Định dạng</label><select id="xDang"><option value="jpg">JPEG</option><option value="tif">TIFF 8 bit (in)</option><option value="png">PNG</option><option value="ca_hai">TIFF in 2100 px + JPEG khách (kiểu cũ)</option></select></div>
+   <div class="dong"><label>Kích thước</label><select id="xKich"><option value="goc">Kích thước đầy đủ</option><option value="canh">Cạnh dài (px)</option><option value="in">Cỡ in (cm × ppi)</option></select></div></div>
+  <div class="dong" id="xDongCanh"><label>Cạnh dài (px)</label><input type="number" id="xCanh" value="2048" min="200"></div>
+  <div id="xDongIn"><div class="hai"><div class="dong"><label>Rộng (cm)</label><input type="number" id="xInR" value="13" step="0.1"></div><div class="dong"><label>Cao (cm)</label><input type="number" id="xInC" value="18" step="0.1"></div>
+   <div class="dong"><label>Độ phân giải (ppi)</label><input type="number" id="xDpi" value="300"></div></div>
+   <div class="dong"><label>Vừa khổ giấy</label><select id="xLap"><option value="day">Lấp đầy khổ (cắt phần thừa ở giữa)</option><option value="vua">Giữ trọn ảnh (không cắt)</option></select></div></div>
+  <div class="hai" id="xDongJpg"><div class="dong"><label>Chất lượng JPEG: <b id="xClV">97</b></label><input type="range" id="xCl" min="60" max="100" value="97" oninput="$('xClV').textContent=this.value"></div>
+   <div class="dong"><label>Dung lượng tối đa (MB, bỏ trống = không giới hạn)</label><input type="number" id="xMB" min="0" step="0.5"></div></div>
+  <div class="dong"><label>Lưu thành cài sẵn xuất (đặt tên để lưu, bỏ trống = không lưu)</label><input type="text" id="xLuuTen" placeholder="vd: In 13×18 Minh Thơ"></div>
+  <div class="ghi">Không bao giờ ghi đè: trùng tên sẽ tự thêm _2, _3… Xuất vào đúng thư mục ảnh gốc thì tự thêm “_loop”. Ảnh in có hồ sơ màu sRGB và độ phân giải ppi.</div>
   <div class="nut"><button onclick="$('hopXuat').classList.remove('mo')">Huỷ</button><button class="chinh" onclick="batDauXuat()">Xuất</button></div>
 </div></div>
+<div class="menu" id="menuXuat" style="min-width:330px;max-height:80vh;overflow:auto"></div>
 <div class="hopThoai" id="hopNguon" onclick="if(event.target==this)this.classList.remove('mo')"><div class="khung" style="width:500px">
   <h3>Nguồn cập nhật mẫu Màu AI</h3>
   <div class="ghi">Nơi máy / phiên Claude bên ngoài đặt gói mẫu màu mới (file .json + muc_luc.json). Loop Retouch đọc gói từ đây, kiểm tra kỹ rồi mới cài; gói chỉ chứa thông số thanh trượt, không chạy mã.</div>
@@ -419,13 +431,21 @@ capNhat=function(){clearTimeout(hen);if(dangXem){if(thoiGian||dangNang()){xemNha
 function ghiBuoc(){const s=anhChup();if(LS.length&&LS[LS.length-1].s===s)return;
  LS.push({s,t:new Date().toLocaleTimeString("vi-VN"),ten:moTaBuoc(LS.length?JSON.parse(LS[LS.length-1].s):MD,ts)});if(LS.length>100)LS.splice(1,1);LR=[];veHL();luuPhien()}
 function moTaBuoc(a,b){const k=Object.keys(b).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k]));if(!k.length)return "Thay đổi";
+ if(JSON.stringify(b)===JSON.stringify(MD))return "Về gốc";if(k.length>8)return csChon?`Cài sẵn “${csChon.ten}”`:`Nhiều thông số (${k.length})`;
+ if(k.every(x=>x.startsWith("cat_")||["xoay","xoay90","lat_ngang","lat_doc"].includes(x)))return "Cắt & xoay";
  const khac={mat_na:"Mặt nạ cục bộ",tat_nhom:"Tắt / bật nhóm",xoa:"Xoá thông minh"};if(khac[k[0]])return khac[k[0]]+(k.length>1?` (+${k.length-1})`:"");
  const it=timIt(k[0]);return (it?it.nhan:k[0])+(k.length>1?` (+${k.length-1})`:"")}
 function hoanTac(){if(LS.length<2)return;dangHoan=true;LR.push(LS.pop());napTs(LS[LS.length-1].s);dangHoan=false;veHL();luuPhien()}
 function lamLai(){if(!LR.length)return;dangHoan=true;LS.push(LR.pop());napTs(LS[LS.length-1].s);dangHoan=false;veHL();luuPhien()}
+/* Lịch sử: tối đa 100 bước mỗi ảnh (giữ riêng từng ảnh trong lúc làm). Các bước "phía trước" (sau khi hoàn tác) vẫn
+   hiện – bấm bất kỳ bước nào để quay lui hay tiến tới bước đó. */
 function veHL(){$("nHoan").disabled=LS.length<2;$("nLai").disabled=!LR.length;
- $("lichSu").innerHTML=LS.map((b,i)=>`<div class="ls ${i==LS.length-1?'on':''}" onclick="denBuoc(${i})">${i==0?'Mở ảnh':esc(b.ten)}<small>${b.t}</small></div>`).reverse().join("")}
-function denBuoc(i){if(i>=LS.length-1)return;dangHoan=true;LR=LS.splice(i+1).reverse().concat(LR);napTs(LS[LS.length-1].s);dangHoan=false;veHL();luuPhien()}
+ const toi=LR.map((b,j)=>`<div class="ls toi" onclick="denToi(${j})" title="Tiến tới bước này">${esc(b.ten)}<small>${b.t}</small></div>`).join("");
+ $("lichSu").innerHTML=`<div class="ghi" style="padding:0 12px 6px">${LS.length+LR.length} bước · bấm để quay lui / tiến tới</div>`+toi+
+  LS.map((b,i)=>`<div class="ls ${i==LS.length-1?'on':''}" onclick="denBuoc(${i})">${i==0?'Mở ảnh':esc(b.ten)}<small>${b.t}</small></div>`).reverse().join("")}
+function denBuoc(i){if(i>=LS.length-1)return;dangHoan=true;LR=LR.concat(LS.splice(i+1).reverse());napTs(LS[LS.length-1].s);dangHoan=false;veHL();luuPhien()}
+function denToi(j){if(!(j>=0&&j<LR.length))return;dangHoan=true;while(LR.length>j)LS.push(LR.pop());napTs(LS[LS.length-1].s);dangHoan=false;veHL();luuPhien()}
+const LSMAP={};
 function luuPhien(){if(dangI<0)return;clearTimeout(luuHen);const i=dangI,t=sao(ts),c=csChon?csChon.ten:null;
  luuHen=setTimeout(async()=>{await goi("/phien",{i,ts:t,cs:c});const a=BO.ds[i];if(a){const da=JSON.stringify(t)!==JSON.stringify(MD);if(a.da_chinh!==da){a.da_chinh=da;veFilm()}}},300)}
 $("nHoan").onclick=hoanTac;$("nLai").onclick=lamLai;
@@ -468,15 +488,17 @@ function bamAnh(i,e){if(e.metaKey||e.ctrlKey){if(!CHON.size&&dangI>=0)CHON.add(d
  CHON.clear();neoChon=i;if(cheDo=="thu_vien"&&e.currentTarget.closest("#luoiAnh")){dangChonLuoi=i;veFilm();return}moI(i)}
 let dangChonLuoi=-1,hoiTT=null;
 async function moI(i,ep){if(i===dangI&&!ep){veFilm();return}
- clearTimeout(lsHen);if(dangI>=0&&LS.length)ghiBuoc();clearInterval(hoiTT);
+ clearTimeout(lsHen);if(dangI>=0&&LS.length){ghiBuoc();LSMAP[dangI]={LS,LR}}clearInterval(hoiTT);
  $("dang").textContent="Đang mở…";
  const j=await goi("/mo_i",{i});
  if(!j.ok){$("thongTin").textContent="Lỗi: "+j.loi;$("dang").textContent="";return}
- dangI=i;apThongTin(j);goiY=j.goi_y_xoay;daPhanTich=!!j.xong;taiExif();DANG={};
+ dangI=i;apThongTin(j);goiY=j.goi_y_xoay;daPhanTich=!!j.xong;taiExif();DANG={};daVua=true;
  const ph=j.phien;ts=ph&&ph.ts?Object.assign(sao(MD),ph.ts):sao(MD);
  csChon=null;if(CS.length)veCS();$("ghiCT").textContent=ph&&ph.cs?("Đã chỉnh theo “"+ph.cs+"”."):(ph?"Đã có phiên chỉnh trước.":"Ảnh gốc nguyên bản.");
  $("tenAnh").textContent=j.ten;veThongTin(j);
- LS=[{s:anhChup(),t:new Date().toLocaleTimeString("vi-VN"),ten:"Mở ảnh"}];LR=[];veHL();
+ const lsCu=LSMAP[i];
+ if(lsCu&&lsCu.LS.length){LS=lsCu.LS;LR=lsCu.LR;if(LS[LS.length-1].s!==anhChup()){LS.push({s:anhChup(),t:new Date().toLocaleTimeString("vi-VN"),ten:"Cập nhật từ thao tác nhiều ảnh"});LR=[]}}
+ else{LS=[{s:anhChup(),t:new Date().toLocaleTimeString("vi-VN"),ten:"Mở ảnh"}];LR=[]}veHL();
  dangXem=true;$("trong").style.display="none";daVua=false;chonTab(BANG_HD);taiXem();veFilm();capLopDo();
  if(!j.xong)theoDoiPhanTich(j.phien_ban)}
 function apThongTin(j){coDiem=j.co_diem;loiMP=j.loi_mp;pyPath=j.python;MAT=j.mat||[];DK=j.dang_ky||{};loiNhan=j.loi_nhan||"";coPV=!!j.co_phan_vung;loiPV=j.loi_phan_vung||""}
@@ -508,7 +530,9 @@ function vuaKhung(){if(!baseW)return;const r=KX.getBoundingClientRect(),pad=20;t
  dx=(r.width-baseW*tl)/2;dy=(r.height-baseH*tl)/2;daVua=true;apBienDoi()}
 function datPhanTram(pt,cx,cy){const r=KX.getBoundingClientRect();cx=cx??r.width/2;cy=cy??r.height/2;
  const moi=Math.min(Math.max(pt/100*goc.w/baseW,.02),40);const ix=(cx-dx)/tl,iy=(cy-dy)/tl;tl=moi;dx=cx-ix*tl;dy=cy-iy*tl;daVua=false;apBienDoi()}
-HINH.addEventListener("load",()=>{const lan=!baseW||HINH.dataset.goc!==String(thongTinAnh.ten);
+let tiLeHinhCu=0;
+HINH.addEventListener("load",()=>{const tlh=HINH.naturalWidth/Math.max(1,HINH.naturalHeight),doiTL=HINH.dataset.lon!=="1"&&Math.abs(tlh-tiLeHinhCu)>.01;
+ if(HINH.dataset.lon!=="1")tiLeHinhCu=tlh;const lan=!baseW||HINH.dataset.goc!==String(thongTinAnh.ten)||doiTL;
  if(HINH.dataset.lon!=="1"&&HINH.dataset.lon!=="nhanh"||!baseW){baseW=HINH.naturalWidth;baseH=HINH.naturalHeight}
  HINH.style.width=baseW+"px";HINH.style.height=baseH+"px";VO.style.width=baseW+"px";VO.style.height=baseH+"px";VO.style.display="block";
  goc={w:thongTinAnh.rong||baseW,h:thongTinAnh.cao||baseH};
@@ -568,6 +592,7 @@ document.addEventListener("keydown",e=>{if(["INPUT","SELECT","TEXTAREA"].include
  if((e.metaKey||e.ctrlKey)&&k=="-"){e.preventDefault();datPhanTram(phanTram()/1.25);return}
  if(e.code=="Space"){e.preventDefault();if(!space){space=true;xemGoc(true)}return}
  if((e.metaKey||e.ctrlKey)&&k=="a"){e.preventDefault();e.shiftKey?boChon():chonHet();return}
+ if((e.metaKey||e.ctrlKey)&&k=="e"){e.preventDefault();moXuatTuyChinh();return}
  if(e.metaKey||e.ctrlKey)return;
  if(k=="arrowright"||k=="arrowleft"){const ds=dsLoc().map(a=>a.i),i=ds.indexOf(dangI);const n=ds[i+(k=="arrowright"?1:-1)];if(n!==undefined){CHON.clear();moI(n)}return}
  const pb={e:"Màu sắc",m:"Mặt nạ",a:"Màu AI"}[k];if(pb){moBang(pb);return}
@@ -577,7 +602,7 @@ document.addEventListener("keydown",e=>{if(["INPUT","SELECT","TEXTAREA"].include
  if(k=="i"){batOngHut("");return}if(k=="j"){batXoaTM();return}if(k=="o"){hienDo=!hienDo;capLopDo();if(BANG_HD=="Mặt nạ")veThan();return}
  if(k=="b")batTach(!tachBat);if(k=="z")datCu("quet");if(k=="h")datCu("tay");
  if(k=="["){thuTrai(!app.classList.contains("thu-trai"))}if(k=="]"){thuPhai(!app.classList.contains("thu-phai"))}
- if(k=="escape"){$("hopXuat").classList.remove("mo");dongPham(null);if(cuDang)datCu(cuDang)}});
+ if(k=="escape"){$("hopXuat").classList.remove("mo");$("menuXuat").style.display="none";dongPham(null);if(cuDang)datCu(cuDang)}});
 document.addEventListener("keyup",e=>{if(e.code=="Space"){space=false;xemGoc(false)}});
 
 /* ---------- Tự động, Đồng bộ ---------- */
@@ -589,19 +614,42 @@ $("nDongBo").onclick=async()=>{if(dangI<0)return;
  const j=await goi("/dong_bo",{ds,ts,cs:csChon?csChon.ten:null});ds.forEach(i=>{const a=BO.ds[i];if(a)a.da_chinh=true});veFilm();thongBao(`Đã đồng bộ ${j.so_anh} ảnh`)};
 
 /* ---------- Xuất ảnh: hộp thoại tuỳ chọn ---------- */
-$("nXuat").onclick=async()=>{if(!BO.id||!BO.ds.length){alert("Chưa mở dự án có ảnh.");return}
- const c=await goi("/cau_hinh_xuat");const nChon=CHON.size,nDa=BO.ds.filter(a=>a.da_chinh).length;
- $("xPham").innerHTML=`${dangI>=0?`<option value="dang">Ảnh đang mở (${esc(BO.ds[dangI].ten)})</option>`:''}${nChon>1?`<option value="chon" selected>Ảnh đã chọn (${nChon})</option>`:''}
+/* ---------- Xuất ảnh: menu cài sẵn (như Evoto) + xuất tuỳ chỉnh ---------- */
+let XCS={ds:[]};
+function dsXuat(){return CHON.size>1?[...CHON]:(dangI>=0?[dangI]:[])}
+async function moMenuXuat(e){if(!BO.id||!BO.ds.length){alert("Chưa mở dự án có ảnh.");return}XCS=await goi("/xuat/cai_san");const m=$("menuXuat"),n=dsXuat().length;
+ const nhan=d=>({jpg:"JPEG",tif:"TIFF",png:"PNG",ca_hai:"TIF+J"}[d]||"JPEG");
+ m.innerHTML=`<div class="dau">Đã chọn ${n} ảnh${n>1?"":" (⌘A / ⌘-bấm để chọn nhiều)"}</div><div class="dau" style="font-weight:700;color:var(--chu)">Xuất</div>
+  <div class="mx" onclick="moXuatTuyChinh()"><i>⚙</i><span><b>Xuất tuỳ chỉnh…</b></span><span class="bo">⌘E</span></div>
+  ${XCS.lan_truoc&&XCS.lan_truoc.thu_muc?`<div class="mx" onclick="xuatTruoc()"><i>↺</i><span><b>Xuất với cài đặt trước đó</b><small>${esc(XCS.mo_ta_truoc||"")}</small></span></div>`:''}<hr>
+  ${XCS.ds.map((c,i)=>`<div class="mx" onclick="xuatCS(${i})"><i>${nhan(c.dang)}</i><span><b>${esc(c.ten)}</b><small>${esc(c.mo_ta)}</small></span>${c.rieng?`<span class="bo" title="Xoá cài sẵn này" onclick="event.stopPropagation();xoaXuatCS('${c.id}')">✕</span>`:''}</div>`).join("")}`;
+ const r=$("nXuat").getBoundingClientRect();m.style.left=Math.max(8,r.right-340)+"px";m.style.top=(r.bottom+6)+"px";m.style.bottom="auto";m.style.display="block"}
+$("nXuat").onclick=e=>{e.stopPropagation();const m=$("menuXuat");if(m.style.display=="block"){m.style.display="none";return}moMenuXuat(e)};
+document.addEventListener("click",e=>{if(!e.target.closest("#menuXuat")&&e.target.id!="nXuat")$("menuXuat").style.display="none"});
+async function thuMucXuat(){let t=(XCS.lan_truoc||{}).thu_muc;if(!t){t=await chonThuMuc("Chọn thư mục xuất ảnh");if(!t)return ""}return t}
+async function guiXuat(ds,tc){if(!ds.length){alert("Không có ảnh nào để xuất.");return}clearTimeout(luuHen);if(dangI>=0)await goi("/phien",{i:dangI,ts,cs:csChon?csChon.ten:null});
+ const j=await goi("/xuat_bo",{ds,tuy_chon:tc});if(!j.ok){alert(j.loi);return}$("menuXuat").style.display="none";$("hopXuat").classList.remove("mo");theoDoiXuat()}
+async function xuatCS(i){const c=XCS.ds[i];const thu_muc=await thuMucXuat();if(!thu_muc)return;
+ const tc=Object.assign({},c,{thu_muc});delete tc.mo_ta;delete tc.rieng;delete tc.id;thongBao(`Xuất ${dsXuat().length} ảnh: ${c.ten} → ${thu_muc}${c.thu_muc_con?"/"+c.thu_muc_con:""}`,3500);guiXuat(dsXuat(),tc)}
+function xuatTruoc(){guiXuat(dsXuat(),XCS.lan_truoc)}
+async function xoaXuatCS(id){if(!confirm("Xoá cài sẵn xuất này?"))return;await goi("/xuat/cai_san",{xoa:id});moMenuXuat()}
+function hienTruongXuat(){const k=$("xKich").value,d=$("xDang").value;$("xDongCanh").style.display=k=="canh"&&d!="ca_hai"?"block":"none";
+ $("xDongIn").style.display=k=="in"&&d!="ca_hai"?"block":"none";$("xDongJpg").style.display=d=="jpg"||d=="ca_hai"?"flex":"none";$("xKich").disabled=d=="ca_hai"}
+$("xKich").onchange=hienTruongXuat;$("xDang").onchange=hienTruongXuat;
+async function moXuatTuyChinh(){$("menuXuat").style.display="none";if(!BO.id||!BO.ds.length){alert("Chưa mở dự án có ảnh.");return}
+ if(!XCS.thu_muc)XCS=await goi("/xuat/cai_san");const c=Object.assign({dang:"jpg",kich:"goc",chat_luong:97},XCS.lan_truoc||{});const nChon=CHON.size,nDa=BO.ds.filter(a=>a.da_chinh).length;
+ $("xPham").innerHTML=`${dangI>=0?`<option value="dang">Ảnh đang mở (${esc(BO.ds[dangI].ten)})</option>`:''}${nChon>1?`<option value="chon" selected>Ảnh đang chọn (${nChon})</option>`:''}
   <option value="da">Các ảnh đã chỉnh (${nDa})</option><option value="tat">Tất cả ảnh của dự án (${BO.ds.length})</option>`;
- $("xThuMuc").value=c.thu_muc;$("xDang").value=c.dang;$("xCl").value=c.chat_luong;$("xClV").textContent=c.chat_luong;$("xHauTo").value=c.hau_to||"";$("xCanh").value=String(c.canh_dai||0);
- $("hopXuat").classList.add("mo")};
-$("xDang").onchange=()=>$("xDongJpg").style.display=$("xDang").value=="tif"?"none":"block";
+ $("xThuMuc").value=c.thu_muc||XCS.thu_muc||"";$("xCon").value=c.thu_muc_con||"";$("xHauTo").value=c.hau_to||"";$("xDang").value=c.dang||"jpg";$("xKich").value=c.kich||"goc";
+ $("xCanh").value=c.canh_dai||2048;$("xInR").value=c.in_rong||13;$("xInC").value=c.in_cao||18;$("xDpi").value=c.dpi||300;$("xLap").value=c.lap||"day";
+ $("xCl").value=c.chat_luong||97;$("xClV").textContent=$("xCl").value;$("xMB").value=c.toi_da_mb||"";$("xLuuTen").value="";hienTruongXuat();$("hopXuat").classList.add("mo")}
 async function chonThuMucXuat(){const d=await chonThuMuc("Chọn thư mục xuất ảnh");if(d)$("xThuMuc").value=d}
 async function batDauXuat(){const p=$("xPham").value;const ds=p=="dang"?[dangI]:p=="chon"?[...CHON]:p=="da"?BO.ds.filter(a=>a.da_chinh).map(a=>a.i):BO.ds.map(a=>a.i);
- if(!ds.length){alert("Không có ảnh nào để xuất.");return}const thu_muc=$("xThuMuc").value.trim();if(!thu_muc){alert("Chọn thư mục xuất.");return}
- clearTimeout(luuHen);if(dangI>=0)await goi("/phien",{i:dangI,ts,cs:csChon?csChon.ten:null});
- const tuy_chon={thu_muc,dang:$("xDang").value,chat_luong:+$("xCl").value,hau_to:$("xHauTo").value.trim(),canh_dai:+$("xCanh").value};
- const j=await goi("/xuat_bo",{ds,tuy_chon});if(!j.ok){alert(j.loi);return}$("hopXuat").classList.remove("mo");theoDoiXuat()}
+ const thu_muc=$("xThuMuc").value.trim();if(!thu_muc){alert("Chọn thư mục xuất.");return}
+ const tc={thu_muc,thu_muc_con:$("xCon").value.trim(),hau_to:$("xHauTo").value.trim(),dang:$("xDang").value,kich:$("xKich").value,chat_luong:+$("xCl").value,
+  canh_dai:+$("xCanh").value,in_rong:+$("xInR").value,in_cao:+$("xInC").value,dpi:+$("xDpi").value,lap:$("xLap").value,toi_da_mb:+$("xMB").value||0};
+ const ten=$("xLuuTen").value.trim();if(ten){await goi("/xuat/cai_san",{luu:Object.assign({ten},tc)});thongBao("Đã lưu cài sẵn xuất “"+ten+"”")}
+ guiXuat(ds,tc)}
 async function theoDoiXuat(){const t=await goi("/tien_do");$("ghiXuat").textContent=`Đang xuất ${t.xong}/${t.tong}…`;$("dang").textContent=`Đang xuất ${t.xong}/${t.tong}…`;
  if(t.dang){setTimeout(theoDoiXuat,800);return}$("dang").textContent="";
  $("ghiXuat").textContent=`Đã xuất ${t.xong-t.loi.length}/${t.tong} ảnh vào ${t.thu_muc}`+(t.loi.length?` · lỗi: ${t.loi.join("; ")}`:"");thongBao(`Xuất xong ${t.xong-t.loi.length}/${t.tong} ảnh`,3500)}
@@ -1094,6 +1142,42 @@ async function goGoiMau(tep){if(!confirm("Gỡ gói mẫu này? (được cất 
 async function capNhatMau(){await goi("/xem_mau_xoa",{});GOI_Y=(await goi("/goi_y")).ds||[];for(const k in ANH_MAU)if(k.includes("|goi_y|"))delete ANH_MAU[k];veThan();
  thongBao(`Đã nạp ${GOI_Y.length} mẫu từ ${new Set(GOI_Y.map(g=>g.goi)).size} gói`)}
 const VE_RIENG={cat_khung:veCatKhung,xoay_nut:veXoayNut,da_kieu:veKieuDa,da_tong:veTongDa,ai_kieu:veAIKieu,cap_lr:veCapLR,dang_tt:veDangTT,chon_td:veTDCu,wb:veWB,dua_tong:veDuaTong,mau_ai_td:veMauAI,phoi_mau:vePhoiMau,thu_vien_pc:veThuVienPC,mat_na:veMatNa};
+
+/* ================= Đang chọn nhiều ảnh: thao tác áp cho TẤT CẢ ảnh đang chọn ================= */
+/* cài sẵn, Ảnh gốc, Tự động, mẫu Màu AI, phong cách, tỉ lệ / bố cục / khung cắt, xoay 90°… làm trên ảnh đang mở thì
+   các ảnh đang chọn khác cũng được áp theo (cài sẵn & màu không đụng khung cắt, mặt nạ, vùng xoá riêng của từng ảnh). */
+const HINH_HOC=["cat_tl","cat_x","cat_y","cat_w","cat_h","cat_rong","cat_cao","cat_bc","cat_xoan","xoay","xoay90","lat_ngang","lat_doc","phong","dich_ngang","dich_doc"];
+const lay=(o,ks)=>Object.fromEntries(ks.filter(k=>k in o).map(k=>[k,sao(o[k])]));
+function khacChon(){return CHON.size>1?[...CHON].filter(i=>i!==dangI):[]}
+async function apChoChon(phan,ten,opts){opts=opts||{};const ds=khacChon();if(!ds.length)return;
+ const j=await goi("/dong_bo_phan",Object.assign({ds,ts:phan,thay:!!opts.thay},"cs" in opts?{cs:opts.cs}:{}));
+ Object.entries(j.da_chinh||{}).forEach(([i,v])=>{const a=BO.ds[+i];if(a)a.da_chinh=v});veFilm();thongBao(`${ten}: đã áp cho ${ds.length+1} ảnh đang chọn`,3500)}
+const phanMau=b=>Object.fromEntries(Object.keys(MD).filter(k=>!HINH_HOC.includes(k)&&k!="__tong").map(k=>[k,sao(b[k]??MD[k])]));
+const _chonCS2=chonCS;chonCS=async function(i){const g=lay(ts,HINH_HOC);await _chonCS2(i);Object.assign(ts,g);veThan();capNhat();
+ if(csChon&&khacChon().length)await apChoChon(phanMau(csChon.base),"Cài sẵn “"+csChon.ten+"”",{cs:csChon.ten})};
+const _boCaiSan2=boCaiSan;boCaiSan=function(){const g=lay(ts,HINH_HOC),mn=ts.mat_na,xo=ts.xoa;_boCaiSan2();Object.assign(ts,g);if(mn)ts.mat_na=mn;if(xo)ts.xoa=xo;veThan();capNhat();
+ if(khacChon().length)apChoChon(Object.assign(phanMau(MD),{tat_nhom:null}),"Ảnh gốc (không dùng cài sẵn)",{cs:null})};
+/* Về gốc: bỏ MỌI chỉnh sửa (màu, da, dáng, mặt nạ, xoá, cắt…) */
+async function veGoc(){const ds=khacChon();if(ds.length&&!confirm(`Đưa ${ds.length+1} ảnh đang chọn về ảnh gốc (bỏ mọi chỉnh sửa)?\nẢnh đang mở hoàn tác được bằng ⌘Z.`))return;
+ clearTimeout(lsHen);if(dangXem)ghiBuoc();csChon=null;ts=sao(MD);if(CS.length)veCS();$("ghiCT").textContent="Ảnh gốc nguyên bản.";veThan();capNhat();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50);
+ if(ds.length)await apChoChon({},"Về gốc",{thay:true,cs:null});else thongBao("Đã đưa ảnh về gốc (⌘Z để lấy lại)")}
+const _apTuDong2=apTuDong;apTuDong=async function(nhom){await _apTuDong2(nhom);const ds=khacChon();if(!ds.length)return;let ok=0;
+ for(let n=0;n<ds.length;n++){$("dang").textContent=`Tự động ${n+2}/${ds.length+1}…`;const j=await goi("/tu_dong_mot",{i:ds[n],nhom});if(j.ok){ok++;const a=BO.ds[ds[n]];if(a)a.da_chinh=true}}
+ $("dang").textContent="";veFilm();thongBao(`Tự động: đã áp cho ${ok+1} ảnh đang chọn (mỗi ảnh tự tính theo chính nó)`,3500)};
+const _apMauPC2=apMauPC;apMauPC=async function(i){const x=TVPC.ds[i];await _apMauPC2(i);if(!x||!khacChon().length||x.kieu=="cs")return;
+ if(x.kieu=="goi_y"){const j=await goi("/goi_y_ts?id="+encodeURIComponent(x.ten));await apChoChon(j.ts,"Mẫu “"+x.nhan+"”")}
+ else await apChoChon({ls_phong_cach:x.ten},"Phong cách “"+x.nhan+"”")};
+/* cắt: đổi tỉ lệ -> AI bố cục từng ảnh đang chọn theo tỉ lệ mới; Xong -> các ảnh đang chọn dùng đúng khung này */
+async function boCucChoChon(ds,ten){let ok=0;for(let n=0;n<ds.length;n++){$("dang").textContent=`Bố cục ${n+1}/${ds.length}…`;
+  const j=await goi("/cat/tu_dong",{i:ds[n],tc:Object.assign({ti_le:+ts.cat_tl||0,ti_le_r:tiLeChon()>0&&+ts.cat_rong>0?tiLeChon():0},BC)});if(j.ok){ok++;const a=BO.ds[ds[n]];if(a)a.da_chinh=true}}
+ $("dang").textContent="";veFilm();thongBao(`${ten}: đã bố cục ${ok}/${ds.length} ảnh đang chọn khác theo tỉ lệ mới`,3500)}
+const _chonTiLe2=chonTiLe;chonTiLe=function(i){_chonTiLe2(i);const ds=khacChon();if(!ds.length)return;
+ if(+i===0)apChoChon({cat_tl:0,cat_x:0,cat_y:0,cat_w:0,cat_h:0,cat_rong:0,cat_cao:0},"Bỏ cắt");else boCucChoChon(ds,"Tỉ lệ "+((CAT.ti_le[i]||[""])[0]))};
+const _apTiLeMoi2=apTiLeMoi;apTiLeMoi=function(R,C){_apTiLeMoi2(R,C);const ds=khacChon();if(ds.length)boCucChoChon(ds,`Tỉ lệ ${R}:${C}`)};
+const _xongCat2=xongCat;xongCat=function(){_xongCat2();if(khacChon().length)apChoChon(lay(ts,HINH_HOC),"Khung cắt & xoay")};
+const _xoay902=xoay90;xoay90=function(c){_xoay902(c);if(khacChon().length)apChoChon(lay(ts,["xoay90","lat_ngang","lat_doc"]),"Xoay 90°")};
+const _tuDongBoCuc2=tuDongBoCuc;tuDongBoCuc=async function(){await _tuDongBoCuc2();const ds=khacChon();if(ds.length)await boCucChoChon(ds,"Bố cục AI")};
+$("nVeGoc").onclick=veGoc;
 
 /* ---------- Khởi động ---------- */
 bangTrai("cs");taiPC();(async()=>{await taiBo();if(!BO.id){datCheDo("thu_vien")}})();

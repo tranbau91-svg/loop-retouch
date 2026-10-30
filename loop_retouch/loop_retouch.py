@@ -412,7 +412,7 @@ ca.dang_nguoi = dang_nguoi_mo_rong
 import cap_nhat_mau as cnm  # noqa: E402
 lc.lap_vao_loi()
 
-THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
+THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Chi tiết", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng", "Cắt & Xoay"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 
 
@@ -1262,9 +1262,144 @@ def ten_khong_trung(thu_muc, ten, duoi):
     return p
 
 
+# Cài sẵn xuất có sẵn (giống danh sách xuất của Evoto / Lightroom). Người dùng lưu thêm cài sẵn riêng.
+XUAT_CO_SAN = [
+    {"id": "khach_goc", "ten": "JPEG gốc – gửi khách", "dang": "jpg", "chat_luong": 97, "kich": "goc", "thu_muc_con": "GUI KHACH"},
+    {"id": "web2048", "ten": "JPEG 2048 px – mạng xã hội", "dang": "jpg", "chat_luong": 90, "kich": "canh", "canh_dai": 2048,
+     "thu_muc_con": "WEB"},
+    {"id": "in13x18", "ten": "In 13×18 cm 300 ppi", "dang": "jpg", "chat_luong": 97, "kich": "in", "in_rong": 13, "in_cao": 18,
+     "dpi": 300, "lap": "day", "toi_da_mb": 10, "thu_muc_con": "IN 13x18"},
+    {"id": "in15x21", "ten": "In 15×21 cm 300 ppi", "dang": "jpg", "chat_luong": 97, "kich": "in", "in_rong": 15, "in_cao": 21,
+     "dpi": 300, "lap": "day", "toi_da_mb": 12, "thu_muc_con": "IN 15x21"},
+    {"id": "in20x30", "ten": "In 20×30 cm 300 ppi", "dang": "jpg", "chat_luong": 97, "kich": "in", "in_rong": 20, "in_cao": 30,
+     "dpi": 300, "lap": "day", "thu_muc_con": "IN 20x30"},
+    {"id": "tif_a4", "ten": "TIFF A4 300 dpi – in", "dang": "tif", "kich": "in", "in_rong": 21, "in_cao": 29.7, "dpi": 300,
+     "lap": "vua", "thu_muc_con": "IN A4"},
+    {"id": "tif_a3", "ten": "TIFF A3 300 dpi – in", "dang": "tif", "kich": "in", "in_rong": 29.7, "in_cao": 42, "dpi": 300,
+     "lap": "vua", "thu_muc_con": "IN A3"},
+    {"id": "ca_hai", "ten": "TIFF in 2100 px + JPEG khách (như máy in tự động)", "dang": "ca_hai", "chat_luong": 97,
+     "kich": "goc", "thu_muc_con": ""},
+]
+TEP_XUAT_CS = os.path.join(DU_LIEU, "xuat_cai_san.json")
+
+
+def mo_ta_xuat(c):
+    """Một dòng mô tả cài sẵn xuất (hiện dưới tên trong menu)."""
+    d = {"jpg": "JPEG", "tif": "TIFF 8 bit", "png": "PNG", "ca_hai": "TIFF + JPEG"}.get(c.get("dang"), "JPEG")
+    k = c.get("kich", "goc")
+    kich = ("kích thước đầy đủ" if k == "goc" else f"cạnh dài {int(c.get('canh_dai') or 0)} px" if k == "canh" else
+            f"{c.get('in_rong')}×{c.get('in_cao')} cm {int(c.get('dpi') or 300)} ppi" + (" lấp đầy" if c.get("lap") == "day" else ""))
+    phan = [d, kich]
+    if c.get("dang") in ("jpg", "ca_hai") and c.get("chat_luong"):
+        phan.append(f"{int(c['chat_luong'])}%")
+    if c.get("toi_da_mb"):
+        phan.append(f"tối đa {c['toi_da_mb']} MB")
+    if c.get("thu_muc_con"):
+        phan.append(c["thu_muc_con"])
+    return ", ".join(phan)
+
+
+def ds_xuat_cs():
+    rieng = doc_json(TEP_XUAT_CS, []) or []
+    ds = [dict(c, rieng=False) for c in XUAT_CO_SAN] + [dict(c, rieng=True) for c in rieng if isinstance(c, dict)]
+    for c in ds:
+        c["mo_ta"] = mo_ta_xuat(c)
+    return ds
+
+
+def _luu_anh(out, f, c):
+    """Ghi JPEG / TIFF / PNG có hồ sơ màu sRGB và độ phân giải in (ppi); JPEG giới hạn dung lượng nếu có."""
+    import io as _io
+    from PIL import Image
+    im = Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
+    dpi = int(c.get("dpi") or 300)
+    icc = ca._srgb_bytes()
+    dang = c.get("dang", "jpg")
+    if dang == "tif":
+        im.save(f, format="TIFF", compression="tiff_lzw", dpi=(dpi, dpi), icc_profile=icc)
+        return
+    if dang == "png":
+        im.save(f, format="PNG", dpi=(dpi, dpi), icc_profile=icc, optimize=True)
+        return
+    q = int(c.get("chat_luong") or 95)
+    toi_da = float(c.get("toi_da_mb") or 0) * 1024 * 1024
+
+    from PIL import ImageFile
+    ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, out.shape[0] * out.shape[1] * 4)   # ảnh lớn nhiều chi tiết + optimize
+
+    def nen(qq):
+        b = _io.BytesIO()
+        try:
+            im.save(b, format="JPEG", quality=qq, subsampling=0 if qq >= 90 else 2, optimize=True, dpi=(dpi, dpi), icc_profile=icc)
+        except OSError:                        # Pillow đôi khi không tối ưu được bảng mã: lưu thường
+            b = _io.BytesIO()
+            im.save(b, format="JPEG", quality=qq, subsampling=0 if qq >= 90 else 2, dpi=(dpi, dpi), icc_profile=icc)
+        return b.getvalue()
+    du = nen(q)
+    if toi_da and len(du) > toi_da:            # giảm chất lượng từng bước cho vừa dung lượng mục tiêu (không dưới 70)
+        lo, hi, tot = 70, q - 1, None
+        while lo <= hi:
+            m = (lo + hi) // 2
+            b = nen(m)
+            if len(b) <= toi_da:
+                tot, lo = b, m + 1
+            else:
+                hi = m - 1
+        du = tot or nen(70)
+    with open(f, "wb") as fh:
+        fh.write(du)
+
+
+def xuat_theo_cs(duong, p, c):
+    """Xuất 1 ảnh theo cài sẵn kiểu mới: kích thước gốc / cạnh dài / cỡ in (cm × ppi, lấp đầy hoặc vừa)."""
+    img = doc_anh(duong)
+    mats, nghieng = phan_tich_co_dem(duong)
+    k = c.get("kich", "goc")
+    dai = max(img.shape[:2])
+    phan = max(float(p.get("cat_w") or 1) if float(p.get("cat_w") or 0) > 0 else 1.0,
+               float(p.get("cat_h") or 1) if float(p.get("cat_h") or 0) > 0 else 1.0)
+    can = dai
+    if k == "canh" and c.get("canh_dai"):
+        can = int(float(c["canh_dai"]) / phan * 1.02)
+    elif k == "in":
+        can = int(max(float(c["in_rong"]), float(c["in_cao"])) / 2.54 * float(c.get("dpi") or 300) / phan * 1.05)
+    src = ca.thu_nho(img, can) if can < dai else img
+    out = ca.chinh(src.copy(), ca.doi_ty_le(mats, max(src.shape[:2]) / max(img.shape[:2])), p, nghieng)
+    H, W = out.shape[:2]
+    if k == "canh" and c.get("canh_dai") and max(H, W) > int(c["canh_dai"]):
+        out = ca.thu_nho(out, int(c["canh_dai"]))
+    elif k == "in":
+        dpi = float(c.get("dpi") or 300)
+        tw, th = round(float(c["in_rong"]) / 2.54 * dpi), round(float(c["in_cao"]) / 2.54 * dpi)
+        if (W >= H) != (tw >= th):                 # xoay khổ giấy theo chiều ảnh (ngang / dọc)
+            tw, th = th, tw
+        if c.get("lap") == "day":                  # lấp đầy khổ giấy: phóng cho kín rồi cắt phần thừa ở giữa
+            s = max(tw / W, th / H)
+            r = cv2.resize(out, (max(tw, round(W * s)), max(th, round(H * s))), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+            y0, x0 = (r.shape[0] - th) // 2, (r.shape[1] - tw) // 2
+            out = r[y0:y0 + th, x0:x0 + tw]
+        else:                                      # vừa khổ giấy, giữ trọn ảnh
+            s = min(tw / W, th / H)
+            out = cv2.resize(out, (round(W * s), round(H * s)), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+    return out
+
+
 def xuat_mot(duong, p, tuy_chon):
-    """tuy_chon: thu_muc, dang ('ca_hai' | 'jpg' | 'tif'), chat_luong (60–100), hau_to, canh_dai (0 = gốc)."""
+    """tuy_chon: thu_muc, thu_muc_con, dang ('ca_hai' | 'jpg' | 'tif' | 'png'), chat_luong, hau_to,
+    kich ('goc' | 'canh' | 'in'), canh_dai, in_rong / in_cao (cm), dpi, lap ('day' | 'vua'), toi_da_mb."""
     thu_muc = tuy_chon["thu_muc"]
+    if tuy_chon.get("thu_muc_con"):
+        thu_muc = os.path.join(thu_muc, re.sub(r'[\\/:*?"<>|]', "_", str(tuy_chon["thu_muc_con"]).strip()) or "XUAT")
+    if tuy_chon.get("dang", "ca_hai") != "ca_hai" and tuy_chon.get("kich") in ("goc", "canh", "in"):
+        os.makedirs(thu_muc, exist_ok=True)
+        hau = tuy_chon.get("hau_to") or ""
+        if os.path.abspath(thu_muc) == os.path.abspath(os.path.dirname(duong)) and not hau:
+            hau = "_loop"
+        ten = os.path.splitext(os.path.basename(duong))[0] + hau
+        out = xuat_theo_cs(duong, p, tuy_chon)
+        f = ten_khong_trung(thu_muc, ten, {"tif": ".tif", "png": ".png"}.get(tuy_chon["dang"], ".jpg"))
+        _luu_anh(out, f, tuy_chon)
+        return [f]
     os.makedirs(thu_muc, exist_ok=True)
     if os.path.abspath(thu_muc) == os.path.abspath(os.path.dirname(duong)) and not tuy_chon.get("hau_to"):
         tuy_chon = dict(tuy_chon, hau_to="_loop")       # cùng thư mục ảnh gốc -> bắt buộc có hậu tố, không ghi đè
@@ -1408,6 +1543,10 @@ class XuLy(ca.XuLy):
             if u.path == "/tien_do":
                 return self.gui_json({"dang": XUAT.dang, "xong": XUAT.xong, "tong": XUAT.tong, "loi": XUAT.loi,
                                       "thu_muc": XUAT.thu_muc})
+            if u.path == "/xuat/cai_san":
+                c = doc_cau_hinh().get("xuat") or {}
+                return self.gui_json({"ds": ds_xuat_cs(), "lan_truoc": c, "mo_ta_truoc": mo_ta_xuat(c) if c else "",
+                                      "thu_muc": c.get("thu_muc") or os.path.join(os.path.expanduser("~"), "Pictures", "Loop Retouch")})
             if u.path == "/cau_hinh_xuat":
                 c = doc_cau_hinh().get("xuat") or {}
                 return self.gui_json({"thu_muc": c.get("thu_muc") or os.path.join(os.path.expanduser("~"), "Pictures", "Loop Retouch"),
@@ -1554,6 +1693,36 @@ class XuLy(ca.XuLy):
                 for f in ds:
                     luu_phien(f, d.get("ts") or {}, d.get("cs"))
                 return self.gui_json({"ok": True, "so_anh": len(ds)})
+            if self.path == "/xuat/cai_san":
+                d = self.doc_d()
+                rieng = doc_json(TEP_XUAT_CS, []) or []
+                if d.get("xoa"):
+                    rieng = [c for c in rieng if c.get("id") != d["xoa"]]
+                elif isinstance(d.get("luu"), dict):
+                    c = {k: v for k, v in d["luu"].items() if k in ("ten", "dang", "chat_luong", "kich", "canh_dai", "in_rong",
+                                                                     "in_cao", "dpi", "lap", "toi_da_mb", "thu_muc_con", "hau_to")}
+                    c["id"] = "r" + uuid.uuid4().hex[:8]
+                    c["ten"] = str(c.get("ten") or "Cài sẵn xuất")[:60]
+                    rieng.append(c)
+                ghi_json(TEP_XUAT_CS, rieng)
+                return self.gui_json({"ok": True, "ds": ds_xuat_cs()})
+            if self.path == "/dong_bo_phan":
+                # gộp MỘT PHẦN thông số vào phiên chỉnh của nhiều ảnh (giữ phần còn lại của từng ảnh);
+                # giá trị null = bỏ khoá đó; thay=true: bắt đầu từ ảnh gốc
+                d = self.doc_d()
+                phan = d.get("ts") or {}
+                ds = [f for f in (tep_i(int(i)) for i in d.get("ds", [])) if f]
+                for f in ds:
+                    ph = doc_phien(f) or {}
+                    t = {} if d.get("thay") else dict(ph.get("ts") or {})
+                    for k, v in phan.items():
+                        if v is None:
+                            t.pop(k, None)
+                        else:
+                            t[k] = v
+                    luu_phien(f, t, d["cs"] if "cs" in d else ph.get("cs"))
+                return self.gui_json({"ok": True, "so_anh": len(ds),
+                                      "da_chinh": {str(i): da_chinh(doc_phien(tep_i(int(i)))) for i in d.get("ds", []) if tep_i(int(i))}})
             if self.path == "/xoa_cong_thuc":
                 return self.gui_json(xoa_cai_san_vao_thung_rac(self.doc_d().get("ten", "")))
             if self.path == "/cs_khoi_phuc":
