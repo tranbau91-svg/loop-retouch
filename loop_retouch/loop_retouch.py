@@ -102,6 +102,7 @@ if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
 import lop_chinh as lc  # noqa: E402
 import dang_nguoi_ai as da  # noqa: E402
 import da_ai as dai  # noqa: E402
+import nhan_nguoi as nn  # noqa: E402
 import bo_cuc as bc  # noqa: E402
 
 # ----- Dáng toàn thân kiểu Evoto: thông số mới (mặc định tắt), chỉnh được theo NHÓM người như thẻ Da / Khuôn mặt -----
@@ -156,6 +157,7 @@ for _tab in ca.GIAO_DIEN:
         _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
         _ds = lambda k, nhan, a=-100, b=100, nen=None: ca._s(k, nhan, a, b, 0, 1, "", False, nen)
         _tab["sections"][0:1] = [
+            {"title": "AI theo đối tượng", "items": [{"t": "da_doi_tuong"}]},
             {"title": "Làm mịn & xoá khuyết điểm", "items": [_cu[k] for k in ("xoa_mun", "min_da", "van_da", "quang_tham",
                                                                                 "bong_mat", "da_than")]},
             {"title": "Kết cấu da", "items": [{"t": "da_kieu"}, _ds("do_bong", "Độ bóng"), _ds("ket_cau_van", "Kết cấu vân"),
@@ -170,6 +172,12 @@ for _tab in ca.GIAO_DIEN:
                 dict(_cu["sang_da"], nhan="Làm sáng da"), dict(_cu["hong_da"], nhan="Màu da hồng hào"),
                 _cu["sang_mat"],
                 {"t": "bat", "k": "ram_nang", "nhan": "Xoá vết rám nắng", "md": 0}]},
+            {"title": "Sáng da theo nền (AI)", "items": [
+                {"t": "ghi", "text": "Người là chủ thể: da phải tách khỏi nền. Máy đo độ sáng da từng người và nền quanh nhóm "
+                                    "người, đưa da về mức đẹp theo đối tượng (cô dâu sáng nhất, nam & người lớn tuổi trầm hơn). "
+                                    "Nền tối → da sáng hơn nền; nền sảnh trắng → giữ da ở mức đẹp, không đuổi theo nền."},
+                ca._s("da_sang_nen", "AI sáng da theo nền", 0, 100, 0),
+                {"t": "bat", "k": "ha_nen", "nhan": "Hạ nhẹ nền khi nền sáng hơn da nhiều (tách lớp)", "md": 0}]},
             {"title": "Tạo khối", "items": [_cu["khoi_sang"], _cu["khoi_toi"]]},
             {"title": "Kiểu cũ (giữ cho cài sẵn cũ)", "items": [
                 dict(_cu["dong_bo_da"], nhan="Đồng bộ tông da mặt (cũ)"),
@@ -733,6 +741,15 @@ def phan_tich(img):
         mats = ca.nhan_dien_vai(tim, ca.tim_mat(tim, ca.THU_MUC_GOC), ca.THU_MUC_GOC)
         mats = ca.phan_vung_nguoi(tim, mats, ca.THU_MUC_GOC)
         mats = ca.phan_vung_than(tim, mats, ca.THU_MUC_GOC)
+        # tự nhận nam / nữ / trẻ em / lớn tuổi / cô dâu / chú rể (CLIP) – vai đã đăng ký & nhóm gán tay luôn được ưu tiên
+        for f, d in zip(mats, nn.nhan_dien(tim, mats)):
+            if not d:
+                continue
+            f["ai"] = d
+            if not f.get("nhom"):
+                f["nhom"] = nn.nhom_tu_dong(d)
+            if d.get("vai") and not f.get("vai"):
+                f["vai"] = d["vai"]
     return ca.doi_ty_le(mats, max(img.shape[:2]) / max(tim.shape[:2])), ca.do_nghieng(img)
 
 
@@ -781,7 +798,6 @@ def _tho_phan_tich():
                 xem, goc = TT.xem, TT.goc
         if dang_mo and lc.ma is not None:  # làm sẵn mặt nạ người (Apple Vision) để bấm Mặt nạ là có ngay
             try:
-                lc.ma.nguoi_chi_tiet(goc)
                 mx = ca.doi_ty_le(mats, max(xem.shape[:2]) / max(goc.shape[:2]))
                 lc.ma.nguoi(xem, mx, ca._ghep_mat_na, xem.shape[1], xem.shape[0])
                 da.tu_the(xem, mx)

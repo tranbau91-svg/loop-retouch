@@ -19,9 +19,13 @@ import numpy as np
 THANH = [
     ("da_kieu", 0), ("do_bong", 0), ("ket_cau_van", 0), ("do_net_da", 0), ("da_mem", 0),
     ("dong_bo_nhieu", 0), ("deu_mat", 0), ("da_than_theo_mat", 0), ("deu_than", 0),
-    ("da_tong", 0), ("da_tong_L", 0), ("da_tong_a", 0), ("da_tong_b", 0), ("da_am", 0), ("da_tint", 0), ("ram_nang", 0)]
+    ("da_tong", 0), ("da_tong_L", 0), ("da_tong_a", 0), ("da_tong_b", 0), ("da_am", 0), ("da_tint", 0), ("ram_nang", 0),
+    ("da_sang_nen", 0), ("ha_nen", 0)]
+# Độ sáng da mặt (L*) đẹp theo đối tượng – cô dâu trang điểm sáng nhất, nam / người lớn tuổi trầm hơn, giữ khối
+L_DEP = {"co_dau": 76, "cap_doi": 74, "nu": 71, "tre_em": 72, "nu_lon": 68, "chu_re": 67, "bo_me": 66, "nam": 65,
+         "nam_lon": 63}
 KHOA = [k for k, _ in THANH]
-KHONG_NHAN = {"da_kieu", "da_tong_L", "da_tong_a", "da_tong_b", "ram_nang"}   # lựa chọn / màu đích: không nhân "trượt tổng"
+KHONG_NHAN = {"da_kieu", "da_tong_L", "da_tong_a", "da_tong_b", "ram_nang", "ha_nen"}   # lựa chọn / màu đích: không nhân "trượt tổng"
 # bảng tông màu da (L*, a*, b*) – màu da trung bình sau chỉnh
 # (tên, L*, a*, b* đích, màu ô hiển thị – giống bảng của Evoto)
 TONG_DA = [("Trắng sứ", 80, 6, 9, "#ffffff"), ("Hồng phấn", 76, 12, 10, "#ebd3d7"), ("Trắng lạnh", 78, 5, 6, "#e7f2fb"),
@@ -34,7 +38,7 @@ KIEU = {1: ("Matte", -60, -5, 0), 2: ("Satin", 25, -5, 10), 3: ("Mềm mượt",
 def can_chinh(q):
     if q.get("da_tong", 0) and q.get("da_tong_L", 0) > 0:
         return True
-    return any(q.get(k, 0) for k in KHOA if k not in ("da_tong", "da_tong_L", "da_tong_a", "da_tong_b"))
+    return any(q.get(k, 0) for k in KHOA if k not in ("da_tong", "da_tong_L", "da_tong_a", "da_tong_b", "ha_nen"))
 
 
 def _mo_chuan(x, m, s):
@@ -121,6 +125,42 @@ def ap_da(out, mats, p, tham_so_nguoi, mat_na_nguoi, nhan_nguoi):
         SB[i] = sb
     # dịch màu trung bình (giữ nguyên chi tiết sáng tối)
     lab += mf[..., None] * SF[idx] + (mb * (1 - mf))[..., None] * SB[idx]
+
+    # AI sáng da theo nền (nguyên tắc: người là chủ thể -> da phải tách khỏi nền). Mỗi người có độ sáng da đẹp theo
+    # đối tượng (L_DEP); nền tối -> da sáng hơn nền ~8 L*; nền sáng (sảnh trắng) -> không đuổi theo nền mà giữ da ở
+    # mức đẹp, tuỳ chọn hạ nhẹ nền cho tách lớp. Nâng cả người (da 100 %, tóc áo ~55 %), chừa vùng trắng sắp cháy.
+    kn = np.array([q.get("da_sang_nen", 0) / 100 for q in qs] + [0], np.float32)
+    if kn.max() > 0:
+        nguoi = np.clip(mat_na_nguoi((1, 2, 3, 4, 5), W, H), 0, 1).astype(np.float32)
+        nen = 1 - nguoi
+        ys, xs = np.nonzero(nguoi > 0.5)
+        L = lab[..., 0]
+        if len(xs):
+            pad = int(0.15 * max(H, W))
+            vong = np.zeros_like(nen)
+            vong[max(0, ys.min() - pad):ys.max() + pad, max(0, xs.min() - pad):xs.max() + pad] = 1
+            chon_nen = (nen * vong) > 0.5
+            L_nen = float(np.median(L[chon_nen])) if chon_nen.sum() > 500 else float(np.median(L[nen > 0.5])) if (nen > 0.5).any() else 60.0
+            dL = np.zeros(n + 1, np.float32)
+            dich_max = 0.0
+            for i, (f, q) in enumerate(zip(mats, qs)):
+                if not kn[i]:
+                    continue
+                loai = f.get("vai") or f.get("nhom") or ""
+                dep = L_DEP.get(loai, L_DEP.get({"bo_me_co_dau": "bo_me", "bo_me_chu_re": "bo_me"}.get(loai, ""), 69))
+                dich = dep if L_nen >= dep - 6 else min(82.0, max(dep, L_nen + 8))
+                dich_max = max(dich_max, dich)
+                hien = float(tb_mat[i][0] + SF[i][0])
+                dL[i] = float(np.clip((dich - hien) * kn[i], -6, 16))
+            if np.abs(dL).max() > 0:
+                w = nguoi * (0.55 + 0.45 * np.clip(mf + mb, 0, 1))
+                giu = np.clip((97 - L) / 20, 0, 1)                    # không đẩy váy trắng / vùng sáng tới cháy
+                lab[..., 0] = L + dL[idx] * w * giu
+            k_nen = max((q.get("da_sang_nen", 0) / 100 for q in qs if q.get("ha_nen")), default=0)
+            if k_nen and L_nen > dich_max + 10:
+                ha = min(6.0, (L_nen - dich_max - 10) * 0.4) * k_nen
+                L = lab[..., 0]
+                lab[..., 0] = L - ha * cv2.GaussianBlur(nen, (0, 0), max(2.0, max(H, W) * 0.004)) * np.clip((L - 20) / 30, 0, 1)
 
     fw = float(np.median([f["box"][2] for f in mats]))
     da = np.clip(mf + mb, 0, 1)

@@ -84,15 +84,17 @@ CANH_O = 1536                 # cạnh dài mỗi ô đưa vào Vision
 _CHI_TIET = OrderedDict()
 
 
-def nguoi_chi_tiet(img):
+def nguoi_chi_tiet(img, mats=None):
     """Mặt nạ cả nhóm người chi tiết (0..1, cạnh dài ≤ 3000 px) hoặc None nếu không có Vision.
     1) tiền cảnh (toàn ảnh) -> khung chứa người; 2) tách người 'accurate' theo từng ô chồng nhau (ô vuông theo
     chiều cao nhóm người, mỗi ô vài người) -> viền tóc / khe chân chi tiết; 3) chặn vùng lem ngoài tiền cảnh,
-    lấp phần thiếu bằng lõi tiền cảnh."""
+    lấp phần thiếu bằng lõi tiền cảnh.
+    mats (toạ độ của img): "tách chủ thể" của Vision đôi khi chỉ chọn 1 vật nổi bật (vd chiếc váy cưới) -> vùng tìm
+    người lấy thêm theo vị trí từng khuôn mặt (đầu tới chân), không bỏ sót người."""
     fg0 = tien_canh(img)
     if fg0 is None:
         return None
-    k = van_tay(img)
+    k = (van_tay(img), len(mats or []))
     with _KHOA:
         if k in _CHI_TIET:
             _CHI_TIET.move_to_end(k)
@@ -101,7 +103,11 @@ def nguoi_chi_tiet(img):
     lam = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else img
     H, W = lam.shape[:2]
     fg = cv2.resize(fg0, (W, H), interpolation=cv2.INTER_LINEAR)
-    ys, xs = np.nonzero(fg > 0.4)
+    vung = (fg > 0.4).astype(np.uint8)
+    for f in mats or []:                     # vùng có người theo khuôn mặt: đầu -> chân, rộng ~4 lần mặt
+        x, y, w, h = [v * s for v in f["box"]]
+        cv2.rectangle(vung, (int(x - 1.6 * w), int(y - 0.7 * h)), (int(x + 2.6 * w), int(min(H - 1, y + 9.5 * h))), 1, -1)
+    ys, xs = np.nonzero(vung)
     if len(xs) == 0:
         kq = fg
     else:
@@ -127,7 +133,7 @@ def nguoi_chi_tiet(img):
             _LOI["vision_nguoi"] = str(e)
             ct = fg
         d = max(3, int(max(H, W) * 0.012))
-        chan = cv2.GaussianBlur(cv2.dilate((fg > 0.25).astype(np.uint8), np.ones((d, d), np.uint8)).astype(np.float32), (0, 0), d / 3)
+        chan = cv2.GaussianBlur(cv2.dilate(((fg > 0.25) | (vung > 0)).astype(np.uint8), np.ones((d, d), np.uint8)).astype(np.float32), (0, 0), d / 3)
         loi = cv2.erode((fg > 0.6).astype(np.uint8), np.ones((d, d), np.uint8)).astype(np.float32)
         loi = cv2.GaussianBlur(loi, (0, 0), d / 2)
         kq = np.clip(np.maximum(ct * chan, loi), 0, 1).astype(np.float32)
@@ -268,7 +274,8 @@ def _chia_tung_nguoi(anh, mats, ghep_mat_na, nhom, W, H):
 def nguoi(anh, mats, ghep_mat_na, W, H):
     """(mặt nạ cả nhóm người 0..1, nhãn từng người int32 -1 = nền) ở cỡ W×H, hoặc None nếu không có Vision.
     ghep_mat_na(ds_mat, khoa, loai, W, H) = hàm ghép phân vùng của lõi."""
-    fg = nguoi_chi_tiet(anh)
+    sa = anh.shape[1] / float(W)
+    fg = nguoi_chi_tiet(anh, [dict(f, box=tuple(v * sa for v in f["box"])) for f in mats])
     if fg is None:
         return None
     k = (van_tay(anh), W, H, len(mats))

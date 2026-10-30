@@ -598,6 +598,30 @@ def _():
     assert "canGocHinh" in t and "xem_goc_hinh" in t
 
 
+@kiem("Tự nhận đối tượng (CLIP) + da theo đối tượng + AI sáng da theo nền: cô dâu sáng nhất, người được nâng sáng (ảnh thật nếu có)")
+def _():
+    import nhan_nguoi as nn
+    thu = os.path.join(GOC, "ANH CHINH THU", "P1064540_074030_KHACH.jpg")
+    if not (os.path.exists(thu) and nn.co_mo_hinh()):
+        print("  (bỏ qua: không có ảnh thật / mô hình CLIP)")
+        return
+    goc = lr.doc_anh(thu)
+    m0, ng = lr.phan_tich(goc)
+    assert sum(1 for f in m0 if f.get("ai")) >= len(m0) * 0.9
+    nhom = [f.get("nhom") for f in m0]
+    assert "nu" in nhom and "nam" in nhom and any(f.get("vai") == "co_dau" for f in m0), nhom
+    xem = ca.thu_nho(goc, 1800)
+    mats = ca.doi_ty_le(m0, 1800 / max(goc.shape[:2]))
+    lam = lambda a, f: float(np.median(cv2.cvtColor(a, cv2.COLOR_BGR2LAB)[int(f["box"][1] + f["box"][3] * .4):int(f["box"][1] + f["box"][3] * .6),
+                                                                         int(f["box"][0] + f["box"][2] * .3):int(f["box"][0] + f["box"][2] * .7), 0]))
+    g = ca.chinh(xem.copy(), mats, ca.doc_tham_so({}), ng)
+    o = ca.chinh(xem.copy(), mats, ca.doc_tham_so({"da_sang_nen": 80}), ng)
+    tang = [lam(o, f) - lam(g, f) for f in mats]
+    assert sum(t > 3 for t in tang) >= len(mats) * 0.7, tang
+    cd = [i for i, f in enumerate(mats) if f.get("vai") == "co_dau"][0]
+    assert lam(o, mats[cd]) >= np.median([lam(o, f) for f in mats])           # cô dâu sáng hơn mức giữa của nhóm
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -645,7 +669,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
         assert k in t, k
 
 

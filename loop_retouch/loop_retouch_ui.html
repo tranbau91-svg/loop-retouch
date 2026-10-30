@@ -534,10 +534,12 @@ function datPhanTram(pt,cx,cy){const r=KX.getBoundingClientRect();cx=cx??r.width
 let tiLeHinhCu=0;
 HINH.addEventListener("load",()=>{const tlh=HINH.naturalWidth/Math.max(1,HINH.naturalHeight),doiTL=HINH.dataset.lon!=="1"&&Math.abs(tlh-tiLeHinhCu)>.01;
  if(HINH.dataset.lon!=="1")tiLeHinhCu=tlh;const lan=!baseW||HINH.dataset.goc!==String(thongTinAnh.ten)||doiTL;
- if(HINH.dataset.lon!=="1"&&HINH.dataset.lon!=="nhanh"||!baseW){baseW=HINH.naturalWidth;baseH=HINH.naturalHeight}
+ if(HINH.dataset.lon!=="1"&&HINH.dataset.lon!=="nhanh"||!baseW){const cu=baseW;baseW=HINH.naturalWidth;baseH=HINH.naturalHeight;
+  // cùng ảnh, chỉ đổi độ phân giải (mức chất lượng xem / ảnh đã cắt dựng lại): giữ nguyên cỡ & vị trí đang hiển thị
+  if(cu&&!lan&&cu!==baseW)tl*=cu/baseW}
  HINH.style.width=baseW+"px";HINH.style.height=baseH+"px";VO.style.width=baseW+"px";VO.style.height=baseH+"px";VO.style.display="block";
  goc={w:thongTinAnh.rong||baseW,h:thongTinAnh.cao||baseH};
- if(lan||!daVua&&!tl)vuaKhung();else if(daVua)vuaKhung();HINH.dataset.goc=String(thongTinAnh.ten)});
+ if(lan||!daVua&&!tl||daVua)vuaKhung();else apBienDoi();HINH.dataset.goc=String(thongTinAnh.ten)});
 KX.addEventListener("wheel",e=>{if(!baseW)return;e.preventDefault();const r=KX.getBoundingClientRect();
  if(e.ctrlKey||!e.shiftKey&&Math.abs(e.deltaY)>=Math.abs(e.deltaX)&&!e.altKey){const f=Math.exp(-e.deltaY*(e.ctrlKey?.01:.0018));datPhanTram(phanTram()*f,e.clientX-r.left,e.clientY-r.top)}
  else{dx-=e.deltaX;dy-=e.deltaY;daVua=false;apBienDoi()}},{passive:false});
@@ -1086,6 +1088,27 @@ function veXoayNut(){return `<div class="nutXoay"><button title="Xoay trái 90°
  <button class="${+ts.lat_doc?'chinh':''}" title="Lật dọc" onclick="ts.lat_doc=+ts.lat_doc?0:1;veThan();capNhat()"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18M7 9L12 4l5 5zM7 15l5 5 5-5z"/></svg></button></div>
  <div class="wbHang"><span style="flex:1">AI hiệu chỉnh</span><button class="cuNho" onclick="xoayTuDong()">Tự động</button></div>
  <div class="hang"><button onclick="xoayTuDong()" title="Xoay cho đường dọc / ngang trong ảnh thẳng">Căn chỉnh dọc</button><button onclick="canNgangMat()" title="Xoay cho hai mắt của người chính nằm ngang">Căn ngang theo mắt</button></div>`}
+/* ---------- Da theo đối tượng (AI nhận nam / nữ / trẻ em / lớn tuổi / cô dâu / chú rể) ---------- */
+const HO_SO_DA={co_dau:{min_da:55,xoa_mun:60,sang_da:30,hong_da:15,deu_mat:50,quang_tham:40,do_bong:15,da_mem:30,mat_sang:30,trang_rang:30,moi_do:20,da_sang_nen:80},
+ chu_re:{min_da:25,xoa_mun:50,sang_da:10,deu_mat:40,quang_tham:30,do_bong:-40,ket_cau_van:10,da_sang_nen:60},
+ nu:{min_da:40,xoa_mun:50,sang_da:18,hong_da:10,deu_mat:40,quang_tham:30,do_bong:5,da_sang_nen:65},
+ nam:{min_da:20,xoa_mun:40,sang_da:6,deu_mat:30,do_bong:-35,ket_cau_van:5,da_sang_nen:55},
+ tre_em:{min_da:8,xoa_mun:15,sang_da:10,hong_da:10,da_sang_nen:60},
+ nu_lon:{min_da:45,xoa_mun:40,sang_da:12,quang_tham:45,deu_mat:45,do_bong:-10,da_sang_nen:55},
+ nam_lon:{min_da:30,xoa_mun:35,sang_da:6,quang_tham:35,deu_mat:35,do_bong:-30,da_sang_nen:50}};
+const TEN_DT={co_dau:"Cô dâu",chu_re:"Chú rể",nu:"Nữ",nam:"Nam",tre_em:"Trẻ em",nu_lon:"Nữ lớn tuổi",nam_lon:"Nam lớn tuổi"};
+let mucDT=+(localStorage.getItem("lr_muc_dt")||100);
+function demDoiTuong(){const gv={};(VAIS||[]).forEach(([k,,g])=>gv[k]=g);const d={};MAT.forEach(m=>{const g=m.vai?(gv[m.vai]||m.vai):m.nhom;if(g)d[g]=(d[g]||0)+1});return d}
+function veDaDoiTuong(){if(!dangXem)return "";const d=demDoiTuong();
+ return `<div class="ghi">${!daPhanTich?"⏳ Đang nhận diện người…":Object.keys(d).length?"Máy nhận được: "+Object.entries(d).map(([g,n])=>`<b>${esc(TEN_DT[g]||g)} ${n}</b>`).join(" · ")+". Sai thì gán lại ở bảng Nhận diện (gán tay luôn được ưu tiên).":"Chưa nhận được người."}</div>
+ ${thanhTD("mucdt","Mức chỉnh theo đối tượng",0,150,1,mucDT,"%","((v)=>{mucDT=+v;try{localStorage.setItem('lr_muc_dt',mucDT)}catch(e){}})",100)}
+ <div class="hang"><button class="chinh" onclick="apDaDoiTuong()" title="Cô dâu: sáng, mịn nhất · Chú rể / Nam: giữ kết cấu, da lì · Trẻ em: rất nhẹ · Lớn tuổi: mềm nếp nhăn, quầng thâm">✦ AI chỉnh da theo đối tượng</button></div>
+ ${ts.nhom&&Object.keys(ts.nhom).length?`<div class="hang"><button onclick="ts.nhom={};veThan();capNhat()">Bỏ chỉnh riêng các nhóm</button></div>`:''}`}
+function apDaDoiTuong(){const d=demDoiTuong();if(!Object.keys(d).length){thongBao("Chưa nhận được người trong ảnh");return}
+ ts.nhom=ts.nhom||{};const da=[];for(const [g,hs] of Object.entries(HO_SO_DA)){if(!d[g])continue;ts.nhom[g]={tong:mucDT,rieng:Object.assign({},(ts.nhom[g]||{}).rieng||{},hs)};da.push(TEN_DT[g])}
+ if(!(+ts.dong_bo_nhieu))ts.dong_bo_nhieu=60;veThan();capNhat();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50);
+ thongBao("Đã chỉnh da theo đối tượng: "+da.join(", ")+" – chọn từng nhóm ở trên để chỉnh tiếp",5000);
+ if(khacChon().length)apChoChon({nhom:ts.nhom,dong_bo_nhieu:ts.dong_bo_nhieu},"Da theo đối tượng")}
 const KIEU_NHOM={co_dau:1,nu:1,nu_lon:1,chu_re:2,nam:2,nam_lon:2,tre_em:3};
 function veAIKieu(){const v=Math.round(layGT("ai_kieu")||0),K=DANG.kieu||{};
  const ds=[[0,"Tự động theo nhóm"]].concat(Object.entries(K).map(([k,o])=>[+k,o.ten]));
@@ -1151,7 +1174,7 @@ async function kiemTraMau(){if(!(MAI.nguon||{}).duong){moNguonMau();return}MAI.d
 async function goGoiMau(tep){if(!confirm("Gỡ gói mẫu này? (được cất vào thư mục _cu, không xoá hẳn)"))return;await goi("/mau_ai/go",{tep});await taiMAI();await capNhatMau()}
 async function capNhatMau(){await goi("/xem_mau_xoa",{});GOI_Y=(await goi("/goi_y")).ds||[];for(const k in ANH_MAU)if(k.includes("|goi_y|"))delete ANH_MAU[k];veThan();
  thongBao(`Đã nạp ${GOI_Y.length} mẫu từ ${new Set(GOI_Y.map(g=>g.goi)).size} gói`)}
-const VE_RIENG={cat_khung:veCatKhung,xoay_nut:veXoayNut,da_kieu:veKieuDa,da_tong:veTongDa,ai_kieu:veAIKieu,cap_lr:veCapLR,dang_tt:veDangTT,chon_td:veTDCu,wb:veWB,dua_tong:veDuaTong,mau_ai_td:veMauAI,phoi_mau:vePhoiMau,thu_vien_pc:veThuVienPC,mat_na:veMatNa};
+const VE_RIENG={da_doi_tuong:veDaDoiTuong,cat_khung:veCatKhung,xoay_nut:veXoayNut,da_kieu:veKieuDa,da_tong:veTongDa,ai_kieu:veAIKieu,cap_lr:veCapLR,dang_tt:veDangTT,chon_td:veTDCu,wb:veWB,dua_tong:veDuaTong,mau_ai_td:veMauAI,phoi_mau:vePhoiMau,thu_vien_pc:veThuVienPC,mat_na:veMatNa};
 
 /* ================= Đang chọn nhiều ảnh: thao tác áp cho TẤT CẢ ảnh đang chọn ================= */
 /* cài sẵn, Ảnh gốc, Tự động, mẫu Màu AI, phong cách, tỉ lệ / bố cục / khung cắt, xoay 90°… làm trên ảnh đang mở thì
