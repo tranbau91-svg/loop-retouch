@@ -101,6 +101,7 @@ if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
 
 import lop_chinh as lc  # noqa: E402
 import dang_nguoi_ai as da  # noqa: E402
+import da_ai as dai  # noqa: E402
 
 # ----- Dáng toàn thân kiểu Evoto: thông số mới (mặc định tắt), chỉnh được theo NHÓM người như thẻ Da / Khuôn mặt -----
 for _k, _n, _a, _b, _md in da.THANH:
@@ -108,6 +109,7 @@ for _k, _n, _a, _b, _md in da.THANH:
     # chỉ thông số mặc định 0 mới vào K_MAT: lõi coi "K_MAT khác 0" là có chỉnh mặt (dang_mem mặc định 100 thì không)
     if _md == 0 and _k not in ca.K_MAT:
         ca.K_MAT.append(_k)
+ca.KHONG_NHAN_TONG.add("ai_kieu")            # kiểu AI là lựa chọn, không bị thanh "trượt tổng" của nhóm nhân vào
 ca._mau_trung_tinh(ca.MAC_DINH)               # dựng sẵn danh sách "không phải màu" rồi thêm dang_mem vào
 ca._K_KHONG_PHAI_MAU.add("dang_mem")
 if "Dáng" not in ca.TAB_MAT:
@@ -129,7 +131,7 @@ for _tab in ca.GIAO_DIEN:
     if _tab["tab"] == "Dáng" and not any(sec["title"] == "Toàn thân" for sec in _tab["sections"]):
         _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
         _tab["sections"] = [
-            {"title": "Toàn thân", "items": [{"t": "dang_tt"}, _sl("ai_dang"), _sl("dang_mem"), _sl("dau"), _sl("lam_thon"),
+            {"title": "Toàn thân", "items": [{"t": "dang_tt"}, _sl("ai_dang"), {"t": "ai_kieu"}, _sl("dang_mem"), _sl("dau"), _sl("lam_thon"),
                                              _sl("chieu_cao")]},
             {"title": "Nửa thân trên", "items": [_sl("than_tren"), _lr("co_rong", "Độ rộng cổ"), _sl("co_dai"),
                                                  _lr("thien_nga", "Cổ thiên nga"), _lr("vai", "Vai"), _sl("thon_tay"),
@@ -141,6 +143,89 @@ for _tab in ca.GIAO_DIEN:
             {"title": "Kéo chân & thon (kiểu cũ)", "items": [_cu["keo_chan"], _cu["thon_nguoi"],
                                                               {"t": "ghi", "text": "Giữ cho cài sẵn cũ. Ảnh mới nên dùng các thanh ở trên."}]}]
 
+# ----- Điều chỉnh da kiểu Evoto: kết cấu + màu da + đồng bộ màu da nhiều người (theo nhóm như thẻ Da) -----
+for _k, _md in dai.THANH:
+    ca.MAC_DINH.setdefault(_k, _md)
+    if _k not in ca.K_MAT:
+        ca.K_MAT.append(_k)
+ca.KHONG_NHAN_TONG.update(dai.KHONG_NHAN)
+ca._K_KHONG_PHAI_MAU.update(dai.KHOA)        # thông số da không phải bước màu tổng thể
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Da" and not any(sec["title"] == "Màu da" for sec in _tab["sections"]):
+        _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
+        _ds = lambda k, nhan, a=-100, b=100, nen=None: ca._s(k, nhan, a, b, 0, 1, "", False, nen)
+        _tab["sections"][0:1] = [
+            {"title": "Làm mịn & xoá khuyết điểm", "items": [_cu[k] for k in ("xoa_mun", "min_da", "van_da", "quang_tham",
+                                                                                "bong_mat", "da_than")]},
+            {"title": "Kết cấu da", "items": [{"t": "da_kieu"}, _ds("do_bong", "Độ bóng"), _ds("ket_cau_van", "Kết cấu vân"),
+                                              _ds("do_net_da", "Độ nét", 0), _ds("da_mem", "Mềm mượt (toả sáng nhẹ)", 0),
+                                              _cu["bong_dau"]]},
+            {"title": "Màu da", "items": [
+                _ds("dong_bo_nhieu", "AI đồng bộ màu da nhiều người", 0), _ds("deu_mat", "AI đồng nhất màu da mặt", 0),
+                _ds("da_than_theo_mat", "AI đồng nhất màu da cơ thể (theo màu mặt)", 0),
+                _ds("deu_than", "Đều màu da cơ thể", 0), {"t": "da_tong"},
+                _ds("da_am", "Độ ấm màu da", nen="linear-gradient(90deg,#3b3fb0,#8a8a8a,#e3cf3a)"),
+                _ds("da_tint", "Tông màu da", nen="linear-gradient(90deg,#3fbf5a,#8a8a8a,#b04fd9)"),
+                dict(_cu["sang_da"], nhan="Làm sáng da"), dict(_cu["hong_da"], nhan="Màu da hồng hào"),
+                _cu["dong_bo_da"], _cu["sang_mat"],
+                {"t": "bat", "k": "ram_nang", "nhan": "Xoá vết rám nắng", "md": 0}]},
+            {"title": "Tạo khối", "items": [_cu["khoi_sang"], _cu["khoi_toi"]]}]
+
+_toc_goc = ca.toc_va_da_than
+
+
+def _nhan_nguoi(mats, W, H):
+    anh = getattr(lc._TL, "goc", None)
+    if lc.ma is None or anh is None:
+        return None
+    kq = lc.ma.nguoi(anh, mats, ca._ghep_mat_na, W, H)
+    return kq[1] if kq else None
+
+
+def _da_mat(mats, W, H):
+    """Da mặt = lớp da mặt của phân vùng (cắt theo viền người) ∪ hình bầu mặt từ điểm mốc trừ mắt, mày, môi –
+    mặt nhỏ trong ảnh nhóm phân vùng hay sót, điểm mốc bù vào."""
+    m = lc._mat_na_nguoi(mats, W, H, (3,)).astype(np.float32)
+    for f in mats:
+        x0, y0, x1, y1 = ca._vung_mat(f, W, H)
+        if x1 - x0 < 4 or y1 - y0 < 4:
+            continue
+        bx, by, bw, bh = f["box"]
+        mk = np.zeros((y1 - y0, x1 - x0), np.float32)
+        if f.get("lm") is None:                    # không có điểm mốc: bầu dục trong khung mặt (bỏ vùng mắt, miệng)
+            cv2.ellipse(mk, (int(bx + bw / 2 - x0), int(by + bh * 0.55 - y0)), (int(bw * 0.40), int(bh * 0.50)), 0, 0, 360, 1, -1)
+            cv2.rectangle(mk, (int(bx + bw * 0.15 - x0), int(by + bh * 0.33 - y0)), (int(bx + bw * 0.85 - x0), int(by + bh * 0.47 - y0)), 0, -1)
+            cv2.ellipse(mk, (int(bx + bw / 2 - x0), int(by + bh * 0.80 - y0)), (int(bw * 0.18), int(bh * 0.07)), 0, 0, 360, 0, -1)
+            m[y0:y1, x0:x1] = np.maximum(m[y0:y1, x0:x1], cv2.GaussianBlur(mk, (0, 0), max(1.0, bw * 0.04)))
+            continue
+        lm = f["lm"] - [x0, y0]
+        ca._poly(mk, lm[ca.OVAL])
+        bo = np.zeros_like(mk)
+        for ds in (ca.MAT_TRAI, ca.MAT_PHAI, ca.MOI_NGOAI):
+            ca._poly(bo, lm[ds])
+        for ds in (ca.MAY_TRAI, ca.MAY_PHAI):
+            cv2.polylines(bo, [np.round(lm[ds]).astype(np.int32)], False, 1, max(2, int(bw * 0.04)))
+        k = max(3, int(bw * 0.05)) | 1
+        mk = np.clip(mk - cv2.dilate(bo, np.ones((k, k), np.uint8)), 0, 1)
+        mk = cv2.GaussianBlur(mk, (0, 0), max(1.0, bw * 0.03))
+        m[y0:y1, x0:x1] = np.maximum(m[y0:y1, x0:x1], mk)
+    return m
+
+
+def toc_va_da_mo_rong(out, mats, p):
+    """Lõi (tóc, mịn da thân) + điều chỉnh da kiểu Evoto (màu da từng người, đồng bộ nhiều người, kết cấu)."""
+    out = _toc_goc(out, mats, p)
+    try:
+        return dai.ap_da(out, mats, p, ca.tham_so_mat,
+                         lambda loai, W, H: _da_mat(mats, W, H) if loai == (3,) else lc._mat_na_nguoi(mats, W, H, loai),
+                         lambda W, H: _nhan_nguoi(mats, W, H))
+    except Exception as e:
+        da._LOI["da"] = str(e)
+        return out
+
+
+ca.toc_va_da_than = toc_va_da_mo_rong
+
 _dang_goc = ca.dang_nguoi
 
 
@@ -148,7 +233,7 @@ def dang_nguoi_mo_rong(out, mats, p):
     """Lõi (kéo chân / thon kiểu cũ) + dáng toàn thân theo khớp xương từng người."""
     out = _dang_goc(out, mats, p)
     try:
-        return da.ap_dang(out, mats, p, ca.tham_so_mat, getattr(lc._TL, "goc", None))
+        return da.ap_dang(out, mats, p, ca.tham_so_mat, getattr(lc._TL, "goc", None), ca.nhom_cua_mat)
     except Exception as e:
         da._LOI["ap"] = str(e)
         return out
@@ -1030,6 +1115,8 @@ class XuLy(ca.XuLy):
                     mx = ca.mats_cho(xem) if xem is not None else []
                 tt = da.tu_the(xem, mx) if mx else []
                 return self.gui_json({"so_nguoi": len(mx), "nhan_dang": sum(1 for d in (tt or []) if len(d) >= 5),
+                                      "kieu": {k: {"ten": t, "ts": v} for k, (t, v) in da.AI_KIEU.items()},
+                                      "tong_da": dai.TONG_DA, "kieu_da": {k: v[0] for k, v in dai.KIEU.items()},
                                       "loi": da._LOI.get("vision", "")})
             if u.path == "/xoa/tt":
                 return self.gui_json({"lama": lc.xtm.co_lama(), "loi": lc.xtm._MH["loi"],
@@ -1074,6 +1161,10 @@ class XuLy(ca.XuLy):
         return super().do_GET()
 
     def do_POST(self):
+        # luôn đọc hết thân yêu cầu ngay từ đầu: lệnh nào không dùng thân cũng không để sót dữ liệu làm hỏng
+        # lệnh kế tiếp trên cùng kết nối (lỗi 501 "{}POST")
+        n = int(self.headers.get("Content-Length") or 0)
+        self._than = self.rfile.read(n) if n else b""
         try:
             if self.path == "/xem":
                 d = self.doc_d()
@@ -1222,6 +1313,8 @@ class XuLy(ca.XuLy):
         if cache is not None:          # /xem: thân đã đọc ở trên -> trả lại cho lõi đọc lần nữa
             self._than_cache = None
             return cache
+        if hasattr(self, "_than"):     # đã đọc sẵn ở đầu do_POST – đọc lại bao nhiêu lần cũng được
+            return self._than
         return super().doc_than()
 
 

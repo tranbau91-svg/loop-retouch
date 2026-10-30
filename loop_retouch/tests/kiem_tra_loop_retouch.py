@@ -415,6 +415,37 @@ def _():
     assert set(da.KHOA) - {"dang_mem"} <= set(ca.K_MAT) and "Dáng" in ca.TAB_MAT
 
 
+@kiem("Da kiểu Evoto: đồng bộ màu da nhiều người, chọn tông da + mức độ, theo nhóm; AI dáng có kiểu theo nhóm")
+def _():
+    img = np.full((500, 800, 3), 210, np.uint8)
+    mau = [(120, 140, 215), (110, 175, 205)]                         # BGR: người 1 da hồng đỏ, người 2 da vàng
+    for cx, m in zip((220, 580), mau):
+        cv2.ellipse(img, (cx, 160), (55, 75), 0, 0, 360, m, -1)
+    img = np.clip(img + np.random.default_rng(3).normal(0, 2, img.shape), 0, 255).astype(np.uint8)
+    mats = [{"box": (cx - 50, 90, 100, 140), "lm": None, "vai": "", "nhom": ""} for cx in (220, 580)]
+    lab = lambda a, cx: cv2.cvtColor(a[168:188, cx - 15:cx + 15].astype(np.float32) / 255, cv2.COLOR_BGR2LAB).reshape(-1, 3).mean(0)
+    lech = lambda a: float(np.abs(lab(a, 220)[1:] - lab(a, 580)[1:]).sum())
+    lr.lc.dat_mats(mats, img)
+    goc = ca.chinh(img.copy(), mats, ca.doc_tham_so({}))
+    lr.lc.dat_mats(mats, img)
+    db = ca.chinh(img.copy(), mats, ca.doc_tham_so({"dong_bo_nhieu": 100}))
+    assert lech(db) < lech(goc) * 0.35, (lech(goc), lech(db))
+    lr.lc.dat_mats(mats, img)
+    t = ca.chinh(img.copy(), mats, ca.doc_tham_so({"da_tong": 100, "da_tong_L": 72, "da_tong_a": 14, "da_tong_b": 12}))
+    for cx in (220, 580):
+        assert abs(lab(t, cx)[1] - 14) < 3 and abs(lab(t, cx)[2] - 12) < 3, lab(t, cx)
+    p = ca.doc_tham_so({"nhom": {"co_dau": {"tong": 100, "rieng": {"da_tong": 100, "da_tong_L": 72, "da_tong_a": 14, "da_tong_b": 12}}}})
+    m2 = [dict(mats[0], vai="co_dau"), dict(mats[1])]
+    lr.lc.dat_mats(m2, img)
+    o = ca.chinh(img.copy(), m2, p)
+    assert abs(lab(o, 220)[1] - 14) < 3 and np.abs(lab(o, 580) - lab(goc, 580)).max() < 1.0
+    import da_ai as dai
+    assert set(dai.KHOA) <= set(ca.K_MAT)
+    import dang_nguoi_ai as da
+    assert da.kieu_ai({"ai_kieu": 0}, {"vai": "co_dau"}) == 1 and da.kieu_ai({"ai_kieu": 0}, {"nhom": "nam"}) == 2
+    assert da.kieu_ai({"ai_kieu": 3}, {"vai": "co_dau"}) == 3 and da.kieu_ai({}, {}) == 4
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -462,7 +493,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
         assert k in t, k
 
 

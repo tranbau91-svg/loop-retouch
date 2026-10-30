@@ -28,7 +28,7 @@ KHOP = {"mui": "head_joint", "co": "neck_1_joint", "vai_a": "left_shoulder_1_joi
         "goi_a": "left_leg_joint", "goi_b": "right_leg_joint", "chan_a": "left_foot_joint", "chan_b": "right_foot_joint"}
 # thanh trượt (khoá, nhãn, min, max, mặc định)
 THANH = [
-    ("ai_dang", "AI tạo hình", 0, 100, 0), ("dang_mem", "Dáng người mềm mại", 0, 100, 100),
+    ("ai_dang", "AI tạo hình", 0, 100, 0), ("ai_kieu", "Kiểu AI", 0, 4, 0), ("dang_mem", "Dáng người mềm mại", 0, 100, 100),
     ("dau", "Đầu", -100, 100, 0), ("lam_thon", "Làm thon", -100, 100, 0), ("chieu_cao", "Chiều cao", 0, 100, 0),
     ("than_tren", "Chiều dài thân trên", -100, 100, 0),
     ("co_rong_t", "Độ rộng cổ – trái", 0, 100, 0), ("co_rong_p", "Độ rộng cổ – phải", 0, 100, 0),
@@ -40,6 +40,33 @@ THANH = [
     ("hong", "Hông", -100, 100, 0), ("thon_dui", "Thon đùi", -100, 100, 0), ("thon_bap", "Thon bắp chân", -100, 100, 0),
 ]
 KHOA = [k for k, *_ in THANH]
+# AI tạo hình: mức của từng bộ phận khi thanh AI = 100. Kiểu 0 = tự chọn theo vai / nhóm của người đó.
+AI_KIEU = {
+    1: ("Nữ – thon gọn", {"lam_thon": 30, "eo_t": 55, "eo_p": 55, "thon_tay": 45, "dau": -12, "co_dai": 30, "thien_nga_t": 35,
+                          "thien_nga_p": 35, "vai_t": -15, "vai_p": -15, "nang_nguc": 15, "hong": 12, "thon_dui": 30, "thon_bap": 25}),
+    2: ("Nam – vai rộng, gọn", {"lam_thon": 18, "eo_t": 30, "eo_p": 30, "thon_tay": 10, "dau": -8, "co_dai": 10, "vai_t": 35,
+                                "vai_p": 35, "hong": -10, "thon_dui": 10}),
+    3: ("Trẻ em – nhẹ", {"lam_thon": 10, "eo_t": 10, "eo_p": 10}),
+    4: ("Tự nhiên", {"lam_thon": 18, "eo_t": 30, "eo_p": 30, "thon_tay": 22, "dau": -6, "co_dai": 14, "thien_nga_t": 15,
+                     "thien_nga_p": 15, "thon_dui": 15, "thon_bap": 10}),
+}
+_KIEU_NHOM = {"co_dau": 1, "nu": 1, "nu_lon": 1, "chu_re": 2, "nam": 2, "nam_lon": 2, "tre_em": 3}
+
+
+def kieu_ai(q, f, nhom_cua=None):
+    """Kiểu AI tạo hình của một người: chọn tay, hoặc theo vai / nhóm đã gán (Cô dâu, Nữ… -> Nữ), không rõ -> Tự nhiên."""
+    k = int(q.get("ai_kieu", 0) or 0)
+    if k in AI_KIEU:
+        return k
+    g = (nhom_cua(q, f) if nhom_cua else "") or ""
+    for x in (g, f.get("nhom") or "", f.get("vai") or ""):
+        if x in _KIEU_NHOM:
+            return _KIEU_NHOM[x]
+        if str(x).startswith(("me_", "ba_")):
+            return 1
+        if str(x).startswith(("bo_", "ong_")):
+            return 2
+    return 4
 LUOI = 640                       # cạnh dài lưới tính trường dịch chuyển
 _KHOA = threading.Lock()
 _TT = OrderedDict()
@@ -142,6 +169,12 @@ def _khung_nguoi(f, d, W, H):
 
 
 # ===================== trường dịch chuyển =====================
+def _bump(d, R):
+    """Hàm chuông có giới hạn: 1 ở giữa, về đúng 0 tại |d| = R (không kéo theo người đứng xa)."""
+    t = np.clip(1 - (d / R) ** 2, 0, 1)
+    return (t * t).astype(np.float32)
+
+
 def _g(X, Y, c, sx, sy):
     return np.exp(-(((X - c[0]) / sx) ** 2 + ((Y - c[1]) / sy) ** 2)).astype(np.float32)
 
@@ -160,54 +193,55 @@ def _ep_doan(X, Y, a, b, r, k, D):
     D[1] -= ey * k * w
 
 
-def _cong_nguoi(D, X, Y, K, p, m):
+def _cong_nguoi(D, X, Y, K, p, m, kieu=4):
     hs, sw, cx, ys, yh, yc = K["hs"], K["sw"], K["cx"], K["ys"], K["yh"], K["yc"]
-    a = p.get("ai_dang", 0) / 100                                  # AI tạo hình: bộ thông số cân đối sẵn
-    v = lambda k, ai=0.0: (p.get(k, 0) + ai * a * 100) / 100
+    a = p.get("ai_dang", 0) / 100                                  # AI tạo hình: cộng bộ thông số của kiểu đã chọn
+    ai = AI_KIEU.get(kieu, AI_KIEU[4])[1]
+    v = lambda k, _=0.0: max(-1.5, min(1.5, (p.get(k, 0) + a * ai.get(k, 0)) / 100))
     # đầu: phóng / thu quanh tâm mặt
-    k = v("dau", -0.08)
+    k = v("dau")
     if k:
         G = _g(X, Y, K["mat"], 0.95 * hs * m, 1.05 * hs * m)
-        D[0] += (X - K["mat"][0]) * 0.16 * k * G
-        D[1] += (Y - K["mat"][1]) * 0.16 * k * G
+        D[0] += (X - K["mat"][0]) * 0.22 * k * G
+        D[1] += (Y - K["mat"][1]) * 0.22 * k * G
     # làm thon cả người: ép ngang về trục thân
-    k = v("lam_thon", 0.22)
+    k = v("lam_thon")
     if k:
         wy = np.clip((Y - (ys - 0.4 * hs)) / (0.6 * hs), 0, 1) * np.clip(((yc + 0.3 * hs) - Y) / (0.6 * hs), 0, 1)
-        wx = np.exp(-((X - cx) / (1.0 * sw * m)) ** 2)
-        D[0] -= (X - cx) * 0.10 * k * wx * wy
+        wx = _bump(X - cx, 1.5 * sw * m)
+        D[0] -= (X - cx) * 0.15 * k * wx * wy
     # chiều dài thân trên: kéo dọc vùng vai -> hông, phần dưới dịch theo rồi êm dần
     k = v("than_tren")
     if k:
-        d = 0.12 * k * (np.clip(Y, ys, yh) - ys)
+        d = 0.16 * k * (np.clip(Y, ys, yh) - ys)
         d = np.where(Y > yh, d * np.clip(1 - (Y - yh) / (2.5 * hs * m), 0, 1), d)
-        D[1] += d * np.exp(-((X - cx) / (1.3 * sw * m)) ** 2)
+        D[1] += d * _bump(X - cx, 1.6 * sw * m)
     # cổ: độ rộng (trái / phải), chiều dài, cổ thiên nga
     tam_co = np.array([K["co"][0], (K["cam"] + ys) / 2], np.float32)
     for k_ten, ben in (("co_rong_t", -1), ("co_rong_p", 1)):
         k = v(k_ten)
         if k:
             G = _g(X, Y, tam_co, 0.5 * hs * m, 0.35 * hs * m) * (np.sign(X - tam_co[0]) == ben)
-            D[0] -= (X - tam_co[0]) * 0.28 * k * G
-    k = v("co_dai", 0.12)
+            D[0] -= (X - tam_co[0]) * 0.36 * k * G
+    k = v("co_dai")
     if k:
         tren = K["mat"][1] - 1.6 * hs
         wy = np.clip((ys - Y) / max(ys - K["cam"], 1), 0, 1) * np.clip((Y - tren) / (0.8 * hs), 0, 1)
-        D[1] -= 0.14 * hs * k * wy * np.exp(-((X - K["co"][0]) / (1.1 * hs * m)) ** 2)
+        D[1] -= 0.20 * hs * k * wy * np.exp(-((X - K["co"][0]) / (1.1 * hs * m)) ** 2)
     for k_ten, s_ten in (("thien_nga_t", "vai_t"), ("thien_nga_p", "vai_p")):
         k = v(k_ten)
         S = K.get(s_ten)
         if k and S is not None:
             M = np.array([(K["co"][0] + S[0]) / 2, S[1] - 0.18 * hs], np.float32)
-            D[1] += 0.10 * hs * k * _g(X, Y, M, 0.32 * hs * m, 0.28 * hs * m)
+            D[1] += 0.14 * hs * k * _g(X, Y, M, 0.32 * hs * m, 0.28 * hs * m)
     # vai: rộng ra / hẹp lại từng bên
     for k_ten, s_ten, ben in (("vai_t", "vai_t", -1), ("vai_p", "vai_p", 1)):
         k = v(k_ten)
         S = K.get(s_ten)
         if k and S is not None:
-            D[0] += ben * 0.13 * hs * k * _g(X, Y, S, 0.5 * hs * m, 0.6 * hs * m)
+            D[0] += ben * 0.18 * hs * k * _g(X, Y, S, 0.5 * hs * m, 0.6 * hs * m)
     # tay
-    k = v("thon_tay", 0.20) * 0.28
+    k = v("thon_tay") * 0.38
     for b in ("t", "p"):
         _ep_doan(X, Y, K.get("vai_" + b), K.get("khuyu_" + b), 0.38 * hs * m, k, D)
         _ep_doan(X, Y, K.get("khuyu_" + b), K.get("tay_" + b), 0.30 * hs * m, k, D)
@@ -215,36 +249,36 @@ def _cong_nguoi(D, X, Y, K, p, m):
     k = v("nang_nguc")
     if k:
         c = np.array([cx, ys + 0.35 * (yh - ys)], np.float32)
-        D[1] -= 0.07 * (yh - ys) * k * _g(X, Y, c, 0.5 * sw * m, 0.2 * (yh - ys) * m)
+        D[1] -= 0.10 * (yh - ys) * k * _g(X, Y, c, 0.5 * sw * m, 0.2 * (yh - ys) * m)
     # eo (trái / phải): ép ngang ở tầm eo
     ye = ys + 0.68 * (yh - ys)
     gy = np.exp(-((Y - ye) / (0.22 * (yh - ys) * m)) ** 2)
     for k_ten, ben in (("eo_t", -1), ("eo_p", 1)):
-        k = v(k_ten, 0.30)
+        k = v(k_ten)
         if k:
-            D[0] -= (X - cx) * 0.20 * k * gy * np.exp(-((X - cx) / (0.75 * sw * m)) ** 2) * (np.sign(X - cx) == ben)
+            D[0] -= (X - cx) * 0.30 * k * gy * _bump(X - cx, 1.15 * sw * m) * (np.sign(X - cx) == ben)
     # hông
     k = v("hong")
     if k:
-        D[0] += (X - cx) * 0.13 * k * np.exp(-((Y - yh) / (0.3 * (yh - ys) * m)) ** 2) * np.exp(-((X - cx) / (0.9 * sw * m)) ** 2)
+        D[0] += (X - cx) * 0.18 * k * np.exp(-((Y - yh) / (0.3 * (yh - ys) * m)) ** 2) * _bump(X - cx, 1.3 * sw * m)
     # chân
-    k = v("thon_dui", 0.12) * 0.25
+    k = v("thon_dui") * 0.35
     for b in ("t", "p"):
         _ep_doan(X, Y, K.get("hong_" + b), K.get("goi_" + b), 0.5 * hs * m, k, D)
-    k = v("thon_bap") * 0.25
+    k = v("thon_bap") * 0.35
     for b in ("t", "p"):
         _ep_doan(X, Y, K.get("goi_" + b), K.get("chan_" + b), 0.32 * hs * m, k, D)
 
 
 def can_chinh(p):
-    return any(p.get(k, 0) for k in KHOA if k != "dang_mem")
+    return any(p.get(k, 0) for k in KHOA if k not in ("dang_mem", "ai_kieu"))
 
 
-def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None):
+def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None, nhom_cua=None):
     """Uốn dáng mọi người trong ảnh. tham_so_nguoi(p, f) -> thông số theo nhóm của người đó."""
     ds_p = [tham_so_nguoi(p, f) for f in mats]
     co_cuc_bo = any(can_chinh(dict(q, chieu_cao=0)) for q in ds_p)
-    cao = p.get("chieu_cao", 0) + p.get("ai_dang", 0) * 0.2
+    cao = p.get("chieu_cao", 0) + p.get("ai_dang", 0) * 0.3
     if not co_cuc_bo and not cao:
         return out
     H, W = out.shape[:2]
@@ -259,7 +293,7 @@ def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None):
         K = _khung_nguoi(f, d, W, H)
         ks.append(K)
         if can_chinh(dict(q, chieu_cao=0)):
-            _cong_nguoi(D, X, Y, K, q, 0.6 + 0.6 * q.get("dang_mem", 100) / 100)
+            _cong_nguoi(D, X, Y, K, q, 0.6 + 0.6 * q.get("dang_mem", 100) / 100, kieu_ai(q, f, nhom_cua))
     # bản đồ ngược: điểm đích lấy màu từ (điểm - dịch chuyển), một bước lặp để chính xác hơn khi uốn mạnh
     Mx, My = X - D[0], Y - D[1]
     Mx = X - cv2.remap(D[0], Mx * s, My * s, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -268,7 +302,7 @@ def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None):
         y_hong = float(np.median([K["yh"] for K in ks])) if ks else H * 0.55
         ys = np.arange(H, dtype=np.float32)
         hs = float(np.median([K["hs"] for K in ks])) if ks else H * 0.05
-        kk = 1 + cao / 100 * 0.10 * np.clip((ys - y_hong) / (1.5 * hs), 0, 1)
+        kk = 1 + cao / 100 * 0.14 * np.clip((ys - y_hong) / (1.5 * hs), 0, 1)
         di = np.cumsum(kk) - kk[0]
         nguon = np.interp(ys, di, ys).astype(np.float32)          # hàng đích -> hàng nguồn
         hang = np.interp(Y[:, 0], ys, nguon).astype(np.float32)   # trên lưới
