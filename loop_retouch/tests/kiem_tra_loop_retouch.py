@@ -116,6 +116,11 @@ def _():
 @kiem("Xem trước độ phân giải cao khi phóng to (≤ 4000 px, có bộ đệm)")
 def _():
     lr.mo_anh(0)
+    for _ in range(100):                                  # đợi phân tích nền xong (xong thì bộ đệm được làm mới – đúng ý)
+        if lr.ket_qua_phan_tich(lr.DA.tep[0]) is not None:
+            break
+        time.sleep(0.1)
+    time.sleep(0.3)
     b1 = lr.xem_lon(ca.doc_tham_so({"phoi_sang": 0.2}))
     img = cv2.imdecode(np.frombuffer(b1, np.uint8), cv2.IMREAD_COLOR)
     assert img.shape[:2] == (600, 400)
@@ -186,6 +191,40 @@ def _():
     lr.xoa_du_an(BAM["id"])
     assert not os.path.exists(os.path.join(lr.THU_MUC_DU_AN, BAM["id"])) and lr.DA.id == ""
     assert os.path.exists(os.path.join(TM, "IMG_000.jpg"))
+
+
+@kiem("AI phục hồi mặt (GFPGAN) mặc định TẮT: có mức phục hồi nhưng chưa bật công tắc thì không chạy")
+def _():
+    goi = []
+    goc = lr._chinh_goc
+    lr._chinh_goc = lambda img, mats, p, *a: goi.append(p["phuc_hoi"]) or goc(img, mats, p, *a)
+    try:
+        img = cv2.imread(lr.DA.tep[0] if lr.DA.tep else os.path.join(TM, "IMG_000.jpg"))
+        ca.chinh(img.copy(), [], ca.doc_tham_so({"phuc_hoi": 60}))
+        ca.chinh(img.copy(), [], ca.doc_tham_so({"phuc_hoi": 60, "gfp_bat": 1}))
+    finally:
+        lr._chinh_goc = goc
+    assert ca.MAC_DINH["gfp_bat"] == 0 and goi == [0, 60], goi
+
+
+@kiem("Xoá cài sẵn: chuyển vào thùng rác (kèm .cube), khôi phục lại được")
+def _():
+    cs = ca.THU_MUC_CONG_THUC
+    tam_cs = os.path.join(TAM, "cai_san")
+    os.makedirs(tam_cs)
+    ca.THU_MUC_CONG_THUC, lr.THUNG_RAC_CS = tam_cs, os.path.join(tam_cs, "_da_xoa")
+    try:
+        lr.ghi_json(os.path.join(tam_cs, "Thử.json"), {"lut": "Thử.cube"})
+        open(os.path.join(tam_cs, "Thử.cube"), "w").write("LUT_3D_SIZE 2")
+        assert lr.xoa_cai_san_vao_thung_rac("Thử")["ok"]
+        assert not os.path.exists(os.path.join(tam_cs, "Thử.json")) and not os.path.exists(os.path.join(tam_cs, "Thử.cube"))
+        ds = lr.ds_cai_san_da_xoa()
+        assert len(ds) == 1
+        assert lr.khoi_phuc_cai_san(ds[0])["ok"]
+        assert os.path.exists(os.path.join(tam_cs, "Thử.json")) and os.path.exists(os.path.join(tam_cs, "Thử.cube"))
+        assert lr.ds_cai_san_da_xoa() == []
+    finally:
+        ca.THU_MUC_CONG_THUC, lr.THUNG_RAC_CS = cs, os.path.join(cs, "_da_xoa")
 
 
 @kiem("Giao diện: trang ghép đủ JS & CSS của lõi và phần mở rộng")

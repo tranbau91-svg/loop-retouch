@@ -61,6 +61,12 @@ def thu_vien_phong_cach():
 # này -> kết quả y hệt lõi gốc.
 ca.MAC_DINH.setdefault("ls_phong_cach", "")
 ca.MAC_DINH.setdefault("ls_muc", 80)
+ca.MAC_DINH.setdefault("gfp_bat", 0)       # AI phục hồi mặt (GFPGAN) mặc định TẮT – rất chậm, chỉ bật khi cần
+for _tab in ca.GIAO_DIEN:
+    for _sec in _tab["sections"]:
+        if any(it.get("t") == "ai_gfpgan" for it in _sec["items"]) and not any(it.get("k") == "gfp_bat" for it in _sec["items"]):
+            _sec["items"].insert(0, {"t": "bat", "k": "gfp_bat", "md": 0,
+                                     "nhan": "Bật AI phục hồi khuôn mặt (chậm – chỉ bật khi cần)"})
 for _tab in ca.GIAO_DIEN:
     if _tab["tab"] == "Học màu" and not any(sec.get("id") == "ls" for sec in _tab["sections"]):
         _tab["sections"].insert(0, {"id": "ls", "title": "Học phong cách từ nhiều ảnh mẫu", "items": [{"t": "phong_cach"}]})
@@ -109,7 +115,9 @@ _chinh_goc = ca.chinh
 
 
 def chinh_mo_rong(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
-    """ca.chinh + bước phong cách đã học (chỉ khi người dùng chọn hồ sơ)."""
+    """ca.chinh + bước phong cách đã học (chỉ khi người dùng chọn hồ sơ). GFPGAN chỉ chạy khi bật công tắc."""
+    if not p.get("gfp_bat") and p.get("phuc_hoi"):
+        p = dict(p, phuc_hoi=0)
     r = _chinh_goc(img, mats, p, goc_nghieng, tra_tom_tat)
     pid, muc = p.get("ls_phong_cach") or "", float(p.get("ls_muc") or 0)
     if not pid or muc <= 0:
@@ -492,6 +500,58 @@ def xem_nhanh(p):
     return ca.jpg(out, 85), tom
 
 
+# ===================== cài sẵn: xoá vào thùng rác, khôi phục được =====================
+THUNG_RAC_CS = os.path.join(ca.THU_MUC_CONG_THUC, "_da_xoa")
+
+
+def xoa_cai_san_vao_thung_rac(ten):
+    """Thay cho lệnh xoá hẳn của lõi: chuyển file cài sẵn (và bảng màu .cube nếu không còn dùng) vào CAI SAN/_da_xoa."""
+    ten = ca.ten_an_toan(ten)
+    f = os.path.join(ca.THU_MUC_CONG_THUC, ten + ".json")
+    if not os.path.exists(f):
+        return {"ok": False, "loi": "Không tìm thấy cài sẵn"}
+    muc = os.path.join(THUNG_RAC_CS, time.strftime("%Y%m%d-%H%M%S") + " " + ten)
+    os.makedirs(muc, exist_ok=True)
+    shutil.move(f, os.path.join(muc, ten + ".json"))
+    cube = ten + ".cube"
+    con_dung = False
+    for g in os.listdir(ca.THU_MUC_CONG_THUC):
+        if g.endswith(".json") and not g.startswith("."):
+            try:
+                con_dung |= (doc_json(os.path.join(ca.THU_MUC_CONG_THUC, g)) or {}).get("lut") == cube
+            except Exception:
+                pass
+    if os.path.exists(os.path.join(ca.THU_MUC_CONG_THUC, cube)):
+        if con_dung:
+            shutil.copy2(os.path.join(ca.THU_MUC_CONG_THUC, cube), os.path.join(muc, cube))
+        else:
+            shutil.move(os.path.join(ca.THU_MUC_CONG_THUC, cube), os.path.join(muc, cube))
+    return {"ok": True}
+
+
+def ds_cai_san_da_xoa():
+    if not os.path.isdir(THUNG_RAC_CS):
+        return []
+    return sorted((m for m in os.listdir(THUNG_RAC_CS) if not m.startswith(".")), reverse=True)
+
+
+def khoi_phuc_cai_san(muc):
+    src = os.path.join(THUNG_RAC_CS, os.path.basename(muc))
+    if not os.path.isdir(src):
+        return {"ok": False, "loi": "Không tìm thấy"}
+    for f in os.listdir(src):
+        if f.startswith("."):
+            continue
+        goc, duoi = os.path.splitext(f)
+        dich = os.path.join(ca.THU_MUC_CONG_THUC, f)
+        if os.path.exists(dich) and duoi == ".json":
+            dich = os.path.join(ca.THU_MUC_CONG_THUC, f"{goc} (khôi phục){duoi}")
+        if not os.path.exists(dich):
+            shutil.move(os.path.join(src, f), dich)
+    shutil.rmtree(src, ignore_errors=True)
+    return {"ok": True}
+
+
 # ===================== xuất ảnh =====================
 class XUAT:
     dang = False
@@ -603,6 +663,8 @@ class XuLy(ca.XuLy):
                     d = thong_tin_mo()
                     d["xong"] = ket_qua_phan_tich(getattr(TT, "duong", "")) is not None
                 return self.gui_json(d)
+            if u.path == "/cs_da_xoa":
+                return self.gui_json({"ds": ds_cai_san_da_xoa()})
             if u.path == "/tien_do":
                 return self.gui_json({"dang": XUAT.dang, "xong": XUAT.xong, "tong": XUAT.tong, "loi": XUAT.loi,
                                       "thu_muc": XUAT.thu_muc})
@@ -681,6 +743,10 @@ class XuLy(ca.XuLy):
                 for f in ds:
                     luu_phien(f, d.get("ts") or {}, d.get("cs"))
                 return self.gui_json({"ok": True, "so_anh": len(ds)})
+            if self.path == "/xoa_cong_thuc":
+                return self.gui_json(xoa_cai_san_vao_thung_rac(self.doc_d().get("ten", "")))
+            if self.path == "/cs_khoi_phuc":
+                return self.gui_json(khoi_phuc_cai_san(self.doc_d().get("muc", "")))
             if self.path == "/xuat_bo":
                 if XUAT.dang:
                     return self.gui_json({"ok": False, "loi": "Đang xuất bộ khác"})

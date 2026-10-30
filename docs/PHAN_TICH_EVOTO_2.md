@@ -1,0 +1,55 @@
+# Phân tích Evoto (đợt 2 – 3 ảnh chụp ngày 30/10/2026): Mặt nạ cục bộ · Chỉnh màu AI · Điều chỉnh màu
+
+## Những gì thấy trong ảnh
+
+### Ảnh 1 – Mặt nạ & Điều chỉnh màu cục bộ
+- Cột trái **Mặt nạ**: danh sách mặt nạ (Mặt nạ 1 → “Tất cả mọi người – Cả người”), nút **Chỉnh sửa mặt nạ**, dòng **Ảnh đầy đủ**
+  (chỉnh toàn ảnh). Nút ⊕ thêm mặt nạ.
+- Ảnh giữa: vùng mặt nạ **tô đỏ** để thấy rõ đang chỉnh vùng nào.
+- Cột phải **Điều chỉnh màu cục bộ**:
+  - **Biểu đồ** kèm **thông số chụp** (ISO 800 · 15 mm · f/3.2 · 1/160 s · RAW) và dòng **R G B / L a b** của điểm dưới con trỏ.
+  - Công tắc **Chế độ chỉnh màu thời gian thực**.
+  - Loại mặt nạ AI: **Người · Thú cưng · Phông nền · Tuỳ chỉnh**.
+  - **Ảnh khuôn mặt từng người** trong ảnh (P4, P197, PA, PB) để chọn đúng người cần chỉnh; “Tất cả mọi người”, **＋ Tạo mặt nạ**, **＋ Cả người**.
+  - Bên dưới là các thanh **Cơ bản** (Cân bằng trắng: Độ ấm, Sắc thái…) – chỉ áp trong mặt nạ.
+
+### Ảnh 2 – Chỉnh màu AI
+- **Công cụ màu sắc AI**: *Tự động hiệu chỉnh màu* – nút **Áp dụng** (bấm một lần, không phải công tắc).
+- **Đồng bộ nhiều ảnh**: *Màu sắc tổng thể* và *Màu phông nền* – nút **Phối…** (lấy ảnh đang chỉnh làm chuẩn, phối màu
+  các ảnh đã chọn cho đồng đều; riêng phông nền chỉ phối vùng nền).
+- **Phong cách AI**: tab *Mẫu phong cách / Phối màu*; nút **Huấn luyện mẫu phong cách AI của bạn**; tab *Đề xuất / Mẫu của tôi*;
+  danh sách mẫu **có ảnh minh hoạ**, chia nhóm (Nhẹ nhàng: Trung tính, Tươi sáng sống động, Tình yêu thuần khiết…),
+  nhãn “Cả hai” (áp cho người và nền), nút **Thêm** để xem cả nhóm.
+- Chân bảng: **Lưu cài sẵn mới · Đồng bộ · ⚙**.
+
+### Ảnh 3 – Hai bảng mở cạnh nhau
+- Có thể **mở nhiều bảng cùng lúc** (Chỉnh màu AI + Điều chỉnh màu), mỗi bảng có nút **×** để đóng; di chuột lên biểu tượng
+  hiện tên + **phím tắt** (Điều chỉnh màu = E).
+- **Điều chỉnh màu**: Biểu đồ + thông số chụp; **Tập tin cấu hình** (hồ sơ máy ảnh: Cơ bản…); **Bộ lọc**; **Cơ bản**.
+- Mỗi nhóm có nút **👁 (bật/tắt xem nhóm đó)** và **↺ (đặt lại nhóm)**.
+- **Cân bằng trắng**: nút **đũa thần (tự động cho riêng nhóm)**, ô chọn **Như chụp / Tự động / Tuỳ chỉnh**, **ống hút màu**
+  (bấm vào điểm trắng/xám trên ảnh), Độ ấm theo **Kelvin** (2897), Sắc thái.
+- **Tông màu**: nút đũa thần tự động riêng; Phơi sáng, Tương phản, Độ chói, Vùng sáng…
+
+## Đối chiếu với Loop Retouch – việc phải làm
+
+| # | Việc | Hiện trạng Loop | Mức |
+|---|---|---|---|
+| 1 | **Mặt nạ cục bộ**: Người (tất cả / từng người theo ảnh khuôn mặt), Phông nền, Tuỳ chỉnh (cọ); tô đỏ vùng mặt nạ; mỗi mặt nạ có bộ thanh chỉnh màu riêng | Chưa có. Đã có sẵn: tìm mặt, nhận diện vai, phân vùng người/thân (lõi), phân vùng tóc/da/quần áo/nền (Selfie multiclass) | Lớn – quan trọng nhất |
+| 2 | **Biểu đồ + thông số chụp** (ISO, tiêu cự, khẩu, tốc độ, RAW) + **RGB/Lab dưới con trỏ** | Có biểu đồ; chưa có EXIF, chưa có số đo điểm | Nhỏ |
+| 3 | **Cân bằng trắng: ống hút** + chọn **Như chụp / Tự động / Tuỳ chỉnh** + **đũa thần** riêng cho WB và cho Tông màu | Có nhiệt độ K, sắc thái, Tự động (cả ảnh) | Vừa |
+| 4 | **👁 bật/tắt xem từng nhóm** và **↺ đặt lại từng nhóm** | Chỉ có “Đặt lại thẻ này” | Vừa |
+| 5 | **Tự động hiệu chỉnh màu = nút Áp dụng** (một lần, ra thông số cụ thể để chỉnh tiếp), không phải công tắc | Đang là công tắc (lõi tính lại mỗi lần) | Vừa |
+| 6 | **Đồng bộ nhiều ảnh – phối màu tổng thể / phối màu phông nền** theo ảnh chuẩn | Có “Đồng bộ thiết lập” (chép thông số); chưa có phối màu theo kết quả | Vừa – engine học phong cách dùng lại được |
+| 7 | **Phong cách AI dạng thư viện có ảnh minh hoạ**: mẫu đề xuất + mẫu của tôi (huấn luyện) | Có học phong cách nhưng chỉ là danh sách chọn; chưa có ảnh minh hoạ, chưa có mẫu đề xuất | Vừa |
+| 8 | **Mở nhiều bảng cạnh nhau**, mỗi bảng có ×; tooltip có phím tắt | Một bảng phải; thẻ đổi qua lại | Vừa |
+| 9 | **Chế độ thời gian thực** (công tắc) | Đang tự quyết: thường dựng bản đầy đủ, mục nặng thì xem nhanh khi kéo | Nhỏ – thêm công tắc |
+| 10 | Tập tin cấu hình máy ảnh, Bộ lọc | Chưa có (RAW đang dùng ảnh JPEG nhúng của máy) | Để sau |
+| – | Thú cưng | Không cần | – |
+
+## Thứ tự đề xuất
+1. (Nhỏ, làm ngay) #2 Biểu đồ + EXIF + số đo điểm · #9 công tắc thời gian thực · #4 👁/↺ từng nhóm · #5 Tự động = nút Áp dụng.
+2. #3 Ống hút cân bằng trắng + chế độ WB + đũa thần riêng.
+3. #1 **Mặt nạ cục bộ** (Người / từng người / Phông nền / Cọ) với bộ thanh chỉnh riêng, tô đỏ vùng chọn.
+4. #6 Phối màu nhiều ảnh (tổng thể, phông nền) · #7 Thư viện phong cách có ảnh minh hoạ.
+5. #8 Mở nhiều bảng cạnh nhau.

@@ -153,6 +153,7 @@ details{border-color:var(--vien)}summary{font-size:13.5px!important}.tt label{fo
       <div id="dsCS"></div>
       <div class="muc">★ In tự động đang dùng</div>
       <div id="inDang" class="ghi"></div>
+      <div class="ghi" style="margin-top:14px"><a href="#" onclick="moThungRac();return false" style="color:var(--phu)">🗑 Cài sẵn đã xoá (khôi phục được)</a><div id="thungRac"></div></div>
       <div class="ghichu" id="ghiCT"></div>
     </div></div>
     <div class="bang" id="lichSu"></div>
@@ -301,7 +302,11 @@ async function xemNhanh(){if(!dangXem)return;if(nhanhDang){nhanhCho=true;return}
  try{const r=await fetch("/xem",{method:"POST",body:JSON.stringify(Object.assign({nhanh:1},ts))});
   if(r.ok&&so===soDay){const b=await r.blob();if(so===soDay){HINH.dataset.lon="nhanh";HINH.src=URL.createObjectURL(b)}}}catch(e){}
  nhanhDang=false;if(nhanhCho){nhanhCho=false;xemNhanh()}}
-capNhat=function(){clearTimeout(hen);if(dangXem){xemNhanh();hen=setTimeout(taiXem,350)}if(dangHoan)return;clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,450)};
+/* Ưu tiên chất lượng: bình thường luôn dựng bản đầy đủ (0,1–0,3 s). Chỉ khi bật mục nặng (AI phục hồi mặt,
+   phong cách đã học) mới hiện bản xem nhanh trong lúc kéo rồi tải bản đầy đủ khi thả tay. */
+function dangNang(){return (+ts.gfp_bat===1&&+ts.phuc_hoi>0)||!!ts.ls_phong_cach}
+capNhat=function(){clearTimeout(hen);if(dangXem){if(dangNang()){xemNhanh();hen=setTimeout(taiXem,350)}else hen=setTimeout(taiXem,90)}
+ if(dangHoan)return;clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,450)};
 function ghiBuoc(){const s=anhChup();if(LS.length&&LS[LS.length-1].s===s)return;
  LS.push({s,t:new Date().toLocaleTimeString("vi-VN"),ten:moTaBuoc(LS.length?JSON.parse(LS[LS.length-1].s):MD,ts)});if(LS.length>100)LS.splice(1,1);LR=[];veHL();luuPhien()}
 function moTaBuoc(a,b){const k=Object.keys(b).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k]));if(!k.length)return "Thay đổi";
@@ -498,6 +503,10 @@ async function themMauPC(tm){const id=ts.ls_phong_cach;if(!id)return;let obj={id
 async function phanTichPC(){const id=ts.ls_phong_cach;if(!id)return;const j=await goiPC("/ls/phan_tich",{id},"Đang phân tích ảnh mẫu…");if(j.ok){thongBao("Đã cập nhật phong cách · tin cậy "+(j.tin_cay||"–"),3500);capNhat()}}
 async function xoaPC(){const id=ts.ls_phong_cach;const h=PC.ds.find(x=>x.id==id);if(!h||!confirm(`Xoá hồ sơ “${h.ten}”? (ảnh mẫu trên ổ đĩa không bị xoá)`))return;
  await goiPC("/ls/xoa",{id},"Đang xoá…");ts.ls_phong_cach="";veThan();capNhat()}
+
+async function moThungRac(){const j=await goi("/cs_da_xoa");
+ $("thungRac").innerHTML=j.ds.length?j.ds.map(m=>`<div class="ct"><span>${esc(m.replace(/^\S+ /,""))}<small>xoá lúc ${esc(m.slice(0,15).replace("-"," "))}</small></span><button onclick="khoiPhucCS('${esc(m)}')">Khôi phục</button></div>`).join(""):"<div class='ghichu'>Không có cài sẵn nào trong thùng rác.</div>"}
+async function khoiPhucCS(m){await goi("/cs_khoi_phuc",{muc:m});await dsCT();moThungRac();thongBao("Đã khôi phục cài sẵn")}
 
 /* ---------- Khởi động ---------- */
 bangTrai("cs");taiPC();(async()=>{await taiBo();if(!BO.id){datCheDo("thu_vien")}})();
