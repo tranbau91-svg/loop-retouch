@@ -600,7 +600,7 @@ def mo_du_an(pid):
     with DA.khoa:
         DA.id, DA.ten, DA.tep, DA.dang_mo = d["id"], d["ten"], list(d.get("anh", [])), -1
     luu_cau_hinh(du_an=pid)
-    TAO_ANH_NHO.submit(lambda tep=list(DA.tep): [anh_nho_an_toan(f) for f in tep])
+    tao_san_anh_nho(list(DA.tep))
     return d
 
 
@@ -650,6 +650,23 @@ def anh_nho(duong):
                     img = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)
             except Exception:
                 img = None
+        if img is None and os.path.splitext(duong)[1].lower() in DUOI_RAW:
+            try:                   # RAW: chỉ lấy ảnh JPEG nhúng (không giải mã RAW), giải mã ở cỡ thu nhỏ
+                import io as _io
+                import rawpy
+                from PIL import Image, ImageOps
+                with rawpy.imread(duong) as raw:
+                    th = raw.extract_thumb()
+                if th.format == rawpy.ThumbFormat.JPEG:
+                    with Image.open(_io.BytesIO(th.data)) as im:
+                        im.draft("RGB", (CANH_ANH_NHO * 2, CANH_ANH_NHO * 2))
+                        im = ImageOps.exif_transpose(im).convert("RGB")
+                        im.thumbnail((CANH_ANH_NHO, CANH_ANH_NHO))
+                        img = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)
+                else:
+                    img = ca.thu_nho(cv2.cvtColor(np.asarray(th.data), cv2.COLOR_RGB2BGR), CANH_ANH_NHO)
+            except Exception:
+                img = None
         if img is None:
             with open(duong, "rb") as fh:
                 img = ca.thu_nho(ca.doc_anh_bytes(fh.read(), os.path.basename(duong)), CANH_ANH_NHO)
@@ -667,6 +684,26 @@ def anh_nho_an_toan(duong):
 
 
 TAO_ANH_NHO = ThreadPoolExecutor(max_workers=4, thread_name_prefix="anh_nho")
+_DOT_NHO = {"so": 0}
+
+
+def tao_san_anh_nho(tep, tu=0):
+    """Tạo sẵn ảnh nhỏ cho cả dự án bằng 4 luồng, bắt đầu từ ảnh 'tu' lan ra hai bên (ảnh đang xem có trước).
+    Mở dự án khác thì đợt cũ tự dừng."""
+    _DOT_NHO["so"] += 1
+    dot = _DOT_NHO["so"]
+    n = len(tep)
+    thu_tu = sorted(range(n), key=lambda i: abs(i - tu))
+
+    def lam(f):
+        if _DOT_NHO["so"] == dot and not os.path.exists(os.path.join(THU_MUC_ANH_NHO, khoa_anh(f) + ".jpg")):
+            anh_nho_an_toan(f)
+    for i in thu_tu:
+        try:
+            if not os.path.exists(os.path.join(THU_MUC_ANH_NHO, khoa_anh(tep[i]) + ".jpg")):
+                TAO_ANH_NHO.submit(lam, tep[i])
+        except OSError:
+            pass
 
 
 # ===================== phân tích chạy nền (khuôn mặt, vai, phân vùng) =====================
@@ -767,6 +804,10 @@ def da_chinh(ph):
 # ===================== mở ảnh (nhanh) =====================
 def mo_anh(i):
     duong = tep_i(i)
+    if duong and i != DA.dang_mo:          # ưu tiên tạo ảnh nhỏ quanh ảnh vừa mở (kéo dải ảnh tới đó là có ngay)
+        with DA.khoa:
+            tep = list(DA.tep)
+        TAO_ANH_NHO.submit(lambda: [anh_nho_an_toan(tep[j]) for j in range(max(0, i - 12), min(len(tep), i + 13))])
     if duong is None:
         raise ValueError("Ảnh không tồn tại")
     img = doc_anh(duong)
@@ -1258,6 +1299,7 @@ def trang():
 
 
 class XuLy(ca.XuLy):
+    protocol_version = "HTTP/1.1"          # giữ kết nối dùng lại: tải hàng trăm ảnh nhỏ nhanh hơn hẳn
     def doc_d(self):
         return json.loads(self.doc_than() or b"{}")
 
@@ -1278,14 +1320,30 @@ class XuLy(ca.XuLy):
                 with DA.khoa:
                     tep = list(DA.tep)
                 sao = doc_sao()
-                ds = [{"i": i, "ten": os.path.basename(f), "duoi": os.path.splitext(f)[1][1:].upper(),
-                       "da_chinh": da_chinh(doc_phien(f)), "co": os.path.exists(f), "sao": sao.get(khoa_anh(f), 0)}
-                      for i, f in enumerate(tep)]
+                ds = []
+                for i, f in enumerate(tep):
+                    try:
+                        k = khoa_anh(f)
+                    except OSError:
+                        k = ""
+                    ds.append({"i": i, "ten": os.path.basename(f), "duoi": os.path.splitext(f)[1][1:].upper(),
+                               "da_chinh": da_chinh(doc_phien(f)) if k else False, "co": bool(k), "sao": sao.get(k, 0),
+                               "k": k})
                 return self.gui_json({"id": DA.id, "ten": DA.ten, "ds": ds, "dang_mo": DA.dang_mo})
             if u.path == "/anh_nho":
                 f = tep_i(int(q.get("i", ["-1"])[0]))
                 b = anh_nho_an_toan(f) if f else None
-                return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
+                if not b:
+                    return self.gui(404, b"", "text/plain")
+                if q.get("k"):                       # đường dẫn có mã phiên bản file -> trình duyệt giữ đệm lâu dài
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
+                return self.gui(200, b, "image/jpeg")
             if u.path == "/trang_thai_mo":
                 with TT.khoa:
                     d = thong_tin_mo()
@@ -1531,6 +1589,16 @@ def chuyen_du_lieu_cu():
     luu_cau_hinh(da_chuyen=True)
 
 
+class MayChu(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # giữ kết nối (HTTP/1.1): trình duyệt đóng kết nối rảnh là chuyện bình thường, không ghi lỗi
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def khoi_dong(cong=0):
     """Chạy máy chủ ở luồng nền (cổng 0 = tự chọn cổng trống). Trả về (máy chủ, cổng)."""
     try:
@@ -1544,7 +1612,7 @@ def khoi_dong(cong=0):
         except Exception:
             pass
     threading.Thread(target=lambda: kiem_tra_mau(tu_dong=True), daemon=True, name="cap_nhat_mau").start()
-    may = ThreadingHTTPServer(("127.0.0.1", cong), XuLy)
+    may = MayChu(("127.0.0.1", cong), XuLy)
     threading.Thread(target=may.serve_forever, daemon=True, name="may_chu").start()
     return may, may.server_address[1]
 

@@ -489,6 +489,29 @@ def _():
     assert not r["ok"] or lr.doc_phien(lr.DA.tep[2])["ts"]["cat_w"] > 0                 # ảnh mẫu không có người: báo lỗi
 
 
+@kiem("Dải ảnh nhanh: danh sách có mã phiên bản ảnh, ảnh nhỏ được trình duyệt giữ đệm, giữ kết nối HTTP/1.1")
+def _():
+    import http.client
+    may, cong = lr.khoi_dong(0)
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", cong, timeout=10)
+        c.request("GET", "/bo_anh")
+        r = c.getresponse()
+        ds = json.loads(r.read())["ds"]
+        assert ds and all(a["k"] for a in ds)
+        c.request("GET", f"/anh_nho?i=0&k={ds[0]['k']}")          # cùng kết nối (keep-alive)
+        r = c.getresponse()
+        b = r.read()
+        assert r.status == 200 and b[:2] == b"\xff\xd8" and "immutable" in r.getheader("Cache-Control", "")
+        c.request("POST", "/sao", body=json.dumps({"ds": [], "sao": 0}))
+        assert c.getresponse().status == 200
+        c.close()
+    finally:
+        may.shutdown()
+    t = lr.trang()
+    assert "capNhatO" in t and "taiTruocFilm" in t
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])

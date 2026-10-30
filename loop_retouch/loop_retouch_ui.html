@@ -192,6 +192,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 .nutXoay{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.nutXoay button{height:34px;border-radius:8px}
 .noiP.mot>details>summary{display:none}.noiP.mot>details{border:0}
 .nutNhom.trongDau{position:static;transform:none}
+#luoiAnh .th{content-visibility:auto;contain-intrinsic-size:170px 170px}
 .thongBao{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:var(--nhan);color:var(--muc);padding:8px 14px;border-radius:9px;font-weight:600;box-shadow:0 8px 24px #000a;display:none;z-index:95}
 </style></head><body>
 <div class="app" id="app">
@@ -433,13 +434,28 @@ const _boCaiSan=boCaiSan;boCaiSan=function(){_boCaiSan();clearTimeout(lsHen);lsH
 async function taiBo(){BO=await goi("/bo_anh");veFilm();if(BO.ds.length&&dangI<0&&cheDo=="tinh")moI(BO.dang_mo>=0?BO.dang_mo:0)}
 function dsLoc(){const ls=$("locSao").value;return BO.ds.filter(a=>(!locDang||(locDang=="da"?a.da_chinh:!a.da_chinh))&&(ls===""||(ls==="0"?!a.sao:(a.sao||0)>=+ls)))}
 function oAnh(a){return `<div class="th ${a.i==dangI?'on':''} ${CHON.has(a.i)?'chon':''} ${a.co?'':'mat'}" data-i="${a.i}" title="${esc(a.ten)}${a.co?'':' (không tìm thấy file)'}">
- <img loading="lazy" src="/anh_nho?i=${a.i}&p=${BO.id}"><span class="b">${a.duoi}</span>${a.sao?`<span class="sao">${"★".repeat(a.sao)}</span>`:''}<span class="n">${esc(a.ten)}</span>${a.da_chinh?'<span class="ed">✓</span>':''}</div>`}
-function veFilm(){const ds=dsLoc();
+ <img loading="lazy" decoding="async" src="/anh_nho?i=${a.i}&k=${a.k||BO.id}"><span class="b">${a.duoi}</span><span class="sao">${a.sao?"★".repeat(a.sao):""}</span><span class="n">${esc(a.ten)}</span><span class="ed">✓</span></div>`}
+/* Dải ảnh / lưới: chỉ dựng lại khi DANH SÁCH đổi (mở dự án, đổi bộ lọc, thêm ảnh). Chọn ảnh, gắn sao, mở ảnh, đánh dấu
+   đã chỉnh chỉ cập nhật viền & nhãn của ô có sẵn -> ảnh nhỏ không bị tải lại, kéo qua lại mượt. */
+let khoaFilm="",henTaiTruoc=null;
+/* tải trước ~80 ảnh nhỏ hai bên ảnh đang mở (lúc rảnh) -> kéo dải ảnh qua lại là có ảnh ngay */
+function taiTruocFilm(){clearTimeout(henTaiTruoc);henTaiTruoc=setTimeout(()=>{const c=dangI>=0?dangI:0;
+ $("film").querySelectorAll("img[loading=lazy]").forEach(im=>{const i=+im.parentNode.dataset.i;if(Math.abs(i-c)<=80)im.loading="eager"})},400)}
+function capNhatO(el,a){el.classList.toggle("on",a.i==dangI);el.classList.toggle("chon",CHON.has(a.i));
+ const sa=el.querySelector(".sao");if(sa){sa.textContent=a.sao?"★".repeat(a.sao):"";sa.style.display=a.sao?"":"none"}
+ const ed=el.querySelector(".ed");if(ed)ed.style.display=a.da_chinh?"":"none"}
+function veFilm(){const ds=dsLoc(),khoa=BO.id+"|"+ds.map(a=>a.i+":"+a.k).join(",");
+ if(khoa===khoaFilm&&ds.length){document.querySelectorAll(".th[data-i]").forEach(el=>{const a=BO.ds[+el.dataset.i];if(a)capNhatO(el,a)});
+  const nDa=BO.ds.filter(a=>a.da_chinh).length;
+  $("demAnh").textContent=`${BO.ten} · ${BO.ds.length} ảnh · ${nDa} đã chỉnh · đã chọn ${Math.max(CHON.size,dangI>=0?1:0)}`;
+  const ld=$("luoiAnh").querySelector(".dau small");if(ld)ld.textContent=`${BO.ds.length} ảnh · ${nDa} đã chỉnh · bấm đúp để chỉnh ảnh`;
+  const on=$("film").querySelector(".th.on");if(on)on.scrollIntoView({block:"nearest",inline:"nearest"});taiTruocFilm();return}
+ khoaFilm=khoa;
  $("film").innerHTML=ds.length?ds.map(oAnh).join(""):`<div class="filmTrong">${BO.id?(BO.ds.length?"Không có ảnh nào khớp bộ lọc.":"Dự án chưa có ảnh – bấm ＋ để thêm thư mục ảnh."):"Chưa mở dự án – vào Thư viện ảnh để tạo hoặc mở dự án."}</div>`;
  const nDa=BO.ds.filter(a=>a.da_chinh).length;
  $("luoiAnh").innerHTML=`<div class="dau">${esc(BO.ten||"Chưa mở dự án")}<small>${BO.ds.length} ảnh · ${nDa} đã chỉnh · bấm đúp để chỉnh ảnh</small><span class="grow"></span>${BO.id?'<button class="tb" onclick="themDA(BO.id)">＋ Thêm thư mục ảnh</button>':''}</div><div class="luoi">${ds.map(oAnh).join("")}</div>`;
  $("demAnh").textContent=BO.id?`${BO.ten} · ${BO.ds.length} ảnh · ${nDa} đã chỉnh · đã chọn ${Math.max(CHON.size,dangI>=0?1:0)}`:"Chưa mở dự án";
- document.querySelectorAll(".th").forEach(t=>{t.onclick=e=>bamAnh(+t.dataset.i,e);t.ondblclick=()=>{datCheDo("tinh");moI(+t.dataset.i,true)}});
+ document.querySelectorAll(".th").forEach(t=>{t.onclick=e=>bamAnh(+t.dataset.i,e);t.ondblclick=()=>{datCheDo("tinh");moI(+t.dataset.i,true)};const a=BO.ds[+t.dataset.i];if(a)capNhatO(t,a)});taiTruocFilm();
  const on=$("film").querySelector(".th.on");if(on)on.scrollIntoView({block:"nearest",inline:"nearest"})}
 let neoChon=-1;
 function bamAnh(i,e){if(e.metaKey||e.ctrlKey){if(!CHON.size&&dangI>=0)CHON.add(dangI);CHON.has(i)?CHON.delete(i):CHON.add(i);neoChon=i;veFilm();return}
