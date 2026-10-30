@@ -102,6 +102,7 @@ if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
 import lop_chinh as lc  # noqa: E402
 import dang_nguoi_ai as da  # noqa: E402
 import da_ai as dai  # noqa: E402
+import bo_cuc as bc  # noqa: E402
 
 # ----- Dáng toàn thân kiểu Evoto: thông số mới (mặc định tắt), chỉnh được theo NHÓM người như thẻ Da / Khuôn mặt -----
 for _k, _n, _a, _b, _md in da.THANH:
@@ -231,7 +232,7 @@ TI_LE_CAT = [("Ảnh gốc", 0), ("Tự do", -1), ("1:1", 1), ("4:5", 4 / 5), ("
              ("2:3 (4×6)", 2 / 3), ("3:2 (6×4)", 3 / 2), ("5:7 (13×18)", 5 / 7), ("7:5 (18×13)", 7 / 5),
              ("A4 dọc", 1 / 1.4142), ("A4 ngang", 1.4142), ("9:16", 9 / 16), ("16:9", 16 / 9)]
 for _k, _md in (("cat_tl", 0), ("cat_x", 0), ("cat_y", 0), ("cat_w", 0), ("cat_h", 0), ("xoay90", 0), ("lat_ngang", 0),
-                ("lat_doc", 0)):
+                ("lat_doc", 0), ("cat_bc", 0), ("cat_xoan", 0)):
     ca.MAC_DINH.setdefault(_k, _md)
     ca._K_KHONG_PHAI_MAU.add(_k)
 for _tab in ca.GIAO_DIEN:
@@ -268,6 +269,112 @@ def cat_xoay_mo_rong(out, p):
 
 
 ca.cat_xoay = cat_xoay_mo_rong
+
+
+def _bien_doi(p, W, H):
+    """Hàm đổi điểm ảnh gốc -> ảnh sau xoay nhỏ / phóng / dịch (đúng như lõi) + xoay 90° + lật; ma trận; số lần xoay 90°."""
+    goc, phong = float(p.get("xoay", 0) or 0), float(p.get("phong", 100) or 100) / 100
+    M = None
+    if goc or phong != 1:
+        r = np.radians(abs(goc))
+        can = np.cos(r) + np.sin(r) * max(W / H, H / W)
+        s = can * phong
+        M = cv2.getRotationMatrix2D((W / 2, H / 2), -goc, s)
+        du = max(0.0, s - can) / s
+        M[0, 2] -= float(p.get("dich_ngang", 0)) / 100 * du * W / 2 * s
+        M[1, 2] -= float(p.get("dich_doc", 0)) / 100 * du * H / 2 * s
+    k = int(p.get("xoay90", 0) or 0) % 4
+    ln, ld = bool(p.get("lat_ngang")), bool(p.get("lat_doc"))
+
+    def f(x, y):
+        if M is not None:
+            x, y = M[0, 0] * x + M[0, 1] * y + M[0, 2], M[1, 0] * x + M[1, 1] * y + M[1, 2]
+        w, h = W, H
+        for _ in range(k):
+            x, y = h - 1 - y, x
+            w, h = h, w
+        if ln:
+            x = w - 1 - x
+        if ld:
+            y = h - 1 - y
+        return x, y
+    return f, M, k
+
+
+def tu_dong_cat(xem, mats, nghieng, ts, tc):
+    """Bố cục AI cho một ảnh (xem: ảnh cỡ xem trước, mats theo ảnh đó). Trả thông số cắt mới + giải thích."""
+    p = ca.doc_tham_so(ts)
+    moi = {}
+    if tc.get("thang"):
+        moi["xoay"] = p["xoay"] = round(-float(nghieng or 0), 1)
+    H, W = xem.shape[:2]
+    anh = cat_xoay_mo_rong(xem.copy(), dict(p, cat_w=0, cat_h=0))
+    H2, W2 = anh.shape[:2]
+    f, M, k = _bien_doi(p, W, H)
+    m2 = []
+    for m in mats:
+        x, y, w, h = m["box"]
+        xs, ys = f(np.array([x, x + w, x, x + w], float), np.array([y, y, y + h, y + h], float))
+        g = dict(m, box=(float(xs.min()), float(ys.min()), float(xs.max() - xs.min()), float(ys.max() - ys.min())))
+        if m.get("lm") is not None:
+            lx, ly = f(m["lm"][:, 0].astype(float), m["lm"][:, 1].astype(float))
+            g["lm"] = np.stack([lx, ly], 1)
+        m2.append(g)
+    tt = da.tu_the(xem, mats) or [{} for _ in mats]
+    tt2 = []
+    for d in tt:
+        e = {}
+        for t, (a, b) in d.items():
+            x, y = f(a * W, b * H)
+            e[t] = (x / W2, y / H2)
+        tt2.append(e)
+    nhan = None
+    if lc.ma is not None:
+        kq = lc.ma.nguoi(xem, mats, ca._ghep_mat_na, W, H)
+        if kq is not None:
+            nh = kq[1].astype(np.float32)
+            if M is not None:
+                nh = cv2.warpAffine(nh, M, (W, H), flags=cv2.INTER_NEAREST, borderValue=-1)
+            nh = np.rot90(nh, -k) if k else nh
+            if p.get("lat_ngang"):
+                nh = nh[:, ::-1]
+            if p.get("lat_doc"):
+                nh = nh[::-1]
+            nhan = np.ascontiguousarray(nh).astype(np.int32)
+    i_tl = int(tc.get("ti_le", ts.get("cat_tl", 0)) or 0)
+    i_tl = i_tl if 0 <= i_tl < len(TI_LE_CAT) else 0
+    kq = bc.tinh(anh, m2, tt2, da._khung_nguoi, TI_LE_CAT[i_tl][1], int(tc.get("quy_tac", 0)), int(tc.get("khung", 0)),
+                 int(tc.get("chu_the", 0)), nhan)
+    if kq is None:
+        return {"ok": False, "loi": "Không thấy người trong ảnh để bố cục"}
+    x, y, w, h = kq["khung"]
+    moi.update(cat_tl=i_tl if TI_LE_CAT[i_tl][1] != 0 else 0, cat_x=x, cat_y=y, cat_w=w, cat_h=h,
+               cat_bc=kq["quy_tac"], cat_xoan=kq["xoan"])
+    if TI_LE_CAT[i_tl][1] == 0:          # "như ảnh gốc": vẫn cắt theo tỉ lệ ảnh, ghi thành tỉ lệ tự do
+        moi["cat_tl"] = 1
+    return {"ok": True, "ts": moi, "giai_thich": kq["giai_thich"]}
+
+
+def tu_dong_cat_i(i, tc, ts_dang=None):
+    """Ảnh i: ảnh đang mở dùng thông số đang chỉnh (ts_dang); ảnh khác đọc phiên chỉnh và GHI kết quả vào phiên."""
+    duong = tep_i(i)
+    if not duong:
+        return {"ok": False, "loi": "Ảnh không tồn tại"}
+    if duong == getattr(TT, "duong", None) and ts_dang is not None:
+        with TT.khoa:
+            xem, mats, ng = TT.xem, ca.mats_cho(TT.xem), TT.nghieng
+        return tu_dong_cat(xem, mats, ng, ts_dang, tc)
+    img = doc_anh(duong)
+    m0, ng = phan_tich_co_dem(duong)
+    xem = ca.thu_nho(img, ca.CANH_DAI_XEM)
+    mats = ca.doi_ty_le(m0, max(xem.shape[:2]) / max(img.shape[:2]))
+    ph = doc_phien(duong) or {}
+    ts = dict(ph.get("ts") or {})
+    kq = tu_dong_cat(xem, mats, ng, ts, tc)
+    if kq.get("ok"):
+        ts.update(kq["ts"])
+        luu_phien(duong, ts, ph.get("cs"))
+    return kq
 
 
 def goc_theo_mat():
@@ -704,6 +811,26 @@ def xem_lon(p):
         if TT.goc is None:
             return None
         src = ca.thu_nho(TT.goc, CANH_XEM_LON)
+        out = ca.chinh(src.copy(), ca.mats_cho(src), p, TT.nghieng)
+    try:
+        out = ca.xem_thu_in(out)
+    except Exception:
+        pass
+    du_lieu = ca.jpg(out, 90)
+    _LON.update(khoa=khoa, du_lieu=du_lieu)
+    return du_lieu
+
+
+def xem_cat(p):
+    """Ảnh đã cắt: dựng từ ảnh gốc ở cỡ đủ lớn để PHẦN CẮT vẫn đạt độ phân giải xem trước (không bị nhỏ, mờ)."""
+    khoa = ("cat", getattr(TT, "duong", TT.ten), getattr(TT, "phien_ban", 0), json.dumps(p, sort_keys=True, default=str))
+    if _LON["khoa"] == khoa:
+        return _LON["du_lieu"]
+    phan = max(float(p.get("cat_w", 1) or 1), float(p.get("cat_h", 1) or 1), 0.05)
+    with TT.khoa:
+        if TT.goc is None:
+            return None
+        src = ca.thu_nho(TT.goc, int(min(max(TT.goc.shape[:2]), ca.CANH_DAI_XEM / phan)))
         out = ca.chinh(src.copy(), ca.mats_cho(src), p, TT.nghieng)
     try:
         out = ca.xem_thu_in(out)
@@ -1167,7 +1294,8 @@ class XuLy(ca.XuLy):
             if u.path == "/mau_ai/tt":
                 return self.gui_json(tt_mau_ai())
             if u.path == "/cat/tt":
-                return self.gui_json({"ti_le": TI_LE_CAT, "goc_mat": goc_theo_mat()})
+                return self.gui_json({"ti_le": TI_LE_CAT, "goc_mat": goc_theo_mat(), "quy_tac": bc.QUY_TAC,
+                                      "khung": bc.KHUNG, "chu_the": bc.CHU_THE})
             if u.path == "/dang/tt":
                 with TT.khoa:
                     xem = TT.xem
@@ -1242,6 +1370,11 @@ class XuLy(ca.XuLy):
                 if d.get("lon"):
                     b = xem_lon(ca.doc_tham_so(d))
                     return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
+                p = ca.doc_tham_so(d)
+                if not d.get("zoom") and float(p.get("cat_w", 0) or 0) > 0 and not p.get("cat_bo_qua") and \
+                        max(float(p["cat_w"]), float(p["cat_h"])) < 0.95:
+                    b = xem_cat(p)
+                    return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
                 self._than_cache = json.dumps(d).encode()
                 return super().do_POST()
             if self.path == "/mau_ai/nguon":
@@ -1262,6 +1395,9 @@ class XuLy(ca.XuLy):
             if self.path == "/mau_ai/go":
                 cnm.go_goi(THU_MUC_MAU_TAI, self.doc_d().get("tep", ""))
                 return self.gui_json({"ok": True})
+            if self.path == "/cat/tu_dong":
+                d = self.doc_d()
+                return self.gui_json(tu_dong_cat_i(int(d.get("i", DA.dang_mo)), d.get("tc") or {}, d.get("ts")))
             if self.path == "/sao":
                 d = self.doc_d()
                 return self.gui_json({"ok": True, "sao": dat_sao(d.get("ds") or [], int(d.get("sao") or 0))})

@@ -463,6 +463,32 @@ def _():
     assert any(t[0].startswith("5:7") for t in lr.TI_LE_CAT) and any(t[0].startswith("2:3") for t in lr.TI_LE_CAT)
 
 
+@kiem("Bố cục AI: đúng tỉ lệ, đặt mắt / chủ thể theo 1/3 · giữa · tỉ lệ vàng, không cắt đầu, giữ trọn chủ thể")
+def _():
+    import bo_cuc as bc
+    import dang_nguoi_ai as da
+    img = np.full((1000, 1500, 3), 180, np.uint8)
+    f = {"box": (900, 200, 80, 100), "lm": None, "vai": "", "nhom": ""}               # một người đứng lệch phải
+    tt = [{"co": (940 / 1500, 330 / 1000), "vai_a": (990 / 1500, 360 / 1000), "vai_b": (890 / 1500, 360 / 1000),
+           "hong_a": (970 / 1500, 600 / 1000), "hong_b": (910 / 1500, 600 / 1000), "goi_a": (965 / 1500, 760 / 1000),
+           "goi_b": (915 / 1500, 760 / 1000), "chan_a": (965 / 1500, 920 / 1000), "chan_b": (915 / 1500, 920 / 1000)}]
+    for qt, tx, ty in ((1, None, 1 / 3), (2, 0.5, 1 / 3), (3, None, 0.382)):
+        kq = bc.tinh(img, [f], tt, da._khung_nguoi, 4 / 5, qt, 3, 0)
+        x, y, w, h = kq["khung"]
+        assert abs(w * 1500 / (h * 1000) - 0.8) < 0.01, kq                           # đúng tỉ lệ 4:5
+        mat_y = (200 + 0.42 * 100) / 1000
+        assert abs((mat_y - y) / h - ty) < 0.06, (qt, (mat_y - y) / h)               # mắt đúng đường bố cục
+        cx = 940 / 1500
+        if tx:
+            assert abs((cx - x) / w - tx) < 0.08, (qt, (cx - x) / w)
+        assert y * 1000 < 200 - 20 and x * 1500 < 900 and (x + w) * 1500 > 980          # không cắt đầu, giữ trọn mặt
+    tt_full = bc.tinh(img, [f], tt, da._khung_nguoi, 3 / 2, 2, 1, 0)["khung"]
+    assert (tt_full[1] + tt_full[3]) * 1000 >= 920                                      # toàn thân: giữ cổ chân
+    lr.mo_anh(0)
+    r = lr.tu_dong_cat_i(2, {"ti_le": 2})
+    assert not r["ok"] or lr.doc_phien(lr.DA.tep[2])["ts"]["cat_w"] > 0                 # ảnh mẫu không có người: báo lỗi
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -510,7 +536,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "veCatKhung", 'id="khungCat"', 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
         assert k in t, k
 
 

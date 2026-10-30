@@ -178,7 +178,11 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 #khungCat.mo{display:block}#khungCat .lc{position:absolute;inset:0;pointer-events:none;display:none;
  background:linear-gradient(90deg,transparent calc(33.33% - .5px),#fff8 calc(33.33% - .5px),#fff8 calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),#fff8 calc(66.66% - .5px),#fff8 calc(66.66% + .5px),transparent calc(66.66% + .5px)),
  linear-gradient(0deg,transparent calc(33.33% - .5px),#fff8 calc(33.33% - .5px),#fff8 calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),#fff8 calc(66.66% - .5px),#fff8 calc(66.66% + .5px),transparent calc(66.66% + .5px))}
-#khungCat.luoi .lc{display:block}
+#khungCat.luoi .lc{display:block}#khungCat .lc{background:none!important}#khungCat .lc svg{position:absolute;inset:0;width:100%;height:100%}
+#khungCat .lc line,#khungCat .lc path{stroke:#ffffffb0;stroke-width:1;fill:none;vector-effect:non-scaling-stroke}#khungCat .lc .vang{stroke:#f3d27a}
+#xoayTay{position:absolute;right:-30px;top:-30px;width:22px;height:22px;border-radius:50%;background:#f3eacd;color:#404545;display:grid;place-items:center;
+ font-size:13px;cursor:grab;box-shadow:0 1px 4px #000a;transform:scale(calc(1/var(--tl,1)))}
+#gocXoay{position:absolute;right:-30px;top:-58px;background:#000c;color:#fff;font-size:11px;padding:2px 6px;border-radius:5px;display:none;white-space:nowrap;transform:scale(calc(1/var(--tl,1)));transform-origin:right bottom}
 #khungCat i{position:absolute;width:var(--tay,14px);height:var(--tay,14px);background:#f3eacd;border:1px solid #404545;border-radius:2px;margin:calc(var(--tay,14px)/-2) 0 0 calc(var(--tay,14px)/-2)}
 #khungCat i[data-h=nw]{left:0;top:0;cursor:nwse-resize}#khungCat i[data-h=ne]{left:100%;top:0;cursor:nesw-resize}
 #khungCat i[data-h=sw]{left:0;top:100%;cursor:nesw-resize}#khungCat i[data-h=se]{left:100%;top:100%;cursor:nwse-resize}
@@ -236,7 +240,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 
   <main class="stage anh">
     <div id="trong">Mở <b>Thư viện ảnh</b> để tạo hoặc mở một dự án.<br>Lăn chuột để phóng to · kéo chuột để di chuyển ảnh · giữ <b>Space</b> xem ảnh gốc · <b>Z</b> quét vùng phóng to · ⌘Z hoàn tác · ← → chuyển ảnh</div>
-    <div id="khungXem"><div id="vo"><img id="hinh"><img id="hinhGoc"><canvas id="phu"></canvas><img id="lopDo" alt=""><canvas id="coVe"></canvas><div id="khungCat"><div class="lc"></div><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div><div id="luoi"></div><div id="khung"></div><div id="tach"></div></div><div id="vungQuet"></div><div id="vongCo"></div></div>
+    <div id="khungXem"><div id="vo"><img id="hinh"><img id="hinhGoc"><canvas id="phu"></canvas><img id="lopDo" alt=""><canvas id="coVe"></canvas><div id="khungCat"><div class="lc"></div><b id="xoayTay" title="Kéo để xoay ảnh">⟳</b><span id="gocXoay"></span><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div><div id="luoi"></div><div id="khung"></div><div id="tach"></div></div><div id="vungQuet"></div><div id="vongCo"></div></div>
     <div class="mep trai" id="mepTrai" title="Thu gọn / mở bảng trái ([)">‹</div><div class="mep phai" id="mepPhai" title="Thu gọn / mở bảng phải (])">›</div>
     <div class="nhan-goc" id="nhanGoc">ẢNH GỐC</div><div class="dang" id="dang"></div>
     <div class="ghichu" id="thongTin"></div>
@@ -535,7 +539,7 @@ document.addEventListener("mouseup",()=>keoTach=false);
 /* ---------- Phím tắt ---------- */
 document.onkeydown=null;document.onkeyup=null;
 document.addEventListener("keydown",e=>{if(["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;const k=e.key.toLowerCase();
- if(!e.metaKey&&!e.ctrlKey&&!["Tab","Enter"].includes(e.key))e.preventDefault();      // macOS không phát tiếng “bíp” cho phím phần mềm đã nhận
+ if(!e.metaKey&&!e.ctrlKey&&!["Tab","Enter"].includes(e.key)||(e.key=="Enter"&&dangCat()))e.preventDefault();      // macOS không phát tiếng “bíp” cho phím phần mềm đã nhận
  if((e.metaKey||e.ctrlKey)&&k=="z"){e.preventDefault();e.shiftKey?lamLai():hoanTac();return}
  if((e.metaKey||e.ctrlKey)&&k=="0"){e.preventDefault();vuaKhung();return}
  if((e.metaKey||e.ctrlKey)&&k=="1"){e.preventDefault();datPhanTram(100);return}
@@ -548,6 +552,7 @@ document.addEventListener("keydown",e=>{if(["INPUT","SELECT","TEXTAREA"].include
  const pb={e:"Màu sắc",m:"Mặt nạ",a:"Màu AI"}[k];if(pb){moBang(pb);return}
  if(/^[0-5]$/.test(k)&&!e.altKey){ganSao(+k);return}
  if(k=="f"){hienKhungMat=!hienKhungMat;try{localStorage.setItem("lr_khung_mat",hienKhungMat?"1":"0")}catch(_){}veKhung();thongBao(hienKhungMat?"Hiện ô nhận diện khuôn mặt (F)":"Ẩn ô nhận diện khuôn mặt (F)");return}
+ if(k=="enter"&&BANG_HD=="Cắt & Xoay"&&xemKhungCat&&dangCat()){xongCat();return}
  if(k=="i"){batOngHut("");return}if(k=="j"){batXoaTM();return}if(k=="o"){hienDo=!hienDo;capLopDo();if(BANG_HD=="Mặt nạ")veThan();return}
  if(k=="b")batTach(!tachBat);if(k=="z")datCu("quet");if(k=="h")datCu("tay");
  if(k=="["){thuTrai(!app.classList.contains("thu-trai"))}if(k=="]"){thuPhai(!app.classList.contains("thu-phai"))}
@@ -891,24 +896,44 @@ KX.addEventListener("mousedown",e=>{if(cuDang!="hutDa"||e.button!==0||!baseW)ret
  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const d=layDiem(Math.min(.999,Math.max(0,x+dx/HINH.naturalWidth)),Math.min(.999,Math.max(0,y+dy/HINH.naturalHeight)));if(d){s[0]+=d[0];s[1]+=d[1];s[2]+=d[2];n++}}
  if(!n)return;const L=rgb2lab(s[0]/n,s[1]/n,s[2]/n);datCu("hutDa");chonTongDa(Math.round(L[0]),Math.round(L[1]),Math.round(L[2]))},true);
 /* ---------- Cắt & Xoay kiểu Evoto ---------- */
-let CAT={ti_le:[]},luoiCat=localStorage.getItem("lr_luoi_cat")!=="0",dangCatCu=false;
+let CAT={ti_le:[],quy_tac:[],khung:[],chu_the:[]},luoiCat=localStorage.getItem("lr_luoi_cat")!=="0",dangCatCu=false,xemKhungCat=true,BC=docLS("lr_bc",{quy_tac:0,khung:0,chu_the:0,thang:false}),giaiBC="";
 goi("/cat/tt").then(j=>{CAT=j});
-function dangCat(){return dangXem&&BANG_HD=="Cắt & Xoay"&&MO_BANG.includes("Cắt & Xoay")&&!app.classList.contains("thu-phai")}
+function dangCat(){return dangXem&&xemKhungCat&&BANG_HD=="Cắt & Xoay"&&MO_BANG.includes("Cắt & Xoay")&&!app.classList.contains("thu-phai")}
 const _fetch=window.fetch;window.fetch=function(u,o){if(u==="/xem"&&o&&o.body&&dangCat()){try{const b=JSON.parse(o.body);b.cat_bo_qua=1;o=Object.assign({},o,{body:JSON.stringify(b)})}catch(e){}}return _fetch(u,o)};
 function tiLeAnh(){const t=thongTinAnh;let A=(t.rong||baseW||1)/(t.cao||baseH||1);if((+ts.xoay90||0)%2)A=1/A;return A}
 function tiLeChon(){const r=(CAT.ti_le[+ts.cat_tl||0]||[0,0])[1];return r===0?tiLeAnh():r}
 function datKhung(x,y,w,h){ts.cat_x=+Math.max(0,x).toFixed(4);ts.cat_y=+Math.max(0,y).toFixed(4);ts.cat_w=+Math.min(1,w).toFixed(4);ts.cat_h=+Math.min(1,h).toFixed(4);veKhungCat()}
 function khungLon(r){const A=tiLeAnh();let w=1,h=1;if(A>r)w=r/A;else h=A/r;return [(1-w)/2,(1-h)/2,w,h]}
-function chonTiLe(i){ts.cat_tl=+i;const r=(CAT.ti_le[i]||[0,0])[1];
+function chonTiLe(i){xemKhungCat=true;ts.cat_tl=+i;const r=(CAT.ti_le[i]||[0,0])[1];
  if(r===0){ts.cat_x=ts.cat_y=ts.cat_w=ts.cat_h=0}else if(r<0){if(!(+ts.cat_w))datKhung(.05,.05,.9,.9)}else datKhung(...khungLon(r));veThan();capNhat();veKhungCat()}
 function veKhungCat(){const k=$("khungCat"),mo=dangCat();k.classList.toggle("mo",mo);
  if(mo!==dangCatCu){dangCatCu=mo;if(dangXem){clearTimeout(hen);taiXem()}}if(!mo)return;
  let x=+ts.cat_x||0,y=+ts.cat_y||0,w=+ts.cat_w||0,h=+ts.cat_h||0;if(!(w>0&&h>0)){x=0;y=0;w=1;h=1}
  k.style.left=x*100+"%";k.style.top=y*100+"%";k.style.width=w*100+"%";k.style.height=h*100+"%";
- k.classList.toggle("luoi",luoiCat);k.classList.toggle("codinh",(CAT.ti_le[+ts.cat_tl||0]||[0,0])[1]!==-1);k.style.setProperty("--tay",Math.max(8,14/tl)+"px");
+ k.classList.toggle("luoi",luoiCat);veHuongDan();k.style.setProperty("--tl",tl);k.classList.toggle("codinh",(CAT.ti_le[+ts.cat_tl||0]||[0,0])[1]!==-1);k.style.setProperty("--tay",Math.max(8,14/tl)+"px");
  const g=$("kichCat");if(g){const t=thongTinAnh,ngang=(+ts.xoay90||0)%2;const W=(ngang?t.cao:t.rong)||0,H=(ngang?t.rong:t.cao)||0;g.textContent=W?`Khung: ${Math.round(w*W)} × ${Math.round(h*H)} px`:""}}
+/* đường hướng dẫn theo quy tắc bố cục: 1/3 · chính giữa · xoắn ốc vàng (tâm xoắn ở phía chủ thể) */
+function veHuongDan(){const q=+ts.cat_bc||(+BC.quy_tac)||1,o=+ts.cat_xoan||0;let h="";
+ if(q==3){const p=61.8;h=`<line x1="38.2" y1="0" x2="38.2" y2="100"/><line x1="61.8" y1="0" x2="61.8" y2="100"/><line x1="0" y1="38.2" x2="100" y2="38.2"/><line x1="0" y1="61.8" x2="100" y2="61.8"/>`;
+  // xoắn ốc vàng gần đúng bằng các cung 1/4 trong hình chữ nhật vàng, rồi lật theo hướng chủ thể
+  let x=0,y=0,w=100,hh=100,d="",lan=0;d=`M 0 100`;for(let i=0;i<7;i++){const a=i%4;let r;
+   if(a==0){r=w*.618;d+=` A ${r} ${hh} 0 0 1 ${x+r} ${y}`;x+=r;w-=r}else if(a==1){r=hh*.618;d+=` A ${w} ${r} 0 0 1 ${x+w} ${y+r}`;y+=r;hh-=r}
+   else if(a==2){r=w*.618;d+=` A ${r} ${hh} 0 0 1 ${x+w-r} ${y+hh}`;w-=r}else{r=hh*.618;d+=` A ${w} ${r} 0 0 1 ${x} ${y+hh-r}`;hh-=r}}
+  const lat=[ "scale(-1,1) translate(-100,0)","","scale(-1,-1) translate(-100,-100)","scale(1,-1) translate(0,-100)"][o]||"";
+  h+=`<path class="vang" d="${d}" transform="${lat}"/>`}
+ else{h=`<line x1="33.33" y1="0" x2="33.33" y2="100"/><line x1="66.67" y1="0" x2="66.67" y2="100"/><line x1="0" y1="33.33" x2="100" y2="33.33"/><line x1="0" y1="66.67" x2="100" y2="66.67"/>`;
+  if(q==2)h+=`<line class="vang" x1="50" y1="40" x2="50" y2="60"/><line class="vang" x1="40" y1="50" x2="60" y2="50"/>`}
+ $("khungCat").querySelector(".lc").innerHTML=`<svg viewBox="0 0 100 100" preserveAspectRatio="none">${h}</svg>`}
+/* tay nắm xoay ở góc phải trên khung cắt: kéo vòng để xoay ảnh */
+let keoXoay=null;
+$("xoayTay").addEventListener("pointerdown",e=>{e.stopPropagation();e.preventDefault();const r=$("khungCat").getBoundingClientRect();
+ keoXoay={cx:r.left+r.width/2,cy:r.top+r.height/2,a0:Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2)),g0:+ts.xoay||0};$("xoayTay").setPointerCapture(e.pointerId);$("gocXoay").style.display="block"});
+$("xoayTay").addEventListener("pointermove",e=>{if(!keoXoay)return;const a=Math.atan2(e.clientY-keoXoay.cy,e.clientX-keoXoay.cx);
+ let g=keoXoay.g0+(a-keoXoay.a0)*180/Math.PI;g=Math.max(-45,Math.min(45,Math.round(g*10)/10));ts.xoay=g;$("gocXoay").textContent=`Góc ${g}°`;
+ const r=$("t_xoay"),sn=$("s_xoay");if(r)r.value=g;if(sn)sn.value=g;clearTimeout(hen);hen=setTimeout(taiXem,140)});
+$("xoayTay").addEventListener("pointerup",()=>{if(!keoXoay)return;keoXoay=null;$("gocXoay").style.display="none";capNhat()});
 let keoCat=null;
-$("khungCat").addEventListener("pointerdown",e=>{if(e.button!==0)return;e.stopPropagation();e.preventDefault();const r=HINH.getBoundingClientRect();
+$("khungCat").addEventListener("pointerdown",e=>{if(e.button!==0||e.target.id=="xoayTay")return;e.stopPropagation();e.preventDefault();const r=HINH.getBoundingClientRect();
  if(!(+ts.cat_w>0)){ts.cat_tl=+ts.cat_tl||1;datKhung(0,0,1,1)}
  keoCat={h:e.target.dataset.h||"m",x:e.clientX,y:e.clientY,R:r,o:[+ts.cat_x,+ts.cat_y,+ts.cat_w,+ts.cat_h]};$("khungCat").setPointerCapture(e.pointerId)});
 $("khungCat").addEventListener("pointermove",e=>{if(!keoCat)return;const {h,R,o}=keoCat,dx=(e.clientX-keoCat.x)/R.width,dy=(e.clientY-keoCat.y)/R.height;
@@ -920,33 +945,46 @@ $("khungCat").addEventListener("pointermove",e=>{if(!keoCat)return;const {h,R,o}
  datKhung(x,y,w,hh)});
 $("khungCat").addEventListener("pointerup",()=>{if(keoCat){keoCat=null;capNhat()}});
 function bienDoiDiem(x,y){const k=(+ts.xoay90||0)%4;for(let i=0;i<k;i++)[x,y]=[1-y,x];if(+ts.lat_ngang)x=1-x;if(+ts.lat_doc)y=1-y;return [x,y]}
-function canTheoNguoi(){if(!MAT.length){thongBao(daPhanTich?"Không thấy người trong ảnh":"Đang nhận diện người – thử lại sau giây lát");return}
- let x0=1,y0=1,x1=0,y1=0,hm=0,wm=0;MAT.forEach(m=>{[[m.x,m.y],[m.x+m.w,m.y+m.h]].forEach(([a,b])=>{const [p,q]=bienDoiDiem(a,b);x0=Math.min(x0,p);x1=Math.max(x1,p);y0=Math.min(y0,q);y1=Math.max(y1,q)})});
- const A=tiLeAnh(),fw=Math.max(...MAT.map(m=>m.w)),fh=Math.max(...MAT.map(m=>m.h));
- x0=Math.max(0,x0-1.4*fw);x1=Math.min(1,x1+1.4*fw);y0=Math.max(0,y0-.9*fh);y1=Math.min(1,y1+7.5*fh);
- let r=tiLeChon();if(!(+ts.cat_tl)){ts.cat_tl=0;r=A}if(r<0)r=(x1-x0)*A/(y1-y0);
- let Rh=Math.max(y1-y0,(x1-x0)*A/r),Rw=Rh*r;if(Rw>A){Rw=A;Rh=A/r}if(Rh>1){Rh=1;Rw=r}
- const w=Rw/A,h=Rh;let x=(x0+x1)/2-w/2,y=(y0+y1)/2-h/2;x=Math.min(Math.max(0,x),1-w);y=Math.min(Math.max(0,y),1-h);
- if(!(+ts.cat_tl))ts.cat_tl=CAT.ti_le.findIndex(t=>t[1]===-1);datKhung(x,y,w,h);veThan();capNhat();thongBao("Đã căn khung theo người trong ảnh")}
 async function canNgangMat(){const j=await goi("/cat/tt");if(j.goc_mat==null){thongBao("Chưa có điểm mốc mắt (đợi nhận diện xong)");return}
  ts.xoay=Math.max(-45,Math.min(45,-j.goc_mat));veThan();capNhat();thongBao(`Đã xoay ${ts.xoay}° cho mắt nằm ngang`)}
 function xoayTuDong(){ts.xoay=goiY||0;veThan();capNhat();thongBao(goiY?`AI hiệu chỉnh: xoay ${goiY}° theo đường thẳng trong ảnh`:"Ảnh đã thẳng, không cần xoay")}
 function xoay90(c){ts.xoay90=(((+ts.xoay90||0)+c)%4+4)%4;if(+ts.cat_w>0){const [x,y,w,h]=[+ts.cat_x,+ts.cat_y,+ts.cat_w,+ts.cat_h];
   if(c>0)datKhung(1-y-h,x,h,w);else datKhung(y,1-x-w,h,w)}veThan();capNhat()}
+function luuBC(){try{localStorage.setItem("lr_bc",JSON.stringify(BC))}catch(e){}}
+function xongCat(){xemKhungCat=false;daVua=true;veThan();veKhungCat()}
+function chinhKhung(){xemKhungCat=true;daVua=true;veThan();veKhungCat()}
+const GT_QT=["Tự chọn: nhóm đông → chính giữa, 1–2 người → 1/3","Mắt chủ thể trên đường 1/3 trên, người ở cột 1/3, chừa khoảng trống phía người đang nhìn",
+ "Chủ thể ở giữa khung, mắt khoảng 1/3 trên – hợp ảnh nhóm, ảnh đối xứng","Chủ thể tại điểm tỉ lệ vàng (0,382) – tâm đường xoắn ốc, bố cục mềm, có chiều sâu"];
+async function tuDongBoCuc(){if(!dangXem)return;$("dang").textContent="AI đang bố cục…";
+ const j=await goi("/cat/tu_dong",{i:dangI,ts,tc:Object.assign({ti_le:+ts.cat_tl||0},BC)});$("dang").textContent="";
+ if(!j.ok){thongBao(j.loi||"Không bố cục được",3500);return}Object.assign(ts,j.ts);giaiBC=j.giai_thich;xemKhungCat=false;veThan();veKhungCat();capNhat();thongBao("Bố cục AI: "+j.giai_thich,5000)}
+async function boCucNhieu(){const ds=await chonPham("Tự động bố cục cho nhiều ảnh",`Mỗi ảnh được AI cắt theo: tỉ lệ <b>${esc((CAT.ti_le[+ts.cat_tl||0]||["Ảnh gốc"])[0])}</b> · ${esc(CAT.quy_tac[BC.quy_tac]||"")} · ${esc(CAT.khung[BC.khung]||"")} · ${esc(CAT.chu_the[BC.chu_the]||"")}${BC.thang?" · tự làm thẳng":""}. Khung cắt cũ của các ảnh đó sẽ được thay.`,false);
+ if(!ds||!ds.length)return;let ok=0;const loi=[];
+ for(let n=0;n<ds.length;n++){$("dang").textContent=`Bố cục ${n+1}/${ds.length}…`;const i=ds[n];
+  const j=await goi("/cat/tu_dong",{i,ts:i===dangI?ts:undefined,tc:Object.assign({ti_le:+ts.cat_tl||0},BC)});
+  if(j.ok){ok++;if(i===dangI){Object.assign(ts,j.ts);giaiBC=j.giai_thich}const a=BO.ds[i];if(a)a.da_chinh=true}else loi.push((BO.ds[i]||{}).ten+": "+j.loi)}
+ $("dang").textContent="";xemKhungCat=false;veFilm();veThan();veKhungCat();capNhat();thongBao(`Đã bố cục ${ok}/${ds.length} ảnh`+(loi.length?` · ${loi.length} ảnh không có người`:""),4000)}
 function veCatKhung(){const tlh=CAT.ti_le||[],v=+ts.cat_tl||0;
  return `<div class="tt"><select style="width:100%" onchange="chonTiLe(this.value)">${tlh.map((t,i)=>`<option value="${i}" ${i==v?'selected':''}>${t[0]=="Ảnh gốc"?"Cài đặt ảnh gốc (không cắt)":t[0]}</option>`).join("")}</select></div>
- <label class="bat"><span>Hiển thị lưới khi cắt ảnh</span><input type="checkbox" ${luoiCat?'checked':''} onchange="luoiCat=this.checked;try{localStorage.setItem('lr_luoi_cat',luoiCat?'1':'0')}catch(e){};veKhungCat()"></label>
+ <label class="bat"><span>Hiện khung cắt để chỉnh (bỏ tích = xem kết quả)</span><input type="checkbox" ${xemKhungCat?'checked':''} onchange="this.checked?chinhKhung():xongCat()"></label>
+ <label class="bat"><span>Hiển thị lưới bố cục</span><input type="checkbox" ${luoiCat?'checked':''} onchange="luoiCat=this.checked;try{localStorage.setItem('lr_luoi_cat',luoiCat?'1':'0')}catch(e){};veKhungCat()"></label>
  <div class="ghichu" id="kichCat"></div>
- <div class="nho">Định vị bằng AI</div>
- <div class="hang"><button onclick="canTheoNguoi()" title="Đặt khung cắt bao trọn mọi người trong ảnh, đúng tỉ lệ đã chọn">Căn theo người</button></div>
- <div class="hang"><button onclick="xoayTuDong()" title="Xoay cho đường dọc / ngang trong ảnh thẳng">Căn chỉnh dọc</button><button onclick="canNgangMat()" title="Xoay cho hai mắt của người chính nằm ngang">Căn ngang theo mắt</button></div>
- ${+ts.cat_w>0?`<div class="hang"><button onclick="chonTiLe(0)">Bỏ cắt</button></div>`:''}
- <div class="ghi">Kéo khung trên ảnh để chọn vùng cắt; kéo góc để đổi cỡ. Rời bảng này là thấy ảnh đã cắt.</div>`}
+ <div class="hang">${xemKhungCat?`<button class="chinh" onclick="xongCat()" title="Xem ảnh đã cắt (Enter)">✓ Xong (Enter)</button>`:`<button onclick="chinhKhung()">Chỉnh khung cắt</button>`}${+ts.cat_w>0?`<button onclick="chonTiLe(0)">Bỏ cắt</button>`:''}</div>
+ <div class="nho">Bố cục bằng AI</div>
+ <div class="tt"><label>Nguyên tắc bố cục</label><div class="doan" style="flex-wrap:wrap">${(CAT.quy_tac||[]).map((t,i)=>`<button style="flex:1 1 45%" class="${BC.quy_tac==i?'chon':''}" onclick="BC.quy_tac=${i};luuBC();ts.cat_bc=${i};veThan();veKhungCat()">${t}</button>`).join("")}</div>
+  <div class="ghi" style="margin:2px 0 6px">${GT_QT[BC.quy_tac]||""}</div></div>
+ <div class="tt"><label>Khung người</label><select style="width:100%" onchange="BC.khung=+this.value;luuBC()">${(CAT.khung||[]).map((t,i)=>`<option value="${i}" ${BC.khung==i?'selected':''}>${t}</option>`).join("")}</select></div>
+ <div class="tt"><label>Chủ thể chính</label><select style="width:100%" onchange="BC.chu_the=+this.value;luuBC()">${(CAT.chu_the||[]).map((t,i)=>`<option value="${i}" ${BC.chu_the==i?'selected':''}>${t}</option>`).join("")}</select></div>
+ <label class="bat"><span>Tự làm thẳng ảnh trước khi cắt</span><input type="checkbox" ${BC.thang?'checked':''} onchange="BC.thang=this.checked;luuBC()"></label>
+ <div class="hang"><button class="chinh" onclick="tuDongBoCuc()">✦ Tự động bố cục</button><button onclick="boCucNhieu()" title="Áp cho ảnh đang chọn hoặc tất cả ảnh">Áp nhiều ảnh…</button></div>
+ ${giaiBC?`<div class="ghichu">${esc(giaiBC)}</div>`:''}
+ <div class="ghi">AI dựa vào khuôn mặt, khớp xương (vai, hông, gối, cổ chân), vùng người và vùng thu hút ánh nhìn: đặt chủ thể theo nguyên tắc đã chọn, không cắt ngang đầu / khớp, đủ khoảng trống trên đầu. Kéo khung hoặc góc để chỉnh tay; kéo nút ⟳ ở góc khung để xoay.</div>`}
 function veXoayNut(){return `<div class="nutXoay"><button title="Xoay trái 90°" onclick="xoay90(-1)"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M4 13V8a3 3 0 0 1 3-3h6M10 2l3 3-3 3"/></svg></button>
  <button title="Xoay phải 90°" onclick="xoay90(1)"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="9" width="11" height="11" rx="1.5"/><path d="M20 13V8a3 3 0 0 0-3-3h-6M14 2l-3 3 3 3"/></svg></button>
  <button class="${+ts.lat_ngang?'chinh':''}" title="Lật ngang" onclick="ts.lat_ngang=+ts.lat_ngang?0:1;veThan();capNhat()"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M9 7L4 12l5 5zM15 7l5 5-5 5z"/></svg></button>
  <button class="${+ts.lat_doc?'chinh':''}" title="Lật dọc" onclick="ts.lat_doc=+ts.lat_doc?0:1;veThan();capNhat()"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18M7 9L12 4l5 5zM7 15l5 5 5-5z"/></svg></button></div>
- <div class="wbHang"><span style="flex:1">AI hiệu chỉnh</span><button class="cuNho" onclick="xoayTuDong()">Tự động</button></div>`}
+ <div class="wbHang"><span style="flex:1">AI hiệu chỉnh</span><button class="cuNho" onclick="xoayTuDong()">Tự động</button></div>
+ <div class="hang"><button onclick="xoayTuDong()" title="Xoay cho đường dọc / ngang trong ảnh thẳng">Căn chỉnh dọc</button><button onclick="canNgangMat()" title="Xoay cho hai mắt của người chính nằm ngang">Căn ngang theo mắt</button></div>`}
 const KIEU_NHOM={co_dau:1,nu:1,nu_lon:1,chu_re:2,nam:2,nam_lon:2,tre_em:3};
 function veAIKieu(){const v=Math.round(layGT("ai_kieu")||0),K=DANG.kieu||{};
  const ds=[[0,"Tự động theo nhóm"]].concat(Object.entries(K).map(([k,o])=>[+k,o.ten]));
