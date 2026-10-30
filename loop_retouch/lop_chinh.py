@@ -239,7 +239,7 @@ def mau_sac_lop(img, p):
 _lut_goc = ca._ap_lut3d
 
 
-def _ap_lut3d_an_toan(f, lut, muc):
+def _ap_lut3d_an_toan(f, lut, muc=1.0):
     """Độ mạnh mẫu > 100% làm bảng màu ngoại suy ra vài giá trị âm -> lũy thừa 2,2 sinh NaN (điểm ảnh hỏng).
     Chặn giá trị âm; với độ mạnh ≤ 100% kết quả y hệt lõi."""
     return np.maximum(_lut_goc(f, lut, muc), 0)

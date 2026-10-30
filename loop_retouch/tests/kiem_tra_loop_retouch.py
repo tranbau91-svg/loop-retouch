@@ -591,6 +591,10 @@ def _():
             warnings.simplefilter("error", RuntimeWarning)
             out, _ = ca.mau_sac(img, ca.doc_tham_so({"lut": cube[0], "hoc_muc": 200, "nhiet_do_k": 6500, "phoi_sang": 0.5}))
         assert out.dtype == np.uint8
+    # Học màu từ cặp ảnh gọi bảng màu với 2 đối số (không có độ mạnh) – lớp bọc phải nhận được
+    lut = np.stack(np.meshgrid(*[np.linspace(0, 1, 5)] * 3, indexing="ij"), -1)[..., ::-1].astype(np.float32)
+    f = np.random.rand(8, 8, 3).astype(np.float32)
+    assert np.allclose(ca._ap_lut3d(f, lut), ca._ap_lut3d(f, lut, 1.0))
     p = {"cat_w": 0.5, "cat_h": 0.5, "xoay90": 1, "xoay": 10, "lat_ngang": 1}
     assert ca.chinh(img.copy(), [], ca.doc_tham_so(p)).shape[:2] != img.shape[:2]
     assert ca.chinh(img.copy(), [], ca.doc_tham_so(dict(p, xem_goc_hinh=1))).shape[:2] == img.shape[:2]
