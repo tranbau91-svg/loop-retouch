@@ -1211,6 +1211,15 @@ const _xongCat2=xongCat;xongCat=function(){_xongCat2();if(khacChon().length)apCh
 const _xoay902=xoay90;xoay90=function(c){_xoay902(c);if(khacChon().length)apChoChon(lay(ts,["xoay90","lat_ngang","lat_doc"]),"Xoay 90°")};
 const _tuDongBoCuc2=tuDongBoCuc;tuDongBoCuc=async function(){await _tuDongBoCuc2();const ds=khacChon();if(ds.length)await boCucChoChon(ds,"Bố cục AI")};
 $("nVeGoc").onclick=veGoc;
+/* Học màu thích ứng: báo cáo đích da + ánh sáng đã học; thông số ánh sáng của ảnh gốc mẫu không trộn khi pha cài sẵn */
+["hoc_tt_co","hoc_tt_a","hoc_tt_b","hoc_L_nen","hoc_L_da","da_hoc_L","da_hoc_a","da_hoc_b"].forEach(k=>KHONG_TRON.add(k));
+const _veBaoCao2=veBaoCao;veBaoCao=function(b){let t=_veBaoCao2(b);if(!b.thich_ung)return b.thich_ung_loi?t+`<br>Học thích ứng lỗi: ${b.thich_ung_loi}`:t;
+ const s=x=>(x>0?'+':'')+x,d=b.da_dich;
+ t=t.replace(/Da mặt \([^<]*<br>/,(d?`Da mặt (${b.da_mat}/${b.so_mat} mặt, đã bỏ mặt trùng): đích da L* ${d[0]} · a* ${s(d[1])} · b* ${s(d[2])} `
+  +`(ảnh mẫu từ ${b.da_khoang[0]} đến ${b.da_khoang[1]})${b.vai&&b.vai.length?' · theo vai: '+b.vai.join(', '):''}<br>`
+  +(b.da_keo?`Cách chỉnh da của mẫu: kéo mỗi mặt ${b.da_keo[0]}% về đích, cộng chung ${s(b.da_keo[1])} (đo trên ${b.da_keo[2]} người)<br>`:''):`Không đo được da mặt (${b.so_mat} mặt)<br>`));
+ return t+`<br><b>Thích ứng ảnh mới:</b> ${b.tt_goc?`cân trắng về a* ${s(b.tt_goc[0])} b* ${s(b.tt_goc[1])} của ảnh gốc mẫu, `:''}`
+  +`cân sáng theo nền + da, kéo từng mặt về đích da, tự giảm độ mạnh khi ảnh khác mẫu.`};
 
 /* ---------- Khởi động ---------- */
 bangTrai("cs");taiPC();(async()=>{await taiBo();if(!BO.id){datCheDo("thu_vien")}})();

@@ -20,12 +20,16 @@ THANH = [
     ("da_kieu", 0), ("do_bong", 0), ("ket_cau_van", 0), ("do_net_da", 0), ("da_mem", 0),
     ("dong_bo_nhieu", 0), ("deu_mat", 0), ("da_than_theo_mat", 0), ("deu_than", 0),
     ("da_tong", 0), ("da_tong_L", 0), ("da_tong_a", 0), ("da_tong_b", 0), ("da_am", 0), ("da_tint", 0), ("ram_nang", 0),
-    ("da_sang_nen", 0), ("ha_nen", 0)]
+    ("da_sang_nen", 0), ("ha_nen", 0), ("da_hoc", 0), ("da_hoc_L", 0), ("da_hoc_a", 0), ("da_hoc_b", 0),
+    ("da_hoc_khop", 0), ("da_keo_L", 0), ("da_keo_a", 0), ("da_keo_b", 0), ("da_cong_L", 0), ("da_cong_a", 0), ("da_cong_b", 0)]
 # Độ sáng da mặt (L*) đẹp theo đối tượng – cô dâu trang điểm sáng nhất, nam / người lớn tuổi trầm hơn, giữ khối
 L_DEP = {"co_dau": 76, "cap_doi": 74, "nu": 71, "tre_em": 72, "nu_lon": 68, "chu_re": 67, "bo_me": 66, "nam": 65,
          "nam_lon": 63}
 KHOA = [k for k, _ in THANH]
-KHONG_NHAN = {"da_kieu", "da_tong_L", "da_tong_a", "da_tong_b", "ram_nang", "ha_nen"}   # lựa chọn / màu đích: không nhân "trượt tổng"
+_HOC = ("da_hoc_L", "da_hoc_a", "da_hoc_b", "da_hoc_khop", "da_keo_L", "da_keo_a", "da_keo_b",
+        "da_cong_L", "da_cong_a", "da_cong_b")       # đích + mức kéo học từ cặp ảnh (đi kèm "da_hoc")
+KHONG_NHAN = {"da_kieu", "da_tong_L", "da_tong_a", "da_tong_b", "ram_nang", "ha_nen", *_HOC}   # lựa chọn / màu đích: không nhân "trượt tổng"
+DICH = ("da_tong", "da_tong_L", "da_tong_a", "da_tong_b", "ha_nen", *_HOC)  # tự nó không chỉnh gì
 # bảng tông màu da (L*, a*, b*) – màu da trung bình sau chỉnh
 # (tên, L*, a*, b* đích, màu ô hiển thị – giống bảng của Evoto)
 TONG_DA = [("Trắng sứ", 80, 6, 9, "#ffffff"), ("Hồng phấn", 76, 12, 10, "#ebd3d7"), ("Trắng lạnh", 78, 5, 6, "#e7f2fb"),
@@ -38,7 +42,30 @@ KIEU = {1: ("Matte", -60, -5, 0), 2: ("Satin", 25, -5, 10), 3: ("Mềm mượt",
 def can_chinh(q):
     if q.get("da_tong", 0) and q.get("da_tong_L", 0) > 0:
         return True
-    return any(q.get(k, 0) for k in KHOA if k not in ("da_tong", "da_tong_L", "da_tong_a", "da_tong_b", "ha_nen"))
+    return any(q.get(k, 0) for k in KHOA if k not in DICH)
+
+
+def L_dep(loai):
+    return L_DEP.get(loai, L_DEP.get({"bo_me_co_dau": "bo_me", "bo_me_chu_re": "bo_me"}.get(loai, ""), 69))
+
+
+def lech_vai(loai):
+    """Da theo mẫu đã học: vai sáng / trầm hơn mức chung bao nhiêu (nhẹ hơn L_DEP – Evoto giữ các mặt khá đều)."""
+    return 0.6 * (L_dep(loai) - 69)
+
+
+def do_ma(lab, f):
+    """(L*, a*, b*) trung vị ở 2 má (tránh mắt, mày, miệng, tóc) – cùng một cách đo lúc học và lúc áp."""
+    H, W = lab.shape[:2]
+    x, y, w, h = [int(v) for v in f["box"]]
+    v = []
+    for x0, x1 in ((0.12, 0.35), (0.65, 0.88)):
+        o = lab[max(0, y + int(.5 * h)):min(H, y + int(.68 * h)), max(0, x + int(x0 * w)):min(W, x + int(x1 * w))]
+        if o.size:
+            v.append(o.reshape(-1, 3))
+    if not v or sum(len(a) for a in v) < 12:
+        return None
+    return np.median(np.concatenate(v), axis=0)
 
 
 def _mo_chuan(x, m, s):
@@ -117,6 +144,21 @@ def ap_da(out, mats, p, tham_so_nguoi, mat_na_nguoi, nhan_nguoi):
             s += (dich - (goc + s)) * k * np.array([0.5, 1, 1], np.float32)
         s[2] += q.get("da_am", 0) / 100 * 8
         s[1] += q.get("da_tint", 0) / 100 * 8
+        # da theo mẫu đã học: kéo MỘT PHẦN về đích (theo vai), có giới hạn -> mặt tối nâng nhiều, da ngăm không bị tẩy
+        k = q.get("da_hoc", 0) / 100
+        if k and q.get("da_hoc_L", 0) > 0:
+            ma = do_ma(lab, mats[i])
+            hien = (ma if ma is not None else goc) + s
+            dich = np.array([q["da_hoc_L"] + lech_vai(mats[i].get("vai") or mats[i].get("nhom") or ""),
+                             q["da_hoc_a"], q["da_hoc_b"]], np.float32)
+            # mức kéo β + lượng cộng chung c học từ chính cặp ảnh (chưa học được: kéo 60/60/50 %)
+            if q.get("da_hoc_khop"):
+                keo = np.array([q.get("da_keo_" + c, 0) for c in "Lab"], np.float32)
+                cong = np.array([q.get("da_cong_" + c, 0) for c in "Lab"], np.float32)
+            else:
+                keo, cong = np.array([0.6, 0.6, 0.5], np.float32), np.zeros(3, np.float32)
+            d = (cong + (dich - hien) * keo) * k
+            s += np.clip(d, [-6 * k, -5 * k, -5 * k], [14 * k, 5 * k, 5 * k]).astype(np.float32)
         SF[i] = s
         sb = s.copy()
         k = q.get("da_than_theo_mat", 0) / 100
@@ -147,7 +189,7 @@ def ap_da(out, mats, p, tham_so_nguoi, mat_na_nguoi, nhan_nguoi):
                 if not kn[i]:
                     continue
                 loai = f.get("vai") or f.get("nhom") or ""
-                dep = L_DEP.get(loai, L_DEP.get({"bo_me_co_dau": "bo_me", "bo_me_chu_re": "bo_me"}.get(loai, ""), 69))
+                dep = L_dep(loai)
                 dich = dep if L_nen >= dep - 6 else min(82.0, max(dep, L_nen + 8))
                 dich_max = max(dich_max, dich)
                 hien = float(tb_mat[i][0] + SF[i][0])

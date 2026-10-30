@@ -428,6 +428,66 @@ ca.dang_nguoi = dang_nguoi_mo_rong
 import cap_nhat_mau as cnm  # noqa: E402
 lc.lap_vao_loi()
 
+# ----- Học màu thích ứng: đích da theo vai, cân trắng + cân sáng về ảnh gốc mẫu, giảm độ mạnh khi ảnh khác mẫu -----
+import hoc_thich_ung as htu  # noqa: E402
+for _k, _md in htu.THANH:
+    ca.MAC_DINH.setdefault(_k, _md)
+    ca._K_KHONG_PHAI_MAU.add(_k)
+for _tab in ca.GIAO_DIEN:
+    for _sec in _tab["sections"]:
+        _ks = [it.get("k") for it in _sec["items"]]
+        if "hoc_can_sang" in _ks and "hoc_thich_ung" not in _ks:
+            _sec["items"].insert(_ks.index("hoc_can_sang") + 1, dict(
+                ca._s("hoc_thich_ung", "Thích ứng ảnh mới (cân trắng, cân sáng, giảm khi khác mẫu)", 0, 100, 0)))
+        if "sang_da" in _ks and "da_hoc" not in _ks:
+            _sec["items"].insert(_ks.index("sang_da"), ca._s("da_hoc", "Da theo mẫu đã học (kéo từng mặt về đích)", 0, 100, 0))
+_hoc_goc = ca.hoc_tu_mau
+_mau_sac_lop = ca.mau_sac
+
+
+def hoc_tu_mau_mo_rong(goc, mau, ten, thu_muc, ghi=print):
+    """Lõi học bảng màu + chi tiết; thêm đích da, màu trung tính, độ sáng nền, vùng màu (hoc_thich_ung)."""
+    bc_ = _hoc_goc(goc, mau, ten, thu_muc, ghi)
+    try:
+        ghi("Đang học đích da từng người và ánh sáng của ảnh gốc...")
+        def tim(img, co):
+            t = ca.thu_nho(img, ca.CANH_DAI_TIM_MAT)
+            return ca.doi_ty_le(ca.tim_mat(t, ca.THU_MUC_GOC), co / max(t.shape[:2]))
+        with MO_HINH:
+            lut = ca.doc_cube(os.path.join(thu_muc, ten + ".cube"))
+            p, them, luoi = htu.hoc_them(goc, mau, tim, ca.thu_nho, nn.nhan_dien, nn.nhom_tu_dong,
+                                         lambda f: ca._ap_lut3d(f, lut))
+        htu.ghi_them(thu_muc, ten, p, luoi)
+        bc_.update(them)
+        bc_["thich_ung"] = True
+        duong = os.path.join(thu_muc, ten + ".json")
+        with open(duong, encoding="utf-8") as fh:
+            ts = json.load(fh)
+        ts["bao_cao_mau"] = bc_
+        with open(duong, "w", encoding="utf-8") as fh:
+            json.dump(ts, fh, ensure_ascii=False, indent=2)
+    except Exception as e:
+        bc_["thich_ung_loi"] = str(e)
+    return bc_
+
+
+def mau_sac_thich_ung(img, p):
+    if not (p.get("lut") and p.get("hoc_muc") and p.get("hoc_thich_ung")):
+        return _mau_sac_lop(img, p)
+    try:
+        img2, muc, ghi = htu.thich_ung(img, p, ca.THU_MUC_CONG_THUC, getattr(lc._TL, "mats", None) or [])
+    except Exception as e:
+        img2, muc, ghi = img, 1.0, "thích ứng lỗi: " + str(e)
+    p2 = dict(p)
+    p2["hoc_can_sang"] = 0                    # đã cân sáng theo vùng trung + da (không theo trung vị cả ảnh)
+    p2["hoc_muc"] = p["hoc_muc"] * muc
+    out, tt = _mau_sac_lop(img2, p2)
+    return out, (tt + (" · " + ghi if ghi else "")).strip(" ·")
+
+
+ca.hoc_tu_mau = hoc_tu_mau_mo_rong
+ca.mau_sac = mau_sac_thich_ung
+
 THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Chi tiết", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng", "Cắt & Xoay"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 

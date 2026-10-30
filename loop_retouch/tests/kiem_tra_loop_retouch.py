@@ -667,6 +667,30 @@ def _():
         ca.THU_MUC_CONG_THUC, lr.THUNG_RAC_CS = cs, os.path.join(cs, "_da_xoa")
 
 
+@kiem("Học màu thích ứng: bỏ mặt trùng, học đúng mức kéo da, cân trắng / sáng, cài sẵn cũ không đổi")
+def _():
+    htu, dai = lr.htu, lr.dai
+    m = [{"box": [100, 100, 40, 40]}, {"box": [104, 102, 44, 44]}, {"box": [200, 100, 40, 40]}]
+    assert len(htu.loc_trung(m)) == 2
+    # Evoto: sau = trước + 3 + 0.3·(đích − trước) -> học lại đúng β, c
+    tr = np.array([50, 55, 60, 65, 70.0])
+    b, c = htu._khop_keo(tr, tr + 3 + 0.3 * (66 - tr), np.full(5, 66.0))
+    assert abs(b - 0.3) < 1e-3 and abs(c - 3) < 1e-3
+    # ảnh xám ám vàng + tối hơn ảnh gốc mẫu -> bớt vàng, sáng lên
+    img = np.zeros((300, 400, 3), np.uint8)
+    img[:] = (150, 165, 175)
+    lab0 = htu._lab(img)
+    p = {"hoc_thich_ung": 100, "hoc_tt_co": 1, "hoc_tt_a": 0, "hoc_tt_b": 0, "hoc_L_nen": float(lab0[0, 0, 0]) + 8, "lut": "khong_co.cube"}
+    out, muc, ghi = htu.thich_ung(img, p, TAM)
+    lab1 = htu._lab(out)
+    assert abs(lab1[0, 0, 2]) < abs(lab0[0, 0, 2]) - 2 and lab1[0, 0, 0] > lab0[0, 0, 0] + 3 and muc == 1.0, (ghi, lab1[0, 0])
+    # cài sẵn cũ (không có hoc_thich_ung / da_hoc): mau_sac đi đường cũ
+    assert ca.mau_sac is lr.mau_sac_thich_ung
+    q = ca.doc_tham_so({"phoi_sang": 0.3})
+    assert np.array_equal(ca.mau_sac(img, q)[0], lr._mau_sac_lop(img, q)[0])
+    assert not dai.can_chinh({"da_hoc_L": 66, "da_keo_L": 0.3, "da_hoc_khop": 1})
+
+
 @kiem("Giao diện: trang ghép đủ JS & CSS của lõi và phần mở rộng")
 def _():
     t = lr.trang()
