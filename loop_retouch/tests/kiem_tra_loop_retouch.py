@@ -691,13 +691,33 @@ def _():
     assert not dai.can_chinh({"da_hoc_L": 66, "da_keo_L": 0.3, "da_hoc_khop": 1})
 
 
+@kiem("Áp bảng màu nhanh (8 luồng) ra Y HỆT lõi; giữ chi tiết hạ vùng cháy, không đổi ảnh không cháy")
+def _():
+    rng = np.random.default_rng(1)
+    lut = np.clip(rng.random((33, 33, 33, 3), dtype=np.float32) * 0.2 + np.stack(np.meshgrid(*[np.linspace(0, 1, 33)] * 3,
+                                                                                           indexing="ij"), -1) * 0.9, 0, 1.1)
+    f = rng.random((700, 500, 3), dtype=np.float32)
+    for muc in (1.0, 0.6, 1.5):
+        assert np.array_equal(lr.lc._ap_lut3d_an_toan(f, lut, muc), np.maximum(lr.lc._lut_goc(f, lut, muc), 0)), muc
+    gct = lr.gct
+    goc = np.full((600, 800, 3), 200, np.uint8)
+    goc[::7] = 180                                           # vân vải
+    out = np.full_like(goc, 255)                             # màu áp làm cháy trắng
+    kq = gct.giu(goc, out, 0.6, 0.4)
+    assert gct.ty_le_chay(kq)[0] < 1 and gct.ty_le_chay(out)[0] > 99
+    assert kq[::7].mean() < kq[3::7].mean()                  # lấy lại vân vải từ ảnh gốc
+    tb = np.full_like(goc, 128)
+    assert gct.giu(tb, tb.copy(), 0.6, 0.4) is not None and np.array_equal(gct.giu(tb, tb.copy(), 0.6, 0.4), tb)
+
+
 @kiem("Giao diện: trang ghép đủ JS & CSS của lõi và phần mở rộng")
 def _():
     t = lr.trang()
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"',
+              "moMenuAnh", 'id="menuAnh"', "saoChep", "danVao", "danChonLoc", 'id="hopDan"', "hoiApMau", 'id="hopApMau"'):
         assert k in t, k
 
 

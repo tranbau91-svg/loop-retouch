@@ -42,9 +42,9 @@ def _lab(bgr):
     return cv2.cvtColor(bgr.astype(np.float32) / 255.0, cv2.COLOR_BGR2LAB)
 
 
-def trung_tinh(lab):
+def trung_tinh(lab, buoc=4):
     """Màu (a*, b*) của vùng gần xám sáng – ước lượng màu ánh sáng. None nếu ảnh quá ít vùng trung tính."""
-    x = lab[::4, ::4].reshape(-1, 3)
+    x = lab[::buoc, ::buoc].reshape(-1, 3)
     c = np.hypot(x[:, 1], x[:, 2])
     k = (x[:, 0] > 45) & (x[:, 0] < 96) & (c < 14)
     if k.mean() < 0.015:
@@ -52,13 +52,13 @@ def trung_tinh(lab):
     return float(np.median(x[k, 1])), float(np.median(x[k, 2]))
 
 
-def L_trung(lab, mats=()):
+def L_trung(lab, mats=(), buoc=4):
     """Độ sáng vùng trung của ảnh: bỏ vùng gần trắng (váy, đèn), gần đen và các mặt."""
     L = lab[..., 0].copy()
     for f in mats:
         x, y, w, h = [int(v) for v in f["box"]]
         L[max(0, y):y + h, max(0, x):x + w] = -1
-    x = L[::4, ::4]
+    x = L[::buoc, ::buoc]
     x = x[(x > 10) & (x < 90)]
     return float(np.median(x)) if x.size > 500 else None
 
@@ -242,18 +242,29 @@ def _gian_trang(a0, b0, a1, b1):
     return np.clip(k, 0.7, 1.4)
 
 
+def _bang_nhan(he_so):
+    """Bảng tra 256 mức (BGR) cho phép nhân hệ số RGB trong không gian tuyến tính – áp bằng cv2.LUT, nhanh hơn
+    hẳn lũy thừa 2,2 trên từng điểm ảnh."""
+    v = (np.arange(256, dtype=np.float32) / 255) ** 2.2
+    bgr = np.asarray(he_so, np.float32)[::-1]
+    return (np.clip(v[:, None] * bgr[None, :], 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8).reshape(1, 256, 3)
+
+
 def thich_ung(img, p, thu_muc, mats=()):
     """Cân trắng + cân sáng ảnh mới về giống ảnh gốc mẫu, đo độ khác vùng màu.
+    Mọi phép đo làm trên ảnh thu nhỏ ~600 px (cỡ xem nào cũng ra cùng hệ số, giống lúc xuất ảnh), áp bằng bảng tra.
     img BGR uint8 -> (ảnh BGR uint8, hệ số độ mạnh bảng màu 0.5..1, ghi chú)."""
     k = float(p.get("hoc_thich_ung", 0)) / 100
     H, W = img.shape[:2]
-    mats = [f for f in (mats or []) if f["box"][0] + f["box"][2] <= W * 1.02 and f["box"][1] + f["box"][3] <= H * 1.02]
-    lab = _lab(img)
-    f = img[..., ::-1].astype(np.float32) / 255
-    lin = _lin(f)
-    ghi, doi = [], False
+    s = min(1.0, 600 / max(H, W))
+    nho = cv2.resize(img, (max(1, round(W * s)), max(1, round(H * s))), interpolation=cv2.INTER_AREA) if s < 1 else img
+    mats = [{"box": [v * s for v in f["box"]]} for f in (mats or [])
+            if f["box"][0] + f["box"][2] <= W * 1.02 and f["box"][1] + f["box"][3] <= H * 1.02]
+    lab = _lab(nho)
+    he = np.ones(3, np.float32)                      # hệ số nhân RGB tuyến tính
+    ghi = []
     # 1. cân trắng
-    tt, mau = trung_tinh(lab), tt_mau(p, thu_muc)
+    tt, mau = trung_tinh(lab, 1), tt_mau(p, thu_muc)
     if not p.get("hoc_L_nen"):
         ghi.append("cài sẵn học bản cũ: chỉ cân trắng – học lại để có đủ thích ứng" if mau else
                    "cài sẵn chưa có dữ liệu thích ứng – hãy học lại cặp ảnh")
@@ -262,16 +273,15 @@ def thich_ung(img, p, thu_muc, mats=()):
     if tt and mau:
         da, db = (np.clip(np.array([mau[0] - tt[0], mau[1] - tt[1]]), -8, 8) * k * 0.85)
         if np.hypot(da, db) > 1.0:
-            lin = lin * _gian_trang(tt[0], tt[1], tt[0] + da, tt[1] + db).astype(np.float32)
+            he = he * _gian_trang(tt[0], tt[1], tt[0] + da, tt[1] + db).astype(np.float32)
             ghi.append(f"cân trắng a{da:+.1f} b{db:+.1f}")
-            doi = True
     # 2. cân sáng: vùng trung (bỏ váy trắng, đèn) + da mặt nếu có
     if p.get("hoc_L_nen"):
         Y = lambda L: ((L + 16) / 116) ** 3
-        if doi:
-            lab = cv2.cvtColor(np.clip(lin, 0, 1) ** (1 / 2.2), cv2.COLOR_RGB2LAB)
+        if (he != 1).any():
+            lab = _lab(cv2.LUT(nho, _bang_nhan(he)))
         hs = []
-        Ln = L_trung(lab, mats)
+        Ln = L_trung(lab, mats, 1)
         if Ln:
             hs.append(np.log(Y(p["hoc_L_nen"]) / Y(Ln)))
         Ld = L_da(lab, mats) if mats and p.get("hoc_L_da") else None
@@ -280,18 +290,18 @@ def thich_ung(img, p, thu_muc, mats=()):
         if hs:
             g = float(np.clip(np.exp(np.mean(hs) * k), 0.6, 1.7))
             if abs(g - 1) > 0.03:
-                lin = lin * g
+                he = he * g
                 ghi.append(f"cân sáng {np.log2(g):+.2f} EV")
-                doi = True
-    f = np.clip(lin, 0, 1) ** (1 / 2.2) if doi else f
+    doi = bool((np.abs(he - 1) > 1e-4).any())
+    bang = _bang_nhan(he) if doi else None
     # 3. vùng màu chưa học -> giảm độ mạnh bảng màu
     muc = 1.0
     luoi = doc_luoi(thu_muc, p["lut"])
     if luoi is not None:
-        x = _o(f[::6, ::6].reshape(-1, 3))
+        f = (cv2.LUT(nho, bang) if doi else nho)[..., ::-1].astype(np.float32) / 255
+        x = _o(f[::2, ::2].reshape(-1, 3))
         la = float(1 - luoi[x[:, 0], x[:, 1], x[:, 2]].mean())
         if la > 0.08:
             muc = float(np.clip(1 - (la - 0.08) * 1.2 * k, 0.5, 1))
             ghi.append(f"ảnh khác mẫu {la * 100:.0f}% → áp {muc * 100:.0f}%")
-    out = (np.clip(f[..., ::-1], 0, 1) * 255 + 0.5).astype(np.uint8) if doi else img
-    return out, muc, ", ".join(ghi)
+    return (cv2.LUT(img, bang) if doi else img), muc, ", ".join(ghi)

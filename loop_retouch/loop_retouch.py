@@ -229,15 +229,29 @@ def toc_va_da_mo_rong(out, mats, p):
     """Lõi (tóc, mịn da thân) + điều chỉnh da kiểu Evoto (màu da từng người, đồng bộ nhiều người, kết cấu)."""
     out = _toc_goc(out, mats, p)
     try:
-        return dai.ap_da(out, mats, p, ca.tham_so_mat,
-                         lambda loai, W, H: _da_mat(mats, W, H) if loai == (3,) else lc._mat_na_nguoi(mats, W, H, loai),
-                         lambda W, H: _nhan_nguoi(mats, W, H))
+        out = dai.ap_da(out, mats, p, ca.tham_so_mat,
+                        lambda loai, W, H: _da_mat(mats, W, H) if loai == (3,) else lc._mat_na_nguoi(mats, W, H, loai),
+                        lambda W, H: _nhan_nguoi(mats, W, H))
     except Exception as e:
         da._LOI["da"] = str(e)
-        return out
+    # làm sáng da (lõi + da_ai) chạy SAU bước màu -> giữ vùng sáng lượt 2, chỉ ở chỗ bước da làm sáng thêm
+    truoc = getattr(lc._TL, "truoc_da", None)
+    lc._TL.truoc_da = None
+    if p.get("giu_sang") and truoc is not None:
+        out = gct.giu(truoc, out, float(p["giu_sang"]) / 100, 0, chi_cho_sang_them=True)
+    return out
+
+
+_da_mau_mat_goc = ca.da_va_mau_mat
+
+
+def da_va_mau_mat_mo_rong(out, mats, p):
+    lc._TL.truoc_da = out.copy() if p.get("giu_sang") else None     # ảnh trước các bước da (giữ vùng sáng lượt 2)
+    return _da_mau_mat_goc(out, mats, p)
 
 
 ca.toc_va_da_than = toc_va_da_mo_rong
+ca.da_va_mau_mat = da_va_mau_mat_mo_rong
 
 # ----- Cắt & Xoay kiểu Evoto: tỉ lệ khung (4:3, 2:3, 5:7…), khung cắt kéo được, xoay 90°, lật, căn theo người / mắt -----
 TI_LE_CAT = [("Ảnh gốc", 0), ("Tự do", -1), ("1:1", 1), ("4:5", 4 / 5), ("5:4", 5 / 4), ("3:4", 3 / 4), ("4:3", 4 / 3),
@@ -430,10 +444,20 @@ lc.lap_vao_loi()
 
 # ----- Học màu thích ứng: đích da theo vai, cân trắng + cân sáng về ảnh gốc mẫu, giảm độ mạnh khi ảnh khác mẫu -----
 import hoc_thich_ung as htu  # noqa: E402
+import giu_chi_tiet as gct  # noqa: E402
 for _k, _md in htu.THANH:
     ca.MAC_DINH.setdefault(_k, _md)
     ca._K_KHONG_PHAI_MAU.add(_k)
+for _k, _md in gct.THANH:
+    ca.MAC_DINH.setdefault(_k, _md)
+    ca._K_KHONG_PHAI_MAU.add(_k)        # chỉ giữ chi tiết, tự nó không phải một bước màu
 for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Màu sắc" and not any(s["title"] == "Giữ chi tiết vùng cháy & vùng tối" for s in _tab["sections"]):
+        _tab["sections"].insert(1, {"title": "Giữ chi tiết vùng cháy & vùng tối", "items": [
+            {"t": "ghi", "text": "Sau khi áp màu: uốn mềm vùng sáng (áo trắng, trần đèn, mặt cô dâu) để không trắng xoá, "
+                                "nâng nhẹ chân đen, lấy lại chi tiết từ ảnh gốc ở chỗ bị mất. Giữ nguyên màu."},
+            ca._s("giu_sang", "Hạ vùng cháy (giữ chi tiết sáng)", 0, 100, 0),
+            ca._s("giu_toi", "Nâng vùng mất chi tiết tối", 0, 100, 0), {"t": "hoi_ap_mau"}]})
     for _sec in _tab["sections"]:
         _ks = [it.get("k") for it in _sec["items"]]
         if "hoc_can_sang" in _ks and "hoc_thich_ung" not in _ks:
@@ -472,6 +496,15 @@ def hoc_tu_mau_mo_rong(goc, mau, ten, thu_muc, ghi=print):
 
 
 def mau_sac_thich_ung(img, p):
+    """Bước màu: (thích ứng ảnh mới ->) màu lõi + mặt nạ -> giữ chi tiết vùng cháy / vùng tối."""
+    out, tt = _mau_sac_ung(img, p)
+    s, t = float(p.get("giu_sang", 0)) / 100, float(p.get("giu_toi", 0)) / 100
+    if (s or t) and out is not img:
+        out = gct.giu(img, out, s, t)
+    return out, tt
+
+
+def _mau_sac_ung(img, p):
     if not (p.get("lut") and p.get("hoc_muc") and p.get("hoc_thich_ung")):
         return _mau_sac_lop(img, p)
     try:
@@ -1766,6 +1799,16 @@ class XuLy(ca.XuLy):
                 return self.gui_json({"ok": True})
             if self.path == "/mo_i":
                 return self.gui_json(mo_anh(int(self.doc_d().get("i", -1))))
+            if self.path == "/phien/doc":          # sao chép chỉnh sửa: phiên chỉnh của một ảnh bất kỳ trong dự án
+                f = tep_i(int(self.doc_d().get("i", -1)))
+                ph = (doc_phien(f) or {}) if f else {}
+                return self.gui_json({"ok": bool(f), "ts": ph.get("ts") or {}, "cs": ph.get("cs"),
+                                      "ten": os.path.basename(f) if f else ""})
+            if self.path == "/mo_vi_tri":            # Mở vị trí file (Finder, chọn sẵn file)
+                f = tep_i(int(self.doc_d().get("i", -1)))
+                if f and os.path.exists(f):
+                    subprocess.Popen(["open", "-R", f])
+                return self.gui_json({"ok": bool(f and os.path.exists(f))})
             if self.path == "/phien":
                 d = self.doc_d()
                 f = tep_i(int(d.get("i", -1)))
