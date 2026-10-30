@@ -98,13 +98,67 @@ if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
         {"title": "Đồng bộ nhiều ảnh", "items": [{"t": "phoi_mau"}]},
         {"title": "Thư viện phong cách", "items": [{"t": "thu_vien_pc"}]}]})
     ca.GIAO_DIEN.append({"tab": "Mặt nạ", "sections": [{"title": "Mặt nạ cục bộ", "items": [{"t": "mat_na"}]}]})
-    ca.GIAO_DIEN.append({"tab": "Xoá", "sections": [{"title": "Xoá & phục hồi thông minh", "items": [{"t": "xoa_tm"}]}]})
 
 import lop_chinh as lc  # noqa: E402
+import dang_nguoi_ai as da  # noqa: E402
+
+# ----- Dáng toàn thân kiểu Evoto: thông số mới (mặc định tắt), chỉnh được theo NHÓM người như thẻ Da / Khuôn mặt -----
+for _k, _n, _a, _b, _md in da.THANH:
+    ca.MAC_DINH.setdefault(_k, _md)
+    # chỉ thông số mặc định 0 mới vào K_MAT: lõi coi "K_MAT khác 0" là có chỉnh mặt (dang_mem mặc định 100 thì không)
+    if _md == 0 and _k not in ca.K_MAT:
+        ca.K_MAT.append(_k)
+ca._mau_trung_tinh(ca.MAC_DINH)               # dựng sẵn danh sách "không phải màu" rồi thêm dang_mem vào
+ca._K_KHONG_PHAI_MAU.add("dang_mem")
+if "Dáng" not in ca.TAB_MAT:
+    ca.TAB_MAT.append("Dáng")
+_TB = {k: (n, a, b, md) for k, n, a, b, md in da.THANH}
+
+
+def _sl(k, nhan=None):
+    n, a, b, md = _TB[k]
+    return ca._s(k, nhan or n, a, b, md)
+
+
+def _lr(k, nhan):
+    _, a, b, _ = _TB[k + "_t"]
+    return {"t": "cap_lr", "k1": k + "_t", "k2": k + "_p", "nhan": nhan, "min": a, "max": b}
+
+
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Dáng" and not any(sec["title"] == "Toàn thân" for sec in _tab["sections"]):
+        _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
+        _tab["sections"] = [
+            {"title": "Toàn thân", "items": [{"t": "dang_tt"}, _sl("ai_dang"), _sl("dang_mem"), _sl("dau"), _sl("lam_thon"),
+                                             _sl("chieu_cao")]},
+            {"title": "Nửa thân trên", "items": [_sl("than_tren"), _lr("co_rong", "Độ rộng cổ"), _sl("co_dai"),
+                                                 _lr("thien_nga", "Cổ thiên nga"), _lr("vai", "Vai"), _sl("thon_tay"),
+                                                 _sl("nang_nguc"), _lr("eo", "Chiều rộng eo")]},
+            {"title": "Nửa thân dưới", "items": [_sl("hong"), _sl("thon_dui"), _sl("thon_bap")]},
+            {"title": "Quần áo", "items": [_cu["xoa_nhan"], _cu["xoa_nhan_bo_trang"],
+                                           {"t": "ghi", "text": "Làm phẳng nếp nhăn mềm trên vải, giữ đường may, hoa văn. "
+                                                                "Cần phân vùng người."}]},
+            {"title": "Kéo chân & thon (kiểu cũ)", "items": [_cu["keo_chan"], _cu["thon_nguoi"],
+                                                              {"t": "ghi", "text": "Giữ cho cài sẵn cũ. Ảnh mới nên dùng các thanh ở trên."}]}]
+
+_dang_goc = ca.dang_nguoi
+
+
+def dang_nguoi_mo_rong(out, mats, p):
+    """Lõi (kéo chân / thon kiểu cũ) + dáng toàn thân theo khớp xương từng người."""
+    out = _dang_goc(out, mats, p)
+    try:
+        return da.ap_dang(out, mats, p, ca.tham_so_mat, getattr(lc._TL, "goc", None))
+    except Exception as e:
+        da._LOI["ap"] = str(e)
+        return out
+
+
+ca.dang_nguoi = dang_nguoi_mo_rong
 import cap_nhat_mau as cnm  # noqa: E402
 lc.lap_vao_loi()
 
-THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Xoá", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
+THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 
 
@@ -429,8 +483,9 @@ def _tho_phan_tich():
         if dang_mo and lc.ma is not None:  # làm sẵn mặt nạ người (Apple Vision) để bấm Mặt nạ là có ngay
             try:
                 lc.ma.nguoi_chi_tiet(goc)
-                lc.ma.nguoi(xem, ca.doi_ty_le(mats, max(xem.shape[:2]) / max(goc.shape[:2])), ca._ghep_mat_na,
-                            xem.shape[1], xem.shape[0])
+                mx = ca.doi_ty_le(mats, max(xem.shape[:2]) / max(goc.shape[:2]))
+                lc.ma.nguoi(xem, mx, ca._ghep_mat_na, xem.shape[1], xem.shape[0])
+                da.tu_the(xem, mx)
             except Exception as e:
                 lc.ma._LOI["lam_san"] = str(e)
 
@@ -969,6 +1024,13 @@ class XuLy(ca.XuLy):
                 return self.gui_json(d)
             if u.path == "/mau_ai/tt":
                 return self.gui_json(tt_mau_ai())
+            if u.path == "/dang/tt":
+                with TT.khoa:
+                    xem = TT.xem
+                    mx = ca.mats_cho(xem) if xem is not None else []
+                tt = da.tu_the(xem, mx) if mx else []
+                return self.gui_json({"so_nguoi": len(mx), "nhan_dang": sum(1 for d in (tt or []) if len(d) >= 5),
+                                      "loi": da._LOI.get("vision", "")})
             if u.path == "/xoa/tt":
                 return self.gui_json({"lama": lc.xtm.co_lama(), "loi": lc.xtm._MH["loi"],
                                       "thiet_bi": lc.xtm._MH["dev"] or ""})

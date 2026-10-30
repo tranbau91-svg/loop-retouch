@@ -392,6 +392,29 @@ def _():
     lr.luu_cau_hinh(mau_ai_nguon={})
 
 
+@kiem("Dáng toàn thân: tắt thì y nguyên; bật thì uốn đúng người; theo nhóm (Cô dâu) chỉ đổi người thuộc nhóm đó")
+def _():
+    import dang_nguoi_ai as da
+    img = np.full((600, 900, 3), 200, np.uint8)
+    for cx in (250, 650):                                              # 2 "người": mặt + thân đơn giản
+        cv2.rectangle(img, (cx - 70, 170), (cx + 70, 560), (60, 60, 140), -1)
+        cv2.circle(img, (cx, 120), 45, (150, 170, 210), -1)
+    mats = [{"box": (cx - 40, 75, 80, 90), "lm": None, "vai": "", "nhom": ""} for cx in (250, 650)]
+    assert np.array_equal(ca.chinh(img.copy(), mats, ca.doc_tham_so({})), ca.chinh(img.copy(), mats, ca.doc_tham_so({"dang_mem": 40})))
+    out = ca.chinh(img.copy(), mats, ca.doc_tham_so({"eo_t": 100, "eo_p": 100, "lam_thon": 100}))
+    rong = lambda a, cx: int((a[400, cx - 150:cx + 150, 0] < 120).sum())  # bề ngang thân ở tầm eo
+    assert rong(out, 250) < rong(img, 250) - 8 and rong(out, 650) < rong(img, 650) - 8, (rong(out, 250), rong(img, 250))
+    p = ca.doc_tham_so({"nhom": {"co_dau": {"tong": 100, "rieng": {"eo_t": 100, "eo_p": 100, "lam_thon": 100}}}})
+    m2 = [dict(mats[0], vai="co_dau"), dict(mats[1])]
+    if "co_dau" in dict(ca.NHOM_MAT):
+        o2 = ca.chinh(img.copy(), m2, p)
+        assert rong(o2, 250) < rong(img, 250) - 8 and abs(rong(o2, 650) - rong(img, 650)) <= 2
+    cao = ca.chinh(img.copy(), mats, ca.doc_tham_so({"chieu_cao": 100}))
+    assert np.abs(cao[:150].astype(int) - img[:150].astype(int)).mean() < 1                  # phần trên giữ nguyên
+    assert (cao[560:600, 250, 0] < 120).sum() > (img[560:600, 250, 0] < 120).sum()             # chân dài ra
+    assert set(da.KHOA) - {"dang_mem"} <= set(ca.K_MAT) and "Dáng" in ca.TAB_MAT
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -439,7 +462,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veXoaTM", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
         assert k in t, k
 
 

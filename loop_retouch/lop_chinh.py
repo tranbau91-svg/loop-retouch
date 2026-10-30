@@ -54,6 +54,8 @@ def khoa_nhom():
             for s in t["sections"]:
                 ks = []
                 for it in s["items"]:
+                    if it.get("t") == "cap_lr":
+                        ks += [it["k1"], it["k2"]]
                     if it.get("k") and it.get("k") in ca.MAC_DINH and it.get("t") in ("slider", "bat", "chon", "chon_td"):
                         ks.append(it["k"])
                     for tien_to in dac_biet.get(it.get("t"), ()):

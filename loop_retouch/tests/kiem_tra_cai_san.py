@@ -40,11 +40,22 @@ def main():
         print("Đã ghi ảnh chuẩn:", sum(len(v) for v in hien.values()), "kết quả")
         return 0
     chuan = json.load(open(TEP, encoding="utf-8"))
+    loi = so_sanh(hien, chuan, "Cài sẵn khớp ảnh chuẩn")
+    # lượt 2: qua TOÀN BỘ phần mở rộng của Loop Retouch (mặt nạ, dáng, xoá, tắt nhóm… gắn vào lõi) – khi không dùng
+    # tính năng mới, ảnh phải y hệt
+    import tempfile
+    os.environ.setdefault("LOOP_RETOUCH_DU_LIEU", tempfile.mkdtemp())
+    import loop_retouch  # noqa: F401
+    loi |= so_sanh({os.path.basename(a): chay(a) for a in anh}, chuan, "Qua phần mở rộng Loop Retouch")
+    return loi
+
+
+def so_sanh(hien, chuan, nhan):
     # chỉ so những cài sẵn đã có ảnh chuẩn; cài sẵn người dùng tạo sau được liệt kê riêng
     co = [(a, f, h) for a, v in hien.items() for f, h in v.items() if f in chuan.get(a, {})]
     moi = sorted({f for a, v in hien.items() for f in v if f not in chuan.get(a, {})})
     sai = [(a, f) for a, f, h in co if chuan[a][f] != h]
-    print(f"Cài sẵn khớp ảnh chuẩn: {len(co) - len(sai)}/{len(co)}")
+    print(f"{nhan}: {len(co) - len(sai)}/{len(co)}")
     for a, f in sai:
         print("  KHÁC:", a, f)
     if moi:
