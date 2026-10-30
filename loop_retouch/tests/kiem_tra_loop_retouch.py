@@ -186,6 +186,95 @@ def _():
     assert lab(out)[2] > lab(img)[2] + 2, (lab(out), lab(img))
 
 
+@kiem("Lớp chỉnh: không mặt nạ thì y hệt lõi; 👁 tắt nhóm = nhóm về gốc (cả khi xuất); ảnh chỉ có mặt nạ vẫn tính đã chỉnh")
+def _():
+    img = cv2.imread(os.path.join(TM, "IMG_000.jpg"))
+    goc = ca.chinh(img.copy(), [], ca.doc_tham_so({}))
+    tat = ca.chinh(img.copy(), [], ca.doc_tham_so({"phoi_sang": 0.8, "tuong_phan": 40, "tat_nhom": ["Màu sắc|Tông màu", "rac"]}))
+    assert np.array_equal(goc, tat)
+    p = ca.doc_tham_so({"phoi_sang": 0.8, "tat_nhom": ["Màu sắc|Ưu tiên"]})
+    assert p["phoi_sang"] == 0.8 and p["tat_nhom"] == ["Màu sắc|Ưu tiên"]
+    assert lr.da_chinh({"ts": {"mat_na": [{"loai": "nen", "ts": {"phoi_sang": 0.3}}]}})
+
+
+@kiem("Mặt nạ cọ tô: chỉ đổi đúng vùng tô, nét xoá trừ bớt, mặt nạ ẩn không tác dụng, dữ liệu sai bị bỏ")
+def _():
+    img = cv2.imread(os.path.join(TM, "IMG_001.jpg"))
+    mn = {"id": "a", "loai": "co", "co": [{"d": [[0.5, 0.25]], "r": 0.08, "cung": 1},
+                                          {"d": [[0.5, 0.25]], "r": 0.02, "cung": 1, "xoa": 1}], "ts": {"phoi_sang": 1.5}}
+    p = ca.doc_tham_so({"mat_na": [mn, {"loai": "xyz"}, "rac", {"loai": "nen", "ts": {"khong_co": 5}}]})
+    assert len(p["mat_na"]) == 2 and p["mat_na"][1]["ts"] == {}
+    goc = ca.chinh(img.copy(), [], ca.doc_tham_so({}))
+    out = ca.chinh(img.copy(), [], p)
+    d = np.abs(out.astype(int) - goc.astype(int)).sum(axis=2)
+    assert d[150, 200 + 30] > 30                       # trong nét cọ (cách tâm 30 px, bán kính 48 px): sáng hơn
+    assert d[150, 200] < 3                              # nét xoá ở tâm
+    assert d[500, 200] < 3 and d[150, 20] < 3           # ngoài vùng tô: y nguyên
+    an = ca.chinh(img.copy(), [], ca.doc_tham_so({"mat_na": [dict(mn, an=1)]}))
+    assert np.array_equal(an, goc)
+
+
+@kiem("Tự động = nút Áp dụng: ra thông số cụ thể, ảnh gần kết quả tự động của lõi hơn")
+def _():
+    lr.mo_anh(0)
+    r = lr.tu_dong_ap({}, "tat_ca")
+    assert r["ok"] and "nhiet_do_k" in r["gia_tri"] and r["gia_tri"]["do_tuoi"] == 10, r
+    assert r["sai_so"][1] < r["sai_so"][0] * 0.6, r
+    w = lr.tu_dong_ap({}, "wb")
+    assert set(w["gia_tri"]) == {"nhiet_do_k", "sac_thai"}
+
+
+@kiem("Ống hút cân bằng trắng: điểm bấm thành trung tính (a*, b* ≈ 0)")
+def _():
+    lr.mo_anh(0)
+    r = lr.ong_hut({}, 0.5, 0.5)
+    assert r["ok"], r
+    out = ca.chinh(ca.TT.xem.copy(), [], ca.doc_tham_so(r["gia_tri"]))
+    lab = cv2.cvtColor(out[280:320, 180:220].astype(np.float32) / 255, cv2.COLOR_BGR2LAB).mean(axis=(0, 1))
+    lab0 = cv2.cvtColor(ca.TT.xem[280:320, 180:220].astype(np.float32) / 255, cv2.COLOR_BGR2LAB).mean(axis=(0, 1))
+    assert abs(lab[1]) + abs(lab[2]) < 0.25 * (abs(lab0[1]) + abs(lab0[2])), (lab, lab0)
+
+
+@kiem("Thông số chụp (EXIF): ISO, khẩu, tốc độ, tiêu cự")
+def _():
+    from PIL import Image
+    f = os.path.join(TAM, "exif.jpg")
+    im = Image.new("RGB", (64, 48), (120, 120, 120))
+    ex = Image.Exif()
+    ex[0x0110] = "LUMIX S5"
+    ex.get_ifd(0x8769).update({0x8827: 800, 0x829D: 3.2, 0x829A: 1 / 160, 0x920A: 15.0})
+    im.save(f, exif=ex)
+    e = lr.lc.exif(f)
+    assert e.get("iso") == 800 and abs(e.get("khau", 0) - 3.2) < 0.01 and e.get("toc_do_chu") == "1/160 s", e
+    assert round(e.get("tieu_cu", 0)) == 15
+
+
+@kiem("Phối màu nhiều ảnh: thông số ghi vào phiên ảnh đích, màu gần ảnh chuẩn hơn")
+def _():
+    lr.mo_anh(0)
+    ts_chuan = {"nhiet_do_k": 3500, "phoi_sang": 0.4}
+    r = lr.phoi_mau_mot(2, "tong", ts_chuan)
+    assert r["ok"], r
+    ph = lr.doc_phien(lr.DA.tep[2])
+    assert ph["ts"]["nhiet_do_k"] == r["gia_tri"]["nhiet_do_k"]
+    nho_c = ca.thu_nho(ca.TT.xem, 400)
+    chuan = lr.lc.thong_ke(ca.chinh(nho_c, [], ca.doc_tham_so(ts_chuan)))
+    nho = ca.thu_nho(lr.doc_anh(lr.DA.tep[2]), 400)
+    truoc = lr.lc._kc_thong_ke(lr.lc.thong_ke(nho), chuan)
+    sau = lr.lc._kc_thong_ke(lr.lc.thong_ke(ca.chinh(nho, [], ca.doc_tham_so(ph["ts"]))), chuan)
+    assert sau < truoc * 0.5, (truoc, sau)
+    assert not lr.phoi_mau_mot(0, "tong", ts_chuan)["ok"]          # không phối chính ảnh chuẩn
+
+
+@kiem("Thư viện phong cách: ảnh minh hoạ mẫu đề xuất / cài sẵn trên ảnh đang mở")
+def _():
+    lr.mo_anh(0)
+    b = lr.xem_mau("goi_y", "den_trang", None)
+    img = cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR)
+    assert max(img.shape[:2]) == 220 and cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 1].mean() < 12
+    assert lr.xem_mau("goi_y", "khong_co", None) is None
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -232,7 +321,8 @@ def _():
     t = lr.trang()
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
-              'id="film"', 'id="tabs"', 'id="khungXem"'):
+              'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab"):
         assert k in t, k
 
 

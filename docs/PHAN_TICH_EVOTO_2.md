@@ -53,3 +53,19 @@
 3. #1 **Mặt nạ cục bộ** (Người / từng người / Phông nền / Cọ) với bộ thanh chỉnh riêng, tô đỏ vùng chọn.
 4. #6 Phối màu nhiều ảnh (tổng thể, phông nền) · #7 Thư viện phong cách có ảnh minh hoạ.
 5. #8 Mở nhiều bảng cạnh nhau.
+
+## Đã làm (30/10/2026)
+| # | Việc | Cách làm trong Loop Retouch | Kiểm chứng |
+|---|---|---|---|
+| 2 | Thông số chụp + RGB/Lab dưới con trỏ | `/exif` (ImageIO của macOS, đọc cả RAW; bổ sung từ Pillow) · số đo điểm tính trong giao diện từ ảnh đang xem | kiểm thử EXIF (JPEG tự tạo); RAW thật **chưa thử** |
+| 9 | Công tắc thời gian thực | Bật: xem nhanh 900 px liên tục khi kéo; Tắt (mặc định): luôn bản đầy đủ | thử trong trình duyệt |
+| 4 | 👁 / ↺ từng nhóm | `tat_nhom` trong thông số: nhóm tắt = về giá trị gốc cả khi xem lẫn khi xuất | kiểm thử tự động |
+| 5 | Tự động = nút Áp dụng | `lop_chinh.ap_dung_tu_dong`: dò giá trị thanh trượt sao cho ảnh giống chế độ Tự động của lõi (ảnh cưới thật: sai lệch 11,3 → 2,2) | kiểm thử + ảnh thật |
+| 3 | Ống hút + Như chụp / Tự động / Tuỳ chỉnh + đũa thần WB, đũa thần Tông | dò nhiệt độ + sắc thái để điểm bấm có a* = b* = 0; dùng được cả trong mặt nạ | kiểm thử + bấm thử |
+| 1 | Mặt nạ cục bộ | Người (tất cả / từng người theo ảnh khuôn mặt; phạm vi Cả người / Da / Tóc / Quần áo), Phông nền, Cọ tô (thêm / xoá, cỡ, độ cứng), đảo ngược, làm mềm viền, độ mạnh, ẩn, tô đỏ vùng chọn; mỗi mặt nạ có bộ thanh riêng | kiểm thử cọ; mặt nạ người / nền thử trên ảnh cưới thật |
+| 6 | Phối màu nhiều ảnh | Tổng thể: dò nhiệt độ, sắc thái, phơi sáng, tương phản, bão hoà theo thống kê Lab của ảnh chuẩn · Phông nền: tạo mặt nạ “Phối phông nền” | kiểm thử + 2 ảnh thật |
+| 7 | Thư viện phong cách có ảnh minh hoạ | Đề xuất (bộ thông số có sẵn) / Cài sẵn của tôi / Phong cách đã học, ảnh minh hoạ dựng trên ảnh đang mở | kiểm thử + trình duyệt |
+| 8 | Nhiều bảng cạnh nhau | bấm biểu tượng bên phải = mở thêm bảng xếp chồng (⌥ bấm = chỉ bảng đó), mỗi bảng có ↺ và ×, thu gọn được; phím E / M / A; thứ tự trên → dưới = thứ tự xử lý (Màu sắc → Mặt nạ) | trình duyệt |
+
+Hồi quy: không có mặt nạ / không tắt nhóm thì ảnh **y hệt** lõi (6/6 cài sẵn, chạy cả qua lớp mới).
+Chưa làm: Thú cưng (không cần), Tập tin cấu hình máy ảnh, Bộ lọc.

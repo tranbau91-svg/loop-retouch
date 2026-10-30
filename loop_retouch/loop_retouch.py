@@ -81,7 +81,28 @@ def _van_tay(img):
     return img.shape[:2], hashlib.sha1(nho.tobytes()).hexdigest()
 
 
-THU_TU_THE = ["Màu sắc", "Học màu", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
+# Nhóm "Cơ bản" tách thành Cân bằng trắng (ống hút, đũa thần) + Tông màu (đũa thần); chế độ Tự động kiểu công tắc
+# chỉ còn hiện khi ảnh cũ đang dùng nó (giờ Tự động là nút Áp dụng ra thông số cụ thể). Thêm thẻ Màu AI và Mặt nạ.
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] != "Màu sắc" or any(sec["title"] == "Cân bằng trắng" for sec in _tab["sections"]):
+        continue
+    _i = next(i for i, sec in enumerate(_tab["sections"]) if sec["title"] == "Cơ bản")
+    _it = {it.get("k") or it.get("id"): it for it in _tab["sections"][_i]["items"]}
+    _tab["sections"][_i:_i + 1] = [
+        {"title": "Cân bằng trắng", "items": [{"t": "chon_td", "k": "che_do"}, {"t": "wb"}, _it["nhiet_do_k"], _it["sac_thai"]]},
+        {"title": "Tông màu", "items": [{"t": "dua_tong"}] + [_it[k] for k in ("phoi_sang", "tuong_phan", "do_choi", "vung_sang",
+                                                                                "vung_toi", "mau_trang", "mau_den")]}]
+if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
+    ca.GIAO_DIEN.append({"tab": "Màu AI", "sections": [
+        {"title": "Công cụ màu sắc", "items": [{"t": "mau_ai_td"}]},
+        {"title": "Đồng bộ nhiều ảnh", "items": [{"t": "phoi_mau"}]},
+        {"title": "Thư viện phong cách", "items": [{"t": "thu_vien_pc"}]}]})
+    ca.GIAO_DIEN.append({"tab": "Mặt nạ", "sections": [{"title": "Mặt nạ cục bộ", "items": [{"t": "mat_na"}]}]})
+
+import lop_chinh as lc  # noqa: E402
+lc.lap_vao_loi()
+
+THU_TU_THE = ["Màu AI", "Màu sắc", "Mặt nạ", "Học màu", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 
 
@@ -118,6 +139,7 @@ def chinh_mo_rong(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
     """ca.chinh + bước phong cách đã học (chỉ khi người dùng chọn hồ sơ). GFPGAN chỉ chạy khi bật công tắc."""
     if not p.get("gfp_bat") and p.get("phuc_hoi"):
         p = dict(p, phuc_hoi=0)
+    lc.dat_mats(mats)              # mặt nạ cục bộ (người / phông nền) cần phân vùng của đúng ảnh này
     r = _chinh_goc(img, mats, p, goc_nghieng, tra_tom_tat)
     pid, muc = p.get("ls_phong_cach") or "", float(p.get("ls_muc") or 0)
     if not pid or muc <= 0:
@@ -421,7 +443,8 @@ def da_chinh(ph):
     if not ph or not isinstance(ph.get("ts"), dict):
         return False
     p = ca.doc_tham_so(ph["ts"])
-    return any(p[k] != ca.MAC_DINH[k] for k in ca.MAC_DINH if k != "nhom") or bool(p.get("nhom"))
+    return (any(p[k] != ca.MAC_DINH[k] for k in ca.MAC_DINH if k != "nhom") or bool(p.get("nhom"))
+            or bool(p.get("mat_na")))
 
 
 # ===================== mở ảnh (nhanh) =====================
@@ -498,6 +521,171 @@ def xem_nhanh(p):
     except Exception:
         pass
     return ca.jpg(out, 85), tom
+
+
+# ===================== lớp chỉnh: tự động -> thông số, ống hút, mặt nạ, phối màu, thư viện phong cách =====================
+def anh_xem_nho(canh):
+    with TT.khoa:
+        if TT.xem is None:
+            return None, []
+        src = ca.thu_nho(TT.xem, canh)
+        return src, ca.mats_cho(src)
+
+
+def tu_dong_ap(ts, nhom):
+    nho, _ = anh_xem_nho(320)
+    if nho is None:
+        return {"ok": False, "loi": "Chưa mở ảnh"}
+    gt, e0, e = lc.ap_dung_tu_dong(nho, ca.doc_tham_so(ts), nhom)
+    return {"ok": True, "gia_tri": gt, "sai_so": [e0, e]}
+
+
+def ong_hut(ts, x, y, mn_id=None):
+    nho, mats = anh_xem_nho(640)
+    if nho is None:
+        return {"ok": False, "loi": "Chưa mở ảnh"}
+    p = ca.doc_tham_so(ts)
+    if mn_id:
+        m = next((m for m in p.get("mat_na") or [] if m["id"] == mn_id), None)
+        if m is None:
+            return {"ok": False, "loi": "Không thấy mặt nạ"}
+        nen = lc._mau_sac_goc(nho, p)[0]
+        gt, ghi = lc.ong_hut_trang(nho, lc._doc_goc(m["ts"]), x, y, nen=nen)
+    else:
+        gt, ghi = lc.ong_hut_trang(nho, p, x, y)
+    return {"ok": gt is not None, "gia_tri": gt, "ghi": ghi, "loi": None if gt else ghi}
+
+
+_EXIF = OrderedDict()
+
+
+def exif_dang_mo():
+    duong = getattr(TT, "duong", None)
+    if not duong:
+        return {}
+    if duong not in _EXIF:
+        kq = lc.exif(duong)
+        kq["raw"] = os.path.splitext(duong)[1].lower() in DUOI_RAW
+        kq["duoi"] = os.path.splitext(duong)[1][1:].upper()
+        _EXIF[duong] = kq
+        while len(_EXIF) > 200:
+            _EXIF.popitem(last=False)
+    return _EXIF[duong]
+
+
+def anh_mat(k):
+    """Ảnh nhỏ khuôn mặt thứ k (để chọn đúng người cho mặt nạ)."""
+    with TT.khoa:
+        if TT.goc is None or not (0 <= k < len(TT.mats)):
+            return None
+        x, y, w, h = TT.mats[k]["box"]
+        H, W = TT.goc.shape[:2]
+        c = max(w, h) * 1.7
+        cx, cy = x + w / 2, y + h / 2
+        x0, y0 = int(max(0, cx - c / 2)), int(max(0, cy - c / 2))
+        crop = TT.goc[y0:int(min(H, cy + c / 2)), x0:int(min(W, cx + c / 2))]
+        if crop.size == 0:
+            return None
+        return ca.jpg(ca.thu_nho(crop, 120), 85)
+
+
+def lop_do(m):
+    ds = lc.lam_sach_mat_na([m])
+    if not ds:
+        return None, 0
+    with TT.khoa:
+        if TT.xem is None:
+            return None, 0
+        H, W = TT.xem.shape[:2]
+        mats = ca.mats_cho(TT.xem)
+    return lc.lop_do_png(ds[0], mats, W, H)
+
+
+def phoi_mau_mot(i, kieu, ts_chuan):
+    """Phối màu ảnh i theo ảnh đang mở (ảnh chuẩn). kieu: 'tong' (cả ảnh) hoặc 'nen' (chỉ phông nền).
+    Kết quả là thông số (tổng thể) hoặc một mặt nạ 'Phối phông nền' trong phiên chỉnh của ảnh i – chỉnh tiếp được."""
+    duong = tep_i(i)
+    if not duong or duong == getattr(TT, "duong", None):
+        return {"ok": False, "loi": "Bỏ qua ảnh chuẩn"}
+    nho_c, mats_c = anh_xem_nho(400)
+    if nho_c is None:
+        return {"ok": False, "loi": "Chưa mở ảnh chuẩn"}
+    lc.dat_mats(mats_c)
+    ra_c = lc.mau_sac_lop(nho_c, ca.doc_tham_so(ts_chuan))[0]
+    img = doc_anh(duong)
+    nho = ca.thu_nho(img, 400)
+    ph = doc_phien(duong) or {}
+    ts = dict(ph.get("ts") or {})
+    p = ca.doc_tham_so(ts)
+    if kieu == "nen":
+        if not any(f.get("seg") is not None for f in mats_c):
+            return {"ok": False, "loi": "Ảnh chuẩn chưa nhận diện được người để tách phông nền"}
+        H, W = nho_c.shape[:2]
+        chuan = lc.thong_ke(ra_c, 1.0 - lc._mat_na_nguoi(mats_c, W, H, lc.PHAM_VI["ca"]))
+        if chuan is None:
+            return {"ok": False, "loi": "Ảnh chuẩn có quá ít phông nền"}
+        mats, _ = phan_tich_co_dem(duong)
+        gt, ghi = lc.phoi_phong_nen(nho, p, ca.doi_ty_le(mats, max(nho.shape[:2]) / max(img.shape[:2])), chuan)
+        if gt is None:
+            return {"ok": False, "loi": ghi}
+        ds = [m for m in (ts.get("mat_na") or []) if m.get("id") != "phoi_nen"]
+        ds.append({"id": "phoi_nen", "ten": "Phối phông nền", "loai": "nen", "pham_vi": "ca", "mem": 30, "muc": 100,
+                   "co": [], "ts": gt})
+        ts["mat_na"] = ds
+        e = ghi
+    else:
+        lc.dat_mats([])
+        gt, e0, e = lc.phoi_tong_the(nho, p, lc.thong_ke(ra_c))
+        ts.update(gt)
+    luu_phien(duong, ts, ph.get("cs"))
+    return {"ok": True, "gia_tri": gt, "sai_so": e}
+
+
+# Mẫu phong cách đề xuất: chỉ là bộ thông số (không phải AI) – xem trước ngay trên ảnh đang mở.
+GOI_Y = [
+    {"id": "trung_tinh", "ten": "Trung tính sạch", "nhom": "Nhẹ nhàng",
+     "ts": {"tuong_phan": 8, "vung_sang": -15, "vung_toi": 12, "do_tuoi": 8}},
+    {"id": "tuoi_sang", "ten": "Tươi sáng", "nhom": "Nhẹ nhàng",
+     "ts": {"phoi_sang": 0.15, "do_choi": 10, "vung_toi": 15, "do_tuoi": 20, "bao_hoa": 4, "tuong_phan": 5}},
+    {"id": "pastel", "ten": "Mềm mại pastel", "nhom": "Nhẹ nhàng",
+     "ts": {"tuong_phan": -15, "do_choi": 12, "bao_hoa": -10, "khu_suong": -8, "vung_toi": 20}},
+    {"id": "am_ap", "ten": "Ấm áp", "nhom": "Màu sắc",
+     "ts": {"nhiet_do_k": 5600, "sac_thai": 4, "do_tuoi": 10, "vung_sang": -10}},
+    {"id": "trong_treo", "ten": "Trong trẻo", "nhom": "Màu sắc",
+     "ts": {"nhiet_do_k": 4650, "do_choi": 8, "vung_sang": -10, "mau_trang": 10, "do_tuoi": 5}},
+    {"id": "dien_anh", "ten": "Điện ảnh nhẹ", "nhom": "Màu sắc",
+     "ts": {"tuong_phan": 15, "bao_hoa": -12, "cg_toi_h": 200, "cg_toi_s": 20, "cg_sang_h": 35, "cg_sang_s": 15, "mau_den": 10}},
+    {"id": "den_trang", "ten": "Đen trắng", "nhom": "Đơn sắc", "ts": {"bao_hoa": -100, "tuong_phan": 15}},
+]
+_MAU_NHO = OrderedDict()
+
+
+def xem_mau(kieu, ten, ts):
+    """Ảnh minh hoạ nhỏ: ảnh đang mở + một mẫu (đề xuất / cài sẵn / phong cách đã học)."""
+    nho, _ = anh_xem_nho(220)
+    if nho is None:
+        return None
+    khoa = (getattr(TT, "duong", ""), kieu, ten)
+    if khoa in _MAU_NHO:
+        return _MAU_NHO[khoa]
+    lc.dat_mats([])
+    if kieu == "goi_y":
+        g = next((g for g in GOI_Y if g["id"] == ten), None)
+        if g is None:
+            return None
+        out = lc.mau_sac_lop(nho, ca.doc_tham_so(g["ts"]))[0]
+    elif kieu == "cs":
+        d = doc_json(os.path.join(ca.THU_MUC_CONG_THUC, os.path.basename(ten) + ".json"))
+        if d is None:
+            return None
+        out = lc.mau_sac_lop(nho, ca.doc_tham_so(d))[0]
+    else:
+        out = ap_phong_cach(nho, ten, 0.8, goc=nho)
+    b = ca.jpg(out, 82)
+    _MAU_NHO[khoa] = b
+    while len(_MAU_NHO) > 300:
+        _MAU_NHO.popitem(last=False)
+    return b
 
 
 # ===================== cài sẵn: xoá vào thùng rác, khôi phục được =====================
@@ -663,6 +851,18 @@ class XuLy(ca.XuLy):
                     d = thong_tin_mo()
                     d["xong"] = ket_qua_phan_tich(getattr(TT, "duong", "")) is not None
                 return self.gui_json(d)
+            if u.path == "/khoa_nhom":
+                return self.gui_json(lc.khoa_nhom())
+            if u.path == "/exif":
+                return self.gui_json(exif_dang_mo())
+            if u.path == "/mat_na/mat":
+                b = anh_mat(int(q.get("k", ["-1"])[0]))
+                return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
+            if u.path == "/goi_y":
+                return self.gui_json({"ds": [{k: g[k] for k in ("id", "ten", "nhom")} for g in GOI_Y]})
+            if u.path == "/goi_y_ts":
+                g = next((g for g in GOI_Y if g["id"] == q.get("id", [""])[0]), None)
+                return self.gui_json({"ok": bool(g), "ts": g["ts"] if g else {}})
             if u.path == "/cs_da_xoa":
                 return self.gui_json({"ds": ds_cai_san_da_xoa()})
             if u.path == "/tien_do":
@@ -711,6 +911,31 @@ class XuLy(ca.XuLy):
                     return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
                 self._than_cache = json.dumps(d).encode()
                 return super().do_POST()
+            if self.path == "/tu_dong_ap":
+                d = self.doc_d()
+                return self.gui_json(tu_dong_ap(d.get("ts") or {}, d.get("nhom") if d.get("nhom") in ("wb", "tong") else "tat_ca"))
+            if self.path == "/ong_hut":
+                d = self.doc_d()
+                return self.gui_json(ong_hut(d.get("ts") or {}, float(d["x"]), float(d["y"]), d.get("mn")))
+            if self.path == "/mat_na/anh":
+                b, phu = lop_do(self.doc_d().get("m") or {})
+                if b is None:
+                    return self.gui(404, b"", "text/plain")
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Phu", f"{phu:.4f}")
+                self.end_headers()
+                self.wfile.write(b)
+                return
+            if self.path == "/phoi_mau":
+                d = self.doc_d()
+                return self.gui_json(phoi_mau_mot(int(d["i"]), "nen" if d.get("kieu") == "nen" else "tong", d.get("ts") or {}))
+            if self.path == "/xem_mau":
+                d = self.doc_d()
+                b = xem_mau(d.get("kieu"), str(d.get("ten") or ""), d.get("ts"))
+                return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
             if self.path == "/du_an/tao":
                 d = self.doc_d()
                 da = tao_du_an(d.get("ten"), d.get("duong") or None, d.get("nhom"))
