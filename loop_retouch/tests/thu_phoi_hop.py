@@ -3,6 +3,7 @@
 học (NaN) và sai kích thước.   python loop_retouch/tests/thu_phoi_hop.py [số tổ hợp]
 Cần ảnh 'ANH CHINH THU/P1064540_074030_KHACH.jpg' (không có thì bỏ qua)."""
 import os,sys,time,tempfile,json,traceback,random
+os.environ.setdefault("GLOG_minloglevel","2"); os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL","3"); os.environ.setdefault("OPENCV_LOG_LEVEL","ERROR")
 GOC=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(GOC); os.environ["LOOP_RETOUCH_DU_LIEU"]=tempfile.mkdtemp(); sys.path.insert(0,GOC)
 if not os.path.exists("ANH CHINH THU/P1064540_074030_KHACH.jpg"):
@@ -74,4 +75,5 @@ for n in range(N):
         loi.append((n,[f"{type(e).__name__}: {e}"],traceback.format_exc(limit=4)))
 print(f"{N} tổ hợp · lỗi {len(loi)} · thời gian tb {np.mean(tg):.2f}s, chậm nhất {max(tg):.2f}s")
 for l in loi[:8]: print("LỖI",l[0],l[1]); print(l[2] if isinstance(l[2],str) else ", ".join(l[2])[:300])
-sys.exit(1 if loi else 0)
+sys.stdout.flush()
+os._exit(1 if loi else 0)      # thoát ngay: bỏ qua lời báo dọn dẹp vô hại của MediaPipe khi Python tắt
