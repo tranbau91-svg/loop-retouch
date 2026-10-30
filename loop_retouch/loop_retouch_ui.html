@@ -202,6 +202,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 #menuXuat .mx{display:flex;gap:10px;align-items:flex-start;padding:8px 10px}#menuXuat .mx i{font-style:normal;font-size:9px;font-weight:800;border:1px solid #fff6;border-radius:3px;padding:1px 3px;margin-top:3px;min-width:30px;text-align:center}
 #menuXuat .mx b{display:block;font-weight:600}#menuXuat .mx small{display:block;color:var(--phu);font-size:11.5px;margin-top:2px}#menuXuat .mx .bo{margin-left:auto;color:var(--phu);padding:0 4px}
 #menuXuat hr{border:0;border-top:1px solid var(--vien);margin:4px 0}
+.doan.luoi3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.doan.luoi3 button{white-space:nowrap;padding:6px 2px}
 #menuAnh{min-width:270px;padding:5px}#menuAnh hr{border:0;border-top:1px solid var(--vien);margin:4px 0}
 #menuAnh .dau{padding:6px 10px;color:var(--phu);font-size:12px;cursor:default}#menuAnh .dau:hover{background:none}
 #menuAnh .mx{display:flex;gap:10px;padding:7px 10px}#menuAnh .mx .bo{margin-left:auto;color:var(--phu);font-size:12px}
@@ -1333,6 +1334,16 @@ const _chonCS3=chonCS;chonCS=async function(i){const c=CS[i];if(!c)return;
  const v=await hoiApMau(c.ten,base);if(!v)return;await _chonCS3(i);await apMucHoi(v,"Mức thích ứng “"+c.ten+"”")};
 const _apMauPC3=apMauPC;apMauPC=async function(i){const x=TVPC.ds[i];if(!x||!dangXem)return;if(x.kieu=="cs")return _apMauPC3(i);
  const v=await hoiApMau(x.nhan||x.ten,null);if(!v)return;await _apMauPC3(i);await apMucHoi(v,"Giữ chi tiết “"+(x.nhan||x.ten)+"”")};
+/* Tạo khối 3D theo đối tượng (nút "AI theo đối tượng" ở thẻ Da): cô dâu mềm mại sáng, chú rể / nam nam tính,
+   người lớn tuổi chủ yếu làm đều (không đắp contour), trẻ em gần như không tạo khối */
+Object.entries({co_dau:{khoi_kieu:4,khoi_ai:30,khoi_deu:35,khoi_sang_ai:45,khoi_toi_ai:25},
+ chu_re:{khoi_kieu:5,khoi_ai:40,khoi_deu:30,khoi_sang_ai:20,khoi_toi_ai:40},
+ nu:{khoi_kieu:0,khoi_ai:25,khoi_deu:30,khoi_sang_ai:30,khoi_toi_ai:20},
+ nam:{khoi_kieu:5,khoi_ai:30,khoi_deu:25,khoi_sang_ai:15,khoi_toi_ai:30},
+ tre_em:{khoi_deu:15},
+ nu_lon:{khoi_kieu:4,khoi_ai:10,khoi_deu:40,khoi_sang_ai:15,khoi_toi_ai:5},
+ nam_lon:{khoi_kieu:5,khoi_ai:15,khoi_deu:35,khoi_sang_ai:5,khoi_toi_ai:10}}).forEach(([g,v])=>{if(HO_SO_DA[g])Object.assign(HO_SO_DA[g],v)});
+VE_RIENG.khoi_kieu=it=>{const v=Math.round(layGT(it.k)||0);return `<div class="tt"><label>${it.nhan}</label><div class="doan luoi3">${it.chon.map((c,i)=>`<button class="${v==i?'chon':''}" onclick="doi('${it.k}',${i},1);veThan()">${c}</button>`).join("")}</div></div>`};
 VE_RIENG.hoi_ap_mau=()=>`<label class="luaPham" style="margin-top:8px"><input type="checkbox" ${HOI_MAU.hoi?"checked":""} onchange="HOI_MAU.hoi=this.checked;luuHoiMau()">Hỏi mức thích ứng & giữ chi tiết mỗi khi áp màu</label>`;
 
 /* ---------- Khởi động ---------- */

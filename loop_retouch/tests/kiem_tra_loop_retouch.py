@@ -710,6 +710,30 @@ def _():
     assert gct.giu(tb, tb.copy(), 0.6, 0.4) is not None and np.array_equal(gct.giu(tb, tb.copy(), 0.6, 0.4), tb)
 
 
+@kiem("Tạo khối 3D: đọc lưới mặt chuẩn, khớp 3D đúng hướng mặt quay, khối không đổi độ sáng chung")
+def _():
+    tk = lr.tk
+    V, T, (ZS, ZT) = tk.luoi_mat(ca.THU_MUC_GOC)
+    assert V.shape == (468, 3) and T.shape == (898, 3) and set(ZS) >= {"song_mui", "go_ma"} and len(tk.VUNG_TOI["ham"]) > 5
+    # mặt chuẩn quay 25° sang phải, chiếu lên ảnh (y xuống) -> khớp phải lấy lại pháp tuyến của mặt đã quay
+    g = np.radians(25)
+    R = np.array([[np.cos(g), 0, np.sin(g)], [0, 1, 0], [-np.sin(g), 0, np.cos(g)]])
+    Vr = V @ R.T
+    lm = np.c_[300 + Vr[:, 0] * 20, 300 - Vr[:, 1] * 20].astype(np.float32)
+    _, n = tk.dung_3d(lm, V, T)
+    _, n0 = tk.dung_3d(np.c_[300 + V[:, 0] * 20, 300 - V[:, 1] * 20], V, T)
+    assert float(np.median(np.sum(n * (n0 @ R.T), 1))) > 0.97
+    # mặt da đều màu: khối 3D chỉ phân bố lại sáng tối (trung bình ~0), không có tham số thì ảnh giữ nguyên
+    img = np.full((600, 600, 3), (120, 150, 190), np.uint8)
+    f = {"box": [150, 130, 300, 360], "lm": lm}
+    mk = lambda W, H: np.pad(np.ones((360, 260), np.float32), ((140, 100), (170, 170)))
+    assert tk.ap(img, [f], ca.doc_tham_so({}), ca.tham_so_mat, mk, ca.THU_MUC_GOC) is img
+    out = tk.ap(img, [f], ca.doc_tham_so({"khoi_ai": 100}), ca.tham_so_mat, mk, ca.THU_MUC_GOC)
+    L0, L1 = (cv2.cvtColor(x, cv2.COLOR_BGR2LAB)[..., 0].astype(float) for x in (img, out))
+    vung = mk(600, 600) > 0
+    assert np.abs(L1 - L0)[vung].max() > 3 and abs((L1 - L0)[vung].mean()) < 1.0
+
+
 @kiem("Giao diện: trang ghép đủ JS & CSS của lõi và phần mở rộng")
 def _():
     t = lr.trang()

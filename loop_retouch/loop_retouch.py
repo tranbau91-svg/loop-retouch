@@ -152,6 +152,14 @@ for _k, _md in dai.THANH:
         ca.K_MAT.append(_k)
 ca.KHONG_NHAN_TONG.update(dai.KHONG_NHAN)
 ca._K_KHONG_PHAI_MAU.update(dai.KHOA)        # thông số da không phải bước màu tổng thể
+# ----- Tạo khối 3D AI (lưới mặt chuẩn MediaPipe: Sculpt / Even / Highlight / Contour 6 kiểu) – theo nhóm người -----
+import tao_khoi_ai as tk  # noqa: E402
+for _k, _md in tk.THANH:
+    ca.MAC_DINH.setdefault(_k, _md)
+    if _k not in ca.K_MAT:
+        ca.K_MAT.append(_k)
+    ca._K_KHONG_PHAI_MAU.add(_k)
+ca.KHONG_NHAN_TONG.update(tk.KHONG_NHAN)
 for _tab in ca.GIAO_DIEN:
     if _tab["tab"] == "Da" and not any(sec["title"] == "Màu da" for sec in _tab["sections"]):
         _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
@@ -178,7 +186,18 @@ for _tab in ca.GIAO_DIEN:
                                     "Nền tối → da sáng hơn nền; nền sảnh trắng → giữ da ở mức đẹp, không đuổi theo nền."},
                 ca._s("da_sang_nen", "AI sáng da theo nền", 0, 100, 0),
                 {"t": "bat", "k": "ha_nen", "nhan": "Hạ nhẹ nền khi nền sáng hơn da nhiều (tách lớp)", "md": 0}]},
-            {"title": "Tạo khối", "items": [_cu["khoi_sang"], _cu["khoi_toi"]]},
+            {"title": "Tạo khối 3D (AI)", "items": [
+                {"t": "ghi", "text": "Dựng lưới mặt 3D theo đúng tư thế từng người, đo hướng đèn thật trên mặt. Khối 3D: "
+                                    "thêm chiều sâu theo hướng đèn (kéo âm để dịu bóng). Làm đều: xoá mảng loang sáng tối "
+                                    "mà vẫn giữ khối. Highlight / Contour: vùng trang điểm theo kiểu, luôn đúng giải phẫu "
+                                    "dù mặt quay. Chỉ chỉnh sáng tối, giữ nguyên vân da."},
+                {"t": "khoi_kieu", "k": "khoi_kieu", "nhan": "Kiểu tạo khối", "chon": tk.KIEU, "md": 0},
+                ca._s("khoi_ai", "Khối 3D theo ánh sáng (Sculpt)", -100, 100, 0, lm=True),
+                ca._s("khoi_deu", "Làm đều sáng tối (Even)", 0, 100, 0, lm=True),
+                ca._s("khoi_sang_ai", "Highlight (trán, sống mũi, gò má, cằm)", 0, 100, 0, lm=True),
+                ca._s("khoi_toi_ai", "Contour (hõm má, viền hàm, thái dương, cánh mũi)", 0, 100, 0, lm=True),
+                ca._s("khoi_huong", "Hướng sáng (0 = tự nhận theo ảnh; âm = trái, dương = phải)", -100, 100, 0, lm=True)]},
+            {"title": "Tạo khối (kiểu cũ)", "items": [_cu["khoi_sang"], _cu["khoi_toi"]]},
             {"title": "Kiểu cũ (giữ cho cài sẵn cũ)", "items": [
                 dict(_cu["dong_bo_da"], nhan="Đồng bộ tông da mặt (cũ)"),
                 {"t": "ghi", "text": "Thanh này trùng việc với “AI đồng bộ màu da nhiều người” ở trên (bản mới chính xác hơn, "
@@ -247,7 +266,12 @@ _da_mau_mat_goc = ca.da_va_mau_mat
 
 def da_va_mau_mat_mo_rong(out, mats, p):
     lc._TL.truoc_da = out.copy() if p.get("giu_sang") else None     # ảnh trước các bước da (giữ vùng sáng lượt 2)
-    return _da_mau_mat_goc(out, mats, p)
+    out = _da_mau_mat_goc(out, mats, p)
+    try:
+        return tk.ap(out, mats, p, ca.tham_so_mat, lambda W, H: _da_mat(mats, W, H), ca.THU_MUC_GOC)
+    except Exception as e:
+        da._LOI["khoi"] = str(e)
+        return out
 
 
 ca.toc_va_da_than = toc_va_da_mo_rong
