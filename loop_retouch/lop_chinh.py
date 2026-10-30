@@ -118,6 +118,8 @@ def doc_tham_so_mo_rong(d):
         p["mat_na"] = mn
     if d.get("cat_bo_qua"):
         p["cat_bo_qua"] = 1
+    if d.get("xem_goc_hinh"):          # đang tô / bấm trên ảnh: xem đúng hình học ảnh gốc (không cắt, xoay, uốn dáng)
+        p["xem_goc_hinh"] = 1
     xoa = xtm.lam_sach(d.get("xoa"))
     if xoa:
         p["xoa"] = xoa
@@ -234,10 +236,20 @@ def mau_sac_lop(img, p):
     return out, tt
 
 
+_lut_goc = ca._ap_lut3d
+
+
+def _ap_lut3d_an_toan(f, lut, muc):
+    """Độ mạnh mẫu > 100% làm bảng màu ngoại suy ra vài giá trị âm -> lũy thừa 2,2 sinh NaN (điểm ảnh hỏng).
+    Chặn giá trị âm; với độ mạnh ≤ 100% kết quả y hệt lõi."""
+    return np.maximum(_lut_goc(f, lut, muc), 0)
+
+
 def lap_vao_loi():
     """Gắn các lớp vào lõi (gọi một lần lúc khởi động)."""
     ca.doc_tham_so = doc_tham_so_mo_rong
     ca.mau_sac = mau_sac_lop
+    ca._ap_lut3d = _ap_lut3d_an_toan
 
 
 def dat_mats(mats, goc=None):

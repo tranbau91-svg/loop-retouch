@@ -450,8 +450,9 @@ function luuPhien(){if(dangI<0)return;clearTimeout(luuHen);const i=dangI,t=sao(t
  luuHen=setTimeout(async()=>{await goi("/phien",{i,ts:t,cs:c});const a=BO.ds[i];if(a){const da=JSON.stringify(t)!==JSON.stringify(MD);if(a.da_chinh!==da){a.da_chinh=da;veFilm()}}},300)}
 $("nHoan").onclick=hoanTac;$("nLai").onclick=lamLai;
 /* áp cài sẵn: giữ nguyên mặt nạ cục bộ và các nhóm đang tắt của ảnh (cài sẵn chỉ thay thông số) */
-const _chonCS=chonCS;chonCS=async function(i){const mn=ts.mat_na,tn=ts.tat_nhom;await _chonCS(i);
- if(mn&&mn.length)ts.mat_na=mn;if(tn&&tn.length)ts.tat_nhom=tn;if(mn||tn){veThan();capNhat()}clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)};
+const _chonCS=chonCS;chonCS=async function(i){const mn=ts.mat_na,tn=ts.tat_nhom,xo=ts.xoa;await _chonCS(i);
+ if(mn&&mn.length)ts.mat_na=mn;else delete ts.mat_na;if(xo&&xo.length)ts.xoa=xo;else delete ts.xoa;if(tn&&tn.length)ts.tat_nhom=tn;
+ if(csChon&&csChon.base){delete csChon.base.xoa;delete csChon.base.mat_na}veThan();capNhat();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)};
 const _apMucDo=apMucDo;apMucDo=function(b,a,c){const t=_apMucDo(b,a,c);if(ts.mat_na)t.mat_na=ts.mat_na;if(ts.tat_nhom)t.tat_nhom=ts.tat_nhom;return t};
 const _boCaiSan=boCaiSan;boCaiSan=function(){_boCaiSan();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)};
 
@@ -611,7 +612,9 @@ $("nTuDong").onclick=()=>apTuDong("tat_ca");
 $("nDongBo").onclick=async()=>{if(dangI<0)return;
  const ds=await chonPham("Đồng bộ thiết lập","Áp <b>toàn bộ</b> thiết lập của ảnh đang mở (màu, mặt nạ, da, xoá…) – thiết lập cũ của các ảnh được áp sẽ bị thay.",true);
  if(!ds||!ds.length)return;
- const j=await goi("/dong_bo",{ds,ts,cs:csChon?csChon.ten:null});ds.forEach(i=>{const a=BO.ds[i];if(a)a.da_chinh=true});veFilm();thongBao(`Đã đồng bộ ${j.so_anh} ảnh`)};
+ const t=sao(ts);delete t.xoa;if(t.mat_na){t.mat_na=t.mat_na.filter(m=>m.loai=="nguoi"||m.loai=="nen").map(m=>Object.assign(m,{co:[]}));if(!t.mat_na.length)delete t.mat_na}
+ const j=await goi("/dong_bo",{ds,ts:t,cs:csChon?csChon.ten:null});ds.forEach(i=>{const a=BO.ds[i];if(a)a.da_chinh=true});veFilm();
+ thongBao(`Đã đồng bộ ${j.so_anh} ảnh (không mang theo nét xoá, cọ tô và mặt nạ từng người – những thứ đó riêng từng ảnh)`,4000)};
 
 /* ---------- Xuất ảnh: hộp thoại tuỳ chọn ---------- */
 /* ---------- Xuất ảnh: menu cài sẵn (như Evoto) + xuất tuỳ chỉnh ---------- */
@@ -974,8 +977,15 @@ let caiCL=localStorage.getItem("lr_cl")||"tu",clCu=0,henCL=null;
 function mucCL(){if(caiCL!="tu")return +caiCL;
  if(["xoa","co","hut","hutDa"].includes(cuDang)||["Da","Khuôn mặt","Mắt & Răng","Chi tiết"].includes(BANG_HD)||phanTram()>=60)return 3;
  return cheDo=="thu_vien"?1:2}
-function kiemCL(){try{clearTimeout(henCL);henCL=setTimeout(()=>{if(dangXem&&clCu&&mucCL()!==clCu){clearTimeout(hen);taiXem()}},250)}catch(e){}}
-const _fetch=window.fetch;window.fetch=function(u,o){if(u==="/xem"&&o&&o.body){try{const b=JSON.parse(o.body);if(dangCat())b.cat_bo_qua=1;
+function kiemCL(){try{kiemGocHinh();clearTimeout(henCL);henCL=setTimeout(()=>{if(dangXem&&clCu&&mucCL()!==clCu){clearTimeout(hen);taiXem()}},250)}catch(e){}}
+/* Đang tô / bấm lên ảnh (cọ mặt nạ, cọ xoá, ống hút, chọn người, gán khuôn mặt): nét tô tính theo ẢNH GỐC, nên tạm
+   hiện ảnh chưa cắt / xoay / lật / uốn dáng để nét tô rơi đúng chỗ. */
+function canGocHinh(){return dangXem&&(["xoa","co","hut"].includes(cuDang)||(BANG_HD=="Mặt nạ"&&!!mnChon)||BANG_HD=="Nhận diện")}
+function coHinhHoc(){return +ts.cat_w>0||+ts.xoay||+ts.xoay90||+ts.lat_ngang||+ts.lat_doc||(+ts.phong||100)!=100||da_dangUon()}
+function da_dangUon(){return ["ai_dang","lam_thon","chieu_cao","eo_t","eo_p","dau","co_dai","thon_tay","keo_chan","thon_nguoi"].some(k=>+ts[k])||!!(ts.nhom&&Object.keys(ts.nhom).length)}
+let gocHinhCu=false;
+function kiemGocHinh(){const g=canGocHinh()&&coHinhHoc();if(g!==gocHinhCu){gocHinhCu=g;$("dang").textContent=g?"Xem ảnh chưa cắt / xoay để tô chính xác":"";daVua=true;if(dangXem){clearTimeout(hen);hen=setTimeout(taiXem,60)}}}
+const _fetch=window.fetch;window.fetch=function(u,o){if(u==="/xem"&&o&&o.body){try{const b=JSON.parse(o.body);if(dangCat())b.cat_bo_qua=1;if(canGocHinh())b.xem_goc_hinh=1;
  b.chat_luong=mucCL();if(!b.nhanh&&!b.lon)clCu=b.chat_luong;o=Object.assign({},o,{body:JSON.stringify(b)})}catch(e){}}return _fetch(u,o)};
 $("chonCL").value=caiCL;$("chonCL").onchange=e=>{caiCL=e.target.value;try{localStorage.setItem("lr_cl",caiCL)}catch(_){}
  thongBao({tu:"Tự động: nét nhất khi soi da, mặt, mắt, độ nét, xoá, phóng to; vừa khi chỉnh màu, cắt",1:"Thấp: nhanh nhất – duyệt ảnh, chỉnh màu sơ bộ",2:"Vừa: cân bằng tốc độ và độ nét",3:"Cao nhất: soi chi tiết, kiểm tra trước khi xuất"}[caiCL],4000);

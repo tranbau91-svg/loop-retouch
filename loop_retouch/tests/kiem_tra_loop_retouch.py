@@ -581,6 +581,23 @@ def _():
         assert k in t, k
 
 
+@kiem("Phối hợp nhiều chức năng: mẫu màu >100% không sinh điểm hỏng (NaN); xem hình học gốc khi tô bỏ qua cắt / xoay / uốn")
+def _():
+    import warnings
+    img = cv2.imread(os.path.join(TM, "IMG_000.jpg"))
+    cube = [f for f in os.listdir(ca.THU_MUC_CONG_THUC) if f.endswith(".cube")]
+    if cube:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            out, _ = ca.mau_sac(img, ca.doc_tham_so({"lut": cube[0], "hoc_muc": 200, "nhiet_do_k": 6500, "phoi_sang": 0.5}))
+        assert out.dtype == np.uint8
+    p = {"cat_w": 0.5, "cat_h": 0.5, "xoay90": 1, "xoay": 10, "lat_ngang": 1}
+    assert ca.chinh(img.copy(), [], ca.doc_tham_so(p)).shape[:2] != img.shape[:2]
+    assert ca.chinh(img.copy(), [], ca.doc_tham_so(dict(p, xem_goc_hinh=1))).shape[:2] == img.shape[:2]
+    t = lr.trang()
+    assert "canGocHinh" in t and "xem_goc_hinh" in t
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])

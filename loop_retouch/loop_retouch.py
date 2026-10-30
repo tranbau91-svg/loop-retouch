@@ -160,7 +160,7 @@ for _tab in ca.GIAO_DIEN:
                                                                                 "bong_mat", "da_than")]},
             {"title": "Kết cấu da", "items": [{"t": "da_kieu"}, _ds("do_bong", "Độ bóng"), _ds("ket_cau_van", "Kết cấu vân"),
                                               _ds("do_net_da", "Độ nét", 0), _ds("da_mem", "Mềm mượt (toả sáng nhẹ)", 0),
-                                              _cu["bong_dau"]]},
+                                              dict(_cu["bong_dau"], nhan="Giảm bóng dầu (vùng trán, mũi, cằm)")]},
             {"title": "Màu da", "items": [
                 _ds("dong_bo_nhieu", "AI đồng bộ màu da nhiều người", 0), _ds("deu_mat", "AI đồng nhất màu da mặt", 0),
                 _ds("da_than_theo_mat", "AI đồng nhất màu da cơ thể (theo màu mặt)", 0),
@@ -168,9 +168,13 @@ for _tab in ca.GIAO_DIEN:
                 _ds("da_am", "Độ ấm màu da", nen="linear-gradient(90deg,#3b3fb0,#8a8a8a,#e3cf3a)"),
                 _ds("da_tint", "Tông màu da", nen="linear-gradient(90deg,#3fbf5a,#8a8a8a,#b04fd9)"),
                 dict(_cu["sang_da"], nhan="Làm sáng da"), dict(_cu["hong_da"], nhan="Màu da hồng hào"),
-                _cu["dong_bo_da"], _cu["sang_mat"],
+                _cu["sang_mat"],
                 {"t": "bat", "k": "ram_nang", "nhan": "Xoá vết rám nắng", "md": 0}]},
-            {"title": "Tạo khối", "items": [_cu["khoi_sang"], _cu["khoi_toi"]]}]
+            {"title": "Tạo khối", "items": [_cu["khoi_sang"], _cu["khoi_toi"]]},
+            {"title": "Kiểu cũ (giữ cho cài sẵn cũ)", "items": [
+                dict(_cu["dong_bo_da"], nhan="Đồng bộ tông da mặt (cũ)"),
+                {"t": "ghi", "text": "Thanh này trùng việc với “AI đồng bộ màu da nhiều người” ở trên (bản mới chính xác hơn, "
+                                    "chỉnh cả da thân). Không nên bật cả hai cùng lúc."}]}]
 
 _toc_goc = ca.toc_va_da_than
 
@@ -249,6 +253,8 @@ _cat_goc = ca.cat_xoay
 def cat_xoay_mo_rong(out, p):
     """Lõi (góc xoay nhỏ, phóng, dịch) -> xoay 90° / lật -> cắt theo khung (toạ độ 0..1 của ảnh đã xoay).
     cat_bo_qua: lúc đang chỉnh khung cắt thì xem cả ảnh (khung vẽ chồng lên)."""
+    if p.get("xem_goc_hinh"):
+        return out
     out = _cat_goc(out, p)
     k = int(p.get("xoay90", 0) or 0) % 4
     if k:
@@ -400,6 +406,8 @@ _dang_goc = ca.dang_nguoi
 
 def dang_nguoi_mo_rong(out, mats, p):
     """Lõi (kéo chân / thon kiểu cũ) + dáng toàn thân theo khớp xương từng người."""
+    if p.get("xem_goc_hinh"):
+        return out
     out = _dang_goc(out, mats, p)
     try:
         return da.ap_dang(out, mats, p, ca.tham_so_mat, getattr(lc._TL, "goc", None), ca.nhom_cua_mat)
