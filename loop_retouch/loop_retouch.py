@@ -232,7 +232,7 @@ TI_LE_CAT = [("Ảnh gốc", 0), ("Tự do", -1), ("1:1", 1), ("4:5", 4 / 5), ("
              ("2:3 (4×6)", 2 / 3), ("3:2 (6×4)", 3 / 2), ("5:7 (13×18)", 5 / 7), ("7:5 (18×13)", 7 / 5),
              ("A4 dọc", 1 / 1.4142), ("A4 ngang", 1.4142), ("9:16", 9 / 16), ("16:9", 16 / 9)]
 for _k, _md in (("cat_tl", 0), ("cat_x", 0), ("cat_y", 0), ("cat_w", 0), ("cat_h", 0), ("xoay90", 0), ("lat_ngang", 0),
-                ("lat_doc", 0), ("cat_bc", 0), ("cat_xoan", 0)):
+                ("lat_doc", 0), ("cat_bc", 0), ("cat_xoan", 0), ("cat_rong", 0), ("cat_cao", 0)):
     ca.MAC_DINH.setdefault(_k, _md)
     ca._K_KHONG_PHAI_MAU.add(_k)
 for _tab in ca.GIAO_DIEN:
@@ -343,14 +343,19 @@ def tu_dong_cat(xem, mats, nghieng, ts, tc):
             nhan = np.ascontiguousarray(nh).astype(np.int32)
     i_tl = int(tc.get("ti_le", ts.get("cat_tl", 0)) or 0)
     i_tl = i_tl if 0 <= i_tl < len(TI_LE_CAT) else 0
-    kq = bc.tinh(anh, m2, tt2, da._khung_nguoi, TI_LE_CAT[i_tl][1], int(tc.get("quy_tac", 0)), int(tc.get("khung", 0)),
+    r = TI_LE_CAT[i_tl][1]
+    if float(tc.get("ti_le_r", 0) or 0) > 0:                   # tỉ lệ nhập tay (Rộng : Cao, đảo 5:7 <-> 7:5)
+        r = float(tc["ti_le_r"])
+    elif float(p.get("cat_rong", 0) or 0) > 0 and float(p.get("cat_cao", 0) or 0) > 0:
+        r = float(p["cat_rong"]) / float(p["cat_cao"])
+    kq = bc.tinh(anh, m2, tt2, da._khung_nguoi, r, int(tc.get("quy_tac", 0)), int(tc.get("khung", 0)),
                  int(tc.get("chu_the", 0)), nhan)
     if kq is None:
         return {"ok": False, "loi": "Không thấy người trong ảnh để bố cục"}
     x, y, w, h = kq["khung"]
     moi.update(cat_tl=i_tl if TI_LE_CAT[i_tl][1] != 0 else 0, cat_x=x, cat_y=y, cat_w=w, cat_h=h,
                cat_bc=kq["quy_tac"], cat_xoan=kq["xoan"])
-    if TI_LE_CAT[i_tl][1] == 0:          # "như ảnh gốc": vẫn cắt theo tỉ lệ ảnh, ghi thành tỉ lệ tự do
+    if r == 0 or TI_LE_CAT[i_tl][1] == 0:  # "như ảnh gốc": vẫn cắt theo tỉ lệ ảnh, ghi thành tỉ lệ tự do
         moi["cat_tl"] = 1
     return {"ok": True, "ts": moi, "giai_thich": kq["giai_thich"]}
 
@@ -844,40 +849,60 @@ def thong_tin_mo():
 _LON = {"khoa": None, "du_lieu": None}
 
 
-def xem_lon(p):
-    khoa = (TT.duong if hasattr(TT, "duong") else TT.ten, getattr(TT, "phien_ban", 0), json.dumps(p, sort_keys=True))
+# Mức chất lượng ảnh xem ở khung lớn: (cạnh dài khi vừa khung, cạnh dài khi phóng to (0 = cỡ gốc), chất lượng JPEG)
+CHAT_LUONG = {1: (1200, 2400, 80), 2: (1800, 4000, 90), 3: (2800, 0, 95)}
+_NGUON = OrderedDict()          # (ảnh, cạnh) -> ảnh gốc đã thu nhỏ (khỏi thu nhỏ ảnh 24 MP mỗi lần kéo thanh)
+
+
+def nguon_co(canh):
+    k = (getattr(TT, "duong", TT.ten), getattr(TT, "phien_ban", 0), canh)
+    if k not in _NGUON:
+        _NGUON[k] = ca.thu_nho(TT.goc, canh) if canh else TT.goc
+        while len(_NGUON) > 4:
+            _NGUON.popitem(last=False)
+    return _NGUON[k]
+
+
+def dung_xem(p, canh, q):
+    """Ảnh xem ở cạnh dài 'canh' (0 = cỡ gốc), có bộ đệm cho đúng thông số."""
+    khoa = ("co", getattr(TT, "duong", TT.ten), getattr(TT, "phien_ban", 0), canh, q, json.dumps(p, sort_keys=True, default=str))
     if _LON["khoa"] == khoa:
         return _LON["du_lieu"]
     with TT.khoa:
         if TT.goc is None:
             return None
-        src = ca.thu_nho(TT.goc, CANH_XEM_LON)
+        src = nguon_co(canh if canh and canh < max(TT.goc.shape[:2]) else 0)
         out = ca.chinh(src.copy(), ca.mats_cho(src), p, TT.nghieng)
     try:
         out = ca.xem_thu_in(out)
     except Exception:
         pass
-    du_lieu = ca.jpg(out, 90)
+    du_lieu = ca.jpg(out, q)
     _LON.update(khoa=khoa, du_lieu=du_lieu)
     return du_lieu
 
 
-def xem_cat(p):
+def xem_lon(p, cl=2):
+    canh, q = CHAT_LUONG[cl][1], CHAT_LUONG[cl][2]
+    return dung_xem(p, canh, q)
+
+
+def xem_cat(p, cl=2):
     """Ảnh đã cắt: dựng từ ảnh gốc ở cỡ đủ lớn để PHẦN CẮT vẫn đạt độ phân giải xem trước (không bị nhỏ, mờ)."""
-    khoa = ("cat", getattr(TT, "duong", TT.ten), getattr(TT, "phien_ban", 0), json.dumps(p, sort_keys=True, default=str))
+    khoa = ("cat", cl, getattr(TT, "duong", TT.ten), getattr(TT, "phien_ban", 0), json.dumps(p, sort_keys=True, default=str))
     if _LON["khoa"] == khoa:
         return _LON["du_lieu"]
     phan = max(float(p.get("cat_w", 1) or 1), float(p.get("cat_h", 1) or 1), 0.05)
     with TT.khoa:
         if TT.goc is None:
             return None
-        src = ca.thu_nho(TT.goc, int(min(max(TT.goc.shape[:2]), ca.CANH_DAI_XEM / phan)))
+        src = nguon_co(int(min(max(TT.goc.shape[:2]), CHAT_LUONG[cl][0] / phan)))
         out = ca.chinh(src.copy(), ca.mats_cho(src), p, TT.nghieng)
     try:
         out = ca.xem_thu_in(out)
     except Exception:
         pass
-    du_lieu = ca.jpg(out, 90)
+    du_lieu = ca.jpg(out, CHAT_LUONG[cl][2])
     _LON.update(khoa=khoa, du_lieu=du_lieu)
     return du_lieu
 
@@ -1425,13 +1450,18 @@ class XuLy(ca.XuLy):
                     self.end_headers()
                     self.wfile.write(b)
                     return
+                cl = int(d.get("chat_luong") or 2)
+                cl = cl if cl in CHAT_LUONG else 2
                 if d.get("lon"):
-                    b = xem_lon(ca.doc_tham_so(d))
+                    b = xem_lon(ca.doc_tham_so(d), cl)
                     return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
                 p = ca.doc_tham_so(d)
                 if not d.get("zoom") and float(p.get("cat_w", 0) or 0) > 0 and not p.get("cat_bo_qua") and \
                         max(float(p["cat_w"]), float(p["cat_h"])) < 0.95:
-                    b = xem_cat(p)
+                    b = xem_cat(p, cl)
+                    return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
+                if cl != 2 and not d.get("zoom"):
+                    b = dung_xem(p, CHAT_LUONG[cl][0], CHAT_LUONG[cl][2])
                     return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
                 self._than_cache = json.dumps(d).encode()
                 return super().do_POST()

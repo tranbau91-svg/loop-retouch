@@ -512,6 +512,25 @@ def _():
     assert "capNhatO" in t and "taiTruocFilm" in t
 
 
+@kiem("Mức chất lượng xem: Thấp / Vừa / Cao nhất cho đúng cỡ ảnh; tỉ lệ nhập tay (đảo 5:7 -> 7:5) dùng cho bố cục AI")
+def _():
+    lr.mo_anh(0)
+    p = ca.doc_tham_so({})
+    co = {}
+    for cl in (1, 2, 3):
+        b = lr.dung_xem(p, lr.CHAT_LUONG[cl][0], lr.CHAT_LUONG[cl][2])
+        co[cl] = max(cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR).shape[:2])
+    assert co[1] <= co[2] <= co[3] and co[3] == 600, co                 # ảnh mẫu 600 px: không phóng to quá cỡ gốc
+    assert lr.xem_lon(p, 3) is not None
+    import bo_cuc as bc
+    import dang_nguoi_ai as da
+    img = np.full((1000, 1500, 3), 180, np.uint8)
+    f = {"box": (700, 200, 80, 100), "lm": None, "vai": "", "nhom": ""}
+    for r in (5 / 7, 7 / 5, 1.6):
+        x, y, w, h = bc.tinh(img, [f], [{}], da._khung_nguoi, r, 2, 3, 0)["khung"]
+        assert abs(w * 1500 / (h * 1000) - r) < 0.01, (r, w, h)
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -559,7 +578,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
         assert k in t, k
 
 
