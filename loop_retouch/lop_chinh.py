@@ -23,6 +23,13 @@ import numpy as np
 
 import loi_chinh_anh as ca
 
+import xoa_thong_minh as xtm
+
+try:
+    import mat_na_ai as ma          # Apple Vision: mặt nạ người chính xác (không có thì dùng phân vùng cũ)
+except Exception:  # pragma: no cover
+    ma = None
+
 _TL = threading.local()            # mats (khuôn mặt, phân vùng) của lần chỉnh đang chạy trong luồng này
 
 # ===================== thông số =====================
@@ -107,6 +114,9 @@ def doc_tham_so_mo_rong(d):
     mn = lam_sach_mat_na(d.get("mat_na"))
     if mn:
         p["mat_na"] = mn
+    xoa = xtm.lam_sach(d.get("xoa"))
+    if xoa:
+        p["xoa"] = xoa
     tn = [x for x in (d.get("tat_nhom") or []) if isinstance(x, str) and x in khoa_nhom()]
     if tn:
         for nhom in tn:
@@ -119,13 +129,36 @@ def doc_tham_so_mo_rong(d):
 
 
 # ===================== mặt nạ =====================
-def _mat_na_nguoi(mats, W, H, loai, chi_so=-1):
-    """Mặt nạ người (0..1) ghép từ phân vùng đầu-vai (seg) và cả thân (seg_than) của lõi."""
+def _mat_na_nguoi_cu(mats, W, H, loai, chi_so=-1):
+    """Cách cũ: ghép phân vùng đầu-vai (seg) và cả thân (seg_than) của lõi (viền thô, cắt vuông ở khung)."""
     ds = mats if chi_so < 0 else ([mats[chi_so]] if 0 <= chi_so < len(mats) else [])
     m = np.zeros((H, W), np.float32)
     for khoa in ("seg", "seg_than"):
         m = np.maximum(m, ca._ghep_mat_na(ds, khoa, loai, W, H))
     return m
+
+
+def _mat_na_nguoi(mats, W, H, loai, chi_so=-1):
+    """Mặt nạ người 0..1. Có Apple Vision: vùng người chi tiết + chia đúng từng người (mat_na_ai);
+    Da / Tóc / Quần áo = lớp của phân vùng selfie cắt theo viền người đó. Không có Vision: cách cũ."""
+    anh = getattr(_TL, "goc", None)
+    kq = None
+    if ma is not None and anh is not None and mats:
+        try:
+            kq = ma.nguoi(anh, mats, ca._ghep_mat_na, W, H)
+        except Exception as e:
+            ma._LOI["nguoi"] = str(e)
+    if kq is None:
+        return _mat_na_nguoi_cu(mats, W, H, loai, chi_so)
+    nhom, nhan = kq
+    if chi_so >= 0:
+        nguoi = nhom * cv2.GaussianBlur((nhan == chi_so).astype(np.float32), (0, 0), max(1.0, max(W, H) / 1600))
+    else:
+        nguoi = nhom
+    if tuple(loai) == PHAM_VI["ca"]:
+        return nguoi.astype(np.float32)
+    phan = _mat_na_nguoi_cu(mats, W, H, loai, chi_so)
+    return (phan * nguoi).astype(np.float32)
 
 
 def _ve_co(co, W, H, them=None):
@@ -203,8 +236,10 @@ def lap_vao_loi():
     ca.mau_sac = mau_sac_lop
 
 
-def dat_mats(mats):
+def dat_mats(mats, goc=None):
+    """mats + ảnh GỐC (chưa chỉnh màu) của lần chỉnh đang chạy trong luồng này – mặt nạ AI tính trên ảnh gốc."""
     _TL.mats = mats
+    _TL.goc = goc
 
 
 def lop_do_png(m, mats, W, H):
@@ -345,7 +380,7 @@ def phoi_tong_the(nho, p, chuan):
 def phoi_phong_nen(nho, p, mats, chuan_nen):
     """Phông nền của ảnh đích -> mặt nạ 'Phối phông nền' với thông số riêng khớp phông nền ảnh chuẩn."""
     H, W = nho.shape[:2]
-    dat_mats(mats)
+    dat_mats(mats, nho)
     nen_anh = mau_sac_lop(nho, p)[0]            # kết quả hiện tại (tổng thể + mặt nạ khác)
     m_nen = 1.0 - _mat_na_nguoi(mats, W, H, PHAM_VI["ca"])
     if thong_ke(nen_anh, m_nen) is None:

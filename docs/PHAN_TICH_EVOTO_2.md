@@ -69,3 +69,16 @@
 
 Hồi quy: không có mặt nạ / không tắt nhóm thì ảnh **y hệt** lõi (6/6 cài sẵn, chạy cả qua lớp mới).
 Chưa làm: Thú cưng (không cần), Tập tin cấu hình máy ảnh, Bộ lọc.
+
+## Đợt tiếp theo (30/10/2026 chiều)
+| # | Yêu cầu | Đã làm | Kiểm chứng |
+|---|---|---|---|
+| 5 | Bảng cạnh nhau, không xếp chồng | Mỗi bảng một **cột**; cột trái áp trước và được giữ nguyên, cột phải chỉnh tiếp (số ①②③ trên đầu cột). Cột thu gọn thành dải dọc; khung ảnh quá hẹp thì tự thu bảng trái | trình duyệt tích hợp |
+| 6 | Mặt nạ sang bên phải, AI chính xác hơn | Mặt nạ là cột bên phải Màu sắc. Vùng người: **Apple Vision** (tiền cảnh + tách người mức *accurate* theo từng ô ảnh) – viền tóc, khe chân; **từng người**: Vision tách người quanh mỗi khuôn mặt làm hạt giống + loang theo mép ảnh. Da / Tóc / Quần áo cắt theo viền người mới. Làm sẵn khi mở ảnh (≈1–2 s chạy nền) | kiểm thử trên ảnh cưới 17 người: mặt của ai thuộc người đó |
+| 7 | Xoá / phục hồi thông minh | Thẻ **Xoá** + cọ (phím J): LaMa (AI lấp ảnh, chạy GPU Apple) cho vùng lớn, OpenCV cho vết mảnh; chạy trước mọi chỉnh sửa; có bộ đệm; bỏ nét cuối / khôi phục toàn bộ | kiểm thử + xoá biển "Save the Date" trên ảnh thật |
+| 8 | Chọn tất cả + áp cho ảnh chọn / tất cả | ⌘A / ⌘⇧A, nút "✓ Chọn hết"; hộp chọn phạm vi (ảnh đang chọn / đang lọc / tất cả) cho Đồng bộ, Phối màu, Tự động nhiều ảnh, Áp cài sẵn nhiều ảnh | trình duyệt |
+| 9 | Học màu lên trên Màu sắc, Màu AI tự cập nhật mẫu | Thứ tự: Màu AI → Học màu → Màu sắc → Mặt nạ → Xoá… Mẫu đề xuất đọc thêm **gói mẫu** trong `loop_retouch/mau_ai/*.json` + nút ↻ Cập nhật mẫu (gói đầu: "Xu hướng cưới 2026", 5 mẫu do Claude soạn) | kiểm thử |
+| 10 | Gắn sao + bộ lọc phía dưới | Phím 1–5 gắn sao (0 bỏ), áp cho các ảnh đang chọn; sao hiện trên ảnh nhỏ; lọc "★ n trở lên / chưa gắn sao" | trình duyệt + kiểm thử |
+
+Ý tưởng "máy bên ngoài liên kết Claude tự cập nhật mẫu màu": phần mềm đã đọc gói mẫu từ thư mục; bước sau là
+một nguồn cập nhật (thư mục chia sẻ hoặc địa chỉ mạng do anh chọn) để Claude soạn gói mới đặt vào – **chưa làm**.

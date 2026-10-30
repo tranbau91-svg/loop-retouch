@@ -98,11 +98,12 @@ if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
         {"title": "Đồng bộ nhiều ảnh", "items": [{"t": "phoi_mau"}]},
         {"title": "Thư viện phong cách", "items": [{"t": "thu_vien_pc"}]}]})
     ca.GIAO_DIEN.append({"tab": "Mặt nạ", "sections": [{"title": "Mặt nạ cục bộ", "items": [{"t": "mat_na"}]}]})
+    ca.GIAO_DIEN.append({"tab": "Xoá", "sections": [{"title": "Xoá & phục hồi thông minh", "items": [{"t": "xoa_tm"}]}]})
 
 import lop_chinh as lc  # noqa: E402
 lc.lap_vao_loi()
 
-THU_TU_THE = ["Màu AI", "Màu sắc", "Mặt nạ", "Học màu", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
+THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Xoá", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 
 
@@ -139,7 +140,9 @@ def chinh_mo_rong(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
     """ca.chinh + bước phong cách đã học (chỉ khi người dùng chọn hồ sơ). GFPGAN chỉ chạy khi bật công tắc."""
     if not p.get("gfp_bat") and p.get("phuc_hoi"):
         p = dict(p, phuc_hoi=0)
-    lc.dat_mats(mats)              # mặt nạ cục bộ (người / phông nền) cần phân vùng của đúng ảnh này
+    if p.get("xoa"):                # xoá thông minh chạy trước mọi chỉnh sửa khác
+        img = lc.xtm.ap_xoa(img, p["xoa"])
+    lc.dat_mats(mats, img)         # mặt nạ cục bộ (người / phông nền) tính trên đúng ảnh gốc này
     r = _chinh_goc(img, mats, p, goc_nghieng, tra_tom_tat)
     pid, muc = p.get("ls_phong_cach") or "", float(p.get("ls_muc") or 0)
     if not pid or muc <= 0:
@@ -417,9 +420,18 @@ def _tho_phan_tich():
             ca._LM["ghi"] = f"Không phân tích được {os.path.basename(duong)}: {e}"
             continue
         with TT.khoa:      # ảnh đang mở vừa phân tích xong -> gắn kết quả để lần xem sau dùng
-            if getattr(TT, "duong", None) == duong:
+            dang_mo = getattr(TT, "duong", None) == duong
+            if dang_mo:
                 TT.mats, TT.nghieng = mats, ng
                 TT.phien_ban = getattr(TT, "phien_ban", 0) + 1
+                xem, goc = TT.xem, TT.goc
+        if dang_mo and lc.ma is not None:  # làm sẵn mặt nạ người (Apple Vision) để bấm Mặt nạ là có ngay
+            try:
+                lc.ma.nguoi_chi_tiet(goc)
+                lc.ma.nguoi(xem, ca.doi_ty_le(mats, max(xem.shape[:2]) / max(goc.shape[:2])), ca._ghep_mat_na,
+                            xem.shape[1], xem.shape[0])
+            except Exception as e:
+                lc.ma._LOI["lam_san"] = str(e)
 
 
 threading.Thread(target=_tho_phan_tich, daemon=True, name="phan_tich").start()
@@ -444,7 +456,7 @@ def da_chinh(ph):
         return False
     p = ca.doc_tham_so(ph["ts"])
     return (any(p[k] != ca.MAC_DINH[k] for k in ca.MAC_DINH if k != "nhom") or bool(p.get("nhom"))
-            or bool(p.get("mat_na")))
+            or bool(p.get("mat_na")) or bool(p.get("xoa")))
 
 
 # ===================== mở ảnh (nhanh) =====================
@@ -598,6 +610,8 @@ def lop_do(m):
             return None, 0
         H, W = TT.xem.shape[:2]
         mats = ca.mats_cho(TT.xem)
+        xem = TT.xem
+    lc.dat_mats(mats, xem)
     return lc.lop_do_png(ds[0], mats, W, H)
 
 
@@ -610,7 +624,7 @@ def phoi_mau_mot(i, kieu, ts_chuan):
     nho_c, mats_c = anh_xem_nho(400)
     if nho_c is None:
         return {"ok": False, "loi": "Chưa mở ảnh chuẩn"}
-    lc.dat_mats(mats_c)
+    lc.dat_mats(mats_c, nho_c)
     ra_c = lc.mau_sac_lop(nho_c, ca.doc_tham_so(ts_chuan))[0]
     img = doc_anh(duong)
     nho = ca.thu_nho(img, 400)
@@ -657,6 +671,65 @@ GOI_Y = [
      "ts": {"tuong_phan": 15, "bao_hoa": -12, "cg_toi_h": 200, "cg_toi_s": 20, "cg_sang_h": 35, "cg_sang_s": 15, "mau_den": 10}},
     {"id": "den_trang", "ten": "Đen trắng", "nhom": "Đơn sắc", "ts": {"bao_hoa": -100, "tuong_phan": 15}},
 ]
+THU_MUC_MAU_AI = os.path.join(THU_MUC_GOC, "mau_ai")
+
+
+def ds_goi_y():
+    """Mẫu đề xuất = mẫu có sẵn trong mã + các GÓI MẪU trong thư mục mau_ai/*.json (thêm gói mới vào đây là
+    Màu AI tự có thêm mẫu, không phải sửa phần mềm). Mỗi gói: {"goi", "phien_ban", "mau": [{id, ten, nhom, ts}]}."""
+    ds = [dict(g, goi="Có sẵn") for g in GOI_Y]
+    if os.path.isdir(THU_MUC_MAU_AI):
+        for ten in sorted(os.listdir(THU_MUC_MAU_AI)):
+            if not ten.endswith(".json") or ten.startswith("."):
+                continue
+            d = doc_json(os.path.join(THU_MUC_MAU_AI, ten)) or {}
+            for m in d.get("mau") or []:
+                if isinstance(m, dict) and m.get("id") and isinstance(m.get("ts"), dict):
+                    ds.append({"id": ten[:-5] + "/" + str(m["id"]), "ten": str(m.get("ten") or m["id"]),
+                               "nhom": str(m.get("nhom") or d.get("goi") or ""), "ts": m["ts"],
+                               "goi": f'{d.get("goi") or ten[:-5]} {d.get("phien_ban") or ""}'.strip()})
+    return ds
+
+
+# ===================== gắn sao (đánh giá ảnh) – lưu theo dự án =====================
+def tep_sao():
+    return os.path.join(THU_MUC_DU_AN, DA.id or "_le", "danh_gia.json")
+
+
+def doc_sao():
+    return doc_json(tep_sao()) or {}
+
+
+def dat_sao(ds_i, n):
+    d = doc_sao()
+    n = int(max(0, min(5, n)))
+    for i in ds_i:
+        f = tep_i(int(i))
+        if f:
+            if n:
+                d[khoa_anh(f)] = n
+            else:
+                d.pop(khoa_anh(f), None)
+    ghi_json(tep_sao(), d)
+    return n
+
+
+def tu_dong_mot(i, nhom="tat_ca"):
+    """Áp Tự động (ra thông số cụ thể) cho ảnh i theo chính ảnh đó, ghi vào phiên chỉnh của nó."""
+    duong = tep_i(i)
+    if not duong:
+        return {"ok": False, "loi": "Ảnh không tồn tại"}
+    nho = ca.thu_nho(doc_anh(duong), 320)
+    ph = doc_phien(duong) or {}
+    ts = dict(ph.get("ts") or {})
+    gt, _, e = lc.ap_dung_tu_dong(nho, ca.doc_tham_so(ts), nhom)
+    ts.update(gt)
+    if nhom == "tat_ca":
+        ts["che_do"] = 0
+    luu_phien(duong, ts, ph.get("cs"))
+    return {"ok": True, "gia_tri": gt, "sai_so": e}
+
+
 _MAU_NHO = OrderedDict()
 
 
@@ -670,7 +743,7 @@ def xem_mau(kieu, ten, ts):
         return _MAU_NHO[khoa]
     lc.dat_mats([])
     if kieu == "goi_y":
-        g = next((g for g in GOI_Y if g["id"] == ten), None)
+        g = next((g for g in ds_goi_y() if g["id"] == ten), None)
         if g is None:
             return None
         out = lc.mau_sac_lop(nho, ca.doc_tham_so(g["ts"]))[0]
@@ -839,8 +912,10 @@ class XuLy(ca.XuLy):
             if u.path == "/bo_anh":
                 with DA.khoa:
                     tep = list(DA.tep)
+                sao = doc_sao()
                 ds = [{"i": i, "ten": os.path.basename(f), "duoi": os.path.splitext(f)[1][1:].upper(),
-                       "da_chinh": da_chinh(doc_phien(f)), "co": os.path.exists(f)} for i, f in enumerate(tep)]
+                       "da_chinh": da_chinh(doc_phien(f)), "co": os.path.exists(f), "sao": sao.get(khoa_anh(f), 0)}
+                      for i, f in enumerate(tep)]
                 return self.gui_json({"id": DA.id, "ten": DA.ten, "ds": ds, "dang_mo": DA.dang_mo})
             if u.path == "/anh_nho":
                 f = tep_i(int(q.get("i", ["-1"])[0]))
@@ -851,6 +926,9 @@ class XuLy(ca.XuLy):
                     d = thong_tin_mo()
                     d["xong"] = ket_qua_phan_tich(getattr(TT, "duong", "")) is not None
                 return self.gui_json(d)
+            if u.path == "/xoa/tt":
+                return self.gui_json({"lama": lc.xtm.co_lama(), "loi": lc.xtm._MH["loi"],
+                                      "thiet_bi": lc.xtm._MH["dev"] or ""})
             if u.path == "/khoa_nhom":
                 return self.gui_json(lc.khoa_nhom())
             if u.path == "/exif":
@@ -859,9 +937,9 @@ class XuLy(ca.XuLy):
                 b = anh_mat(int(q.get("k", ["-1"])[0]))
                 return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
             if u.path == "/goi_y":
-                return self.gui_json({"ds": [{k: g[k] for k in ("id", "ten", "nhom")} for g in GOI_Y]})
+                return self.gui_json({"ds": [{k: g[k] for k in ("id", "ten", "nhom", "goi")} for g in ds_goi_y()]})
             if u.path == "/goi_y_ts":
-                g = next((g for g in GOI_Y if g["id"] == q.get("id", [""])[0]), None)
+                g = next((g for g in ds_goi_y() if g["id"] == q.get("id", [""])[0]), None)
                 return self.gui_json({"ok": bool(g), "ts": g["ts"] if g else {}})
             if u.path == "/cs_da_xoa":
                 return self.gui_json({"ds": ds_cai_san_da_xoa()})
@@ -911,6 +989,16 @@ class XuLy(ca.XuLy):
                     return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
                 self._than_cache = json.dumps(d).encode()
                 return super().do_POST()
+            if self.path == "/sao":
+                d = self.doc_d()
+                return self.gui_json({"ok": True, "sao": dat_sao(d.get("ds") or [], int(d.get("sao") or 0))})
+            if self.path == "/tu_dong_mot":
+                d = self.doc_d()
+                return self.gui_json(tu_dong_mot(int(d["i"]), d.get("nhom") if d.get("nhom") in ("wb", "tong") else "tat_ca"))
+            if self.path == "/xem_mau_xoa":
+                for k in [k for k in _MAU_NHO if k[1] == "goi_y"]:
+                    _MAU_NHO.pop(k, None)
+                return self.gui_json({"ok": True})
             if self.path == "/tu_dong_ap":
                 d = self.doc_d()
                 return self.gui_json(tu_dong_ap(d.get("ts") or {}, d.get("nhom") if d.get("nhom") in ("wb", "tong") else "tat_ca"))

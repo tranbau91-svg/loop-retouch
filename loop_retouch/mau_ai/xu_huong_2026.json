@@ -1,0 +1,18 @@
+{
+  "goi": "Xu hướng cưới 2026",
+  "phien_ban": "1",
+  "ghi_chu": "Bộ thông số do Claude soạn theo các xu hướng màu ảnh cưới phổ biến (không phải mô hình học). Thêm gói mới: chép file .json cùng cấu trúc vào thư mục này rồi bấm ↻ Cập nhật mẫu trong Màu AI.",
+  "mau": [
+    {"id": "film_am", "ten": "Film ấm (kiểu Portra)", "nhom": "Film",
+     "ts": {"nhiet_do_k": 5350, "sac_thai": 3, "tuong_phan": -8, "mau_den": 12, "vung_sang": -18, "do_tuoi": -6, "bao_hoa": -8,
+            "cg_toi_h": 30, "cg_toi_s": 12, "cg_sang_h": 45, "cg_sang_s": 10}},
+    {"id": "han_quoc", "ten": "Trong veo Hàn Quốc", "nhom": "Sáng nhẹ",
+     "ts": {"phoi_sang": 0.2, "nhiet_do_k": 4850, "tuong_phan": -12, "do_choi": 15, "vung_toi": 18, "mau_trang": 8, "bao_hoa": -10, "do_tuoi": 6}},
+    {"id": "moody", "ten": "Moody trầm", "nhom": "Điện ảnh",
+     "ts": {"phoi_sang": -0.15, "tuong_phan": 12, "vung_sang": -30, "mau_den": -10, "bao_hoa": -18, "cg_toi_h": 190, "cg_toi_s": 18, "cg_sang_h": 40, "cg_sang_s": 12}},
+    {"id": "nang_chieu", "ten": "Nắng chiều vàng", "nhom": "Màu sắc",
+     "ts": {"nhiet_do_k": 5800, "sac_thai": 6, "do_tuoi": 12, "vung_sang": -12, "cg_sang_h": 40, "cg_sang_s": 18}},
+    {"id": "pastel_bac_ha", "ten": "Pastel bạc hà", "nhom": "Sáng nhẹ",
+     "ts": {"phoi_sang": 0.1, "tuong_phan": -18, "bao_hoa": -14, "do_choi": 10, "cg_toi_h": 160, "cg_toi_s": 12, "hsl_s_cam": -10}}
+  ]
+}

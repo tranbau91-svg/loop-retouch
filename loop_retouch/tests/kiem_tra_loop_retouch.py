@@ -275,6 +275,70 @@ def _():
     assert lr.xem_mau("goi_y", "khong_co", None) is None
 
 
+@kiem("Xoá thông minh: vùng tô được lấp giống xung quanh, ngoài vùng tô giữ nguyên, có bộ đệm, giữ qua thông số")
+def _():
+    import xoa_thong_minh as xtm
+    yy, xx = np.mgrid[0:400, 0:600]
+    img = np.dstack([(xx * 0.3 + 60), (yy * 0.3 + 80), np.full_like(xx, 150.0)]).astype(np.uint8)
+    img = np.clip(img.astype(int) + np.random.default_rng(2).normal(0, 3, img.shape), 0, 255).astype(np.uint8)
+    ban = img.copy()
+    cv2.circle(ban, (300, 200), 30, (10, 10, 10), -1)                  # "vật" cần xoá
+    net = xtm.lam_sach([{"d": [[0.5, 0.5]], "r": 0.065}, {"rac": 1}, "x", {"d": [["a", 1]]}])
+    assert len(net) == 1
+    t = time.time()
+    out = xtm.ap_xoa(ban, net)
+    t1 = time.time() - t
+    d = np.abs(out[185:215, 285:315].astype(int) - img[185:215, 285:315].astype(int)).mean()
+    assert d < 25, d                                                    # đã lấp, gần nền thật
+    assert np.array_equal(out[:, :150], ban[:, :150]) and np.array_equal(out[:100], ban[:100])
+    t = time.time()
+    assert np.array_equal(xtm.ap_xoa(ban, net), out) and time.time() - t < max(0.05, t1 / 5)
+    p = ca.doc_tham_so({"xoa": [{"d": [[0.5, 0.5]], "r": 0.065}]})
+    assert p["xoa"] == net and lr.da_chinh({"ts": {"xoa": [{"d": [[0.1, 0.1]], "r": 0.01}]}})
+    o2 = ca.chinh(ban.copy(), [], p)
+    assert np.abs(o2[185:215, 285:315].astype(int) - img[185:215, 285:315].astype(int)).mean() < 25
+
+
+@kiem("Mặt nạ người bằng Apple Vision (ảnh cưới thật nếu có): chi tiết hơn và chia được từng người")
+def _():
+    import mat_na_ai as ma
+    thu = os.path.join(GOC, "ANH CHINH THU", "P1064540_074030_KHACH.jpg")
+    if not os.path.exists(thu):
+        print("  (bỏ qua: không có ảnh thật)")
+        return
+    img = ca.thu_nho(lr.doc_anh(thu), 1600)
+    mats, _ = lr.phan_tich(img)
+    H, W = img.shape[:2]
+    kq = ma.nguoi(img, mats, ca._ghep_mat_na, W, H)
+    assert kq is not None, ma._LOI
+    nhom, nhan = kq
+    assert 0.12 < float((nhom > 0.5).mean()) < 0.45
+    so = len(set(np.unique(nhan)) - {-1})
+    assert so >= len(mats) * 0.8, (so, len(mats))
+    for i, f in enumerate(mats):                                        # mặt của ai thì thuộc người đó
+        x, y, w, h = [int(v) for v in f["box"]]
+        assert np.mean(nhan[y + h // 3:y + 2 * h // 3, x + w // 3:x + 2 * w // 3] == i) > 0.8, i
+    lr.lc.dat_mats(mats, img)
+    a = lr.lc._mat_na_nguoi(mats, W, H, lr.lc.PHAM_VI["ca"])
+    assert np.abs(a - nhom).max() < 1e-5
+
+
+@kiem("Gắn sao theo dự án, lọc được; Tự động cho từng ảnh ghi vào phiên; gói mẫu Màu AI nạp từ thư mục mau_ai")
+def _():
+    assert lr.dat_sao([0, 2], 4) == 4 and lr.dat_sao([2], 0) == 0
+    sao = lr.doc_sao()
+    assert sao.get(lr.khoa_anh(lr.DA.tep[0])) == 4 and lr.khoa_anh(lr.DA.tep[2]) not in sao
+    r = lr.tu_dong_mot(1)
+    assert r["ok"] and lr.doc_phien(lr.DA.tep[1])["ts"]["do_tuoi"] == r["gia_tri"]["do_tuoi"]
+    ds = lr.ds_goi_y()
+    goi = [g for g in ds if "/" in g["id"]]
+    assert len(ds) > len(lr.GOI_Y) and goi and all(isinstance(g["ts"], dict) for g in goi)
+    for g in goi:                                                       # mọi khoá trong gói đều là thông số thật
+        assert set(g["ts"]) <= set(ca.MAC_DINH), set(g["ts"]) - set(ca.MAC_DINH)
+    lr.mo_anh(0)
+    assert lr.xem_mau("goi_y", goi[0]["id"], None)[:2] == b"\xff\xd8"
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -322,7 +386,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab"):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veXoaTM", "apCSNhieu", 'id="locSao"'):
         assert k in t, k
 
 
