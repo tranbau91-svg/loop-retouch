@@ -56,6 +56,11 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 #hinhGoc{position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none}
 #tach{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--nhan);display:none;cursor:ew-resize;z-index:3}
 #tach::after{content:"B | A";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:3px 7px;border-radius:5px;background:var(--nhan);color:var(--muc);font-size:10px;font-weight:700;white-space:nowrap;line-height:1.2}
+.mep{position:absolute;top:50%;transform:translateY(-50%);width:16px;height:64px;background:var(--the2);border:1px solid var(--vien);display:grid;place-items:center;color:var(--phu);cursor:pointer;z-index:8;font-size:11px}
+.mep:hover{background:var(--the3);color:var(--chu)}
+.mep.trai{left:0;border-left:0;border-radius:0 8px 8px 0}.mep.phai{right:0;border-right:0;border-radius:8px 0 0 8px}
+.tdNhan{background:var(--the2);border-radius:8px;padding:8px 10px;margin:10px 0 4px;font-size:12.5px;line-height:1.5}
+.tdNhan b{color:var(--nhan)}
 #vungQuet{position:absolute;border:1.5px dashed var(--nhan);background:#f3eacd18;display:none;pointer-events:none;z-index:5}
 .nhan-goc{top:12px!important;left:12px!important;z-index:6}.dang{top:12px!important;right:14px!important;z-index:6}
 #thongTin{position:absolute;left:10px;bottom:6px;color:var(--phu);font-size:11.5px;margin:0;z-index:6;text-shadow:0 1px 2px #000}
@@ -77,7 +82,10 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 .film .th{min-width:60px}.film .th img{height:100%;width:auto;display:block}
 #luoiAnh .th{height:auto;aspect-ratio:1}
 #luoiAnh .th img{width:100%;height:100%;object-fit:contain;display:block}
-.th.on{border-color:var(--nhan)}.th.chon{box-shadow:inset 0 0 0 3px #f3eacd99}
+.th.on{border-color:var(--nhan)}
+.th.chon{border-color:#5aa2ff}
+.th.chon::after{content:"✓";position:absolute;right:4px;top:4px;width:16px;height:16px;border-radius:50%;background:#5aa2ff;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;box-shadow:0 0 0 2px #0008}
+.th.chon img{opacity:.92}
 .th .b{position:absolute;left:4px;top:4px;font-size:8.5px;font-weight:700;background:#000b;padding:1px 4px;border-radius:3px}
 .th .n{position:absolute;left:4px;bottom:4px;font-size:9.5px;background:#000b;padding:1px 4px;border-radius:3px;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .th .ed{position:absolute;right:4px;bottom:4px;width:15px;height:15px;border-radius:50%;background:var(--nhan);color:var(--muc);font-size:9px;display:grid;place-items:center;font-weight:800}
@@ -119,13 +127,13 @@ details{border-color:var(--vien)}summary{font-size:13.5px!important}.tt label{fo
     <button class="tb" id="nHoan" title="Hoàn tác (⌘Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="tb" id="nLai" title="Làm lại (⇧⌘Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <div class="vsep"></div>
-    <button class="tb" id="cuTay" title="Tay – kéo ảnh (giữ Space)"><svg class="i" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V13M8 13l-1.6-1.8a1.6 1.6 0 0 0-2.4 2.1L8 19c1.3 1.3 2.7 2 5 2h1a5 5 0 0 0 5-5v-4.5a1.5 1.5 0 0 0-2-1.4"/></svg></button>
+    <button class="tb" id="cuTay" title="Tay – kéo ảnh (H)"><svg class="i" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V13M8 13l-1.6-1.8a1.6 1.6 0 0 0-2.4 2.1L8 19c1.3 1.3 2.7 2 5 2h1a5 5 0 0 0 5-5v-4.5a1.5 1.5 0 0 0-2-1.4"/></svg></button>
     <button class="tb" id="cuQuet" title="Quét chọn vùng để phóng to (Z)"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M11 8v6M8 11h6"/></svg></button>
     <button class="tb" id="nTuDong" title="Bật chỉnh màu & sáng tự động cho ảnh này">✦ Tự động</button>
     <div class="cheDo"><button id="cdThuVien">Thư viện ảnh</button><button id="cdTinhChinh" class="on">Tinh chỉnh</button></div>
     <div class="grow"></div>
     <button class="tb" id="nTach" title="So sánh chia đôi trước / sau (B)"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></button>
-    <button class="tb" id="nutGoc" title="Giữ để xem ảnh gốc (hoặc giữ phím \)">Gốc</button>
+    <button class="tb" id="nutGoc" title="Giữ để xem ảnh gốc (hoặc giữ phím Space)">Gốc</button>
     <div class="vsep"></div>
     <button class="nutXuat" id="nXuat">Xuất</button>
   </header>
@@ -152,8 +160,9 @@ details{border-color:var(--vien)}summary{font-size:13.5px!important}.tt label{fo
   <div id="hopLuu" class="hopLuu" onclick="if(event.target==this)this.style.display='none'"></div>
 
   <main class="stage anh">
-    <div id="trong">Mở <b>Thư viện ảnh</b> để tạo hoặc mở một dự án.<br>Lăn chuột để phóng to · giữ <b>Space</b> để kéo ảnh · <b>Z</b> quét vùng phóng to · ⌘Z hoàn tác · ← → chuyển ảnh</div>
+    <div id="trong">Mở <b>Thư viện ảnh</b> để tạo hoặc mở một dự án.<br>Lăn chuột để phóng to · kéo chuột để di chuyển ảnh · giữ <b>Space</b> xem ảnh gốc · <b>Z</b> quét vùng phóng to · ⌘Z hoàn tác · ← → chuyển ảnh</div>
     <div id="khungXem"><div id="vo"><img id="hinh"><img id="hinhGoc"><canvas id="phu"></canvas><div id="luoi"></div><div id="khung"></div><div id="tach"></div></div><div id="vungQuet"></div></div>
+    <div class="mep trai" id="mepTrai" title="Thu gọn / mở bảng trái ([)">‹</div><div class="mep phai" id="mepPhai" title="Thu gọn / mở bảng phải (])">›</div>
     <div class="nhan-goc" id="nhanGoc">ẢNH GỐC</div><div class="dang" id="dang"></div>
     <div class="ghichu" id="thongTin"></div>
     <div id="luoiAnh"></div>
@@ -226,8 +235,14 @@ let BO={id:"",ten:"",ds:[]},dangI=-1,CHON=new Set(),locDang="",cheDo="tinh";
 
 /* ---------- Thu gọn / mở hai bảng bên ---------- */
 const app=$("app");
-function thuTrai(b){app.classList.toggle("thu-trai",b);setTimeout(vuaKhung,200)}
-function thuPhai(b){app.classList.toggle("thu-phai",b);setTimeout(vuaKhung,200)}
+function muiTen(){const t=app.classList.contains("thu-trai"),p=app.classList.contains("thu-phai");
+ $("mepTrai").textContent=t?"›":"‹";$("mepPhai").textContent=p?"‹":"›";
+ $("thuTrai").innerHTML=`<svg class="i" viewBox="0 0 24 24"><path d="${t?'M9 6l6 6-6 6':'M15 6l-6 6 6 6'}"/></svg>`;
+ $("thuPhai").innerHTML=`<svg class="i" viewBox="0 0 24 24"><path d="${p?'M15 6l-6 6 6 6':'M9 6l6 6-6 6'}"/></svg>`}
+function thuTrai(b){app.classList.toggle("thu-trai",b);muiTen();setTimeout(()=>{if(daVua)vuaKhung()},220)}
+function thuPhai(b){app.classList.toggle("thu-phai",b);muiTen();setTimeout(()=>{if(daVua)vuaKhung()},220)}
+$("mepTrai").onclick=()=>thuTrai(!app.classList.contains("thu-trai"));
+$("mepPhai").onclick=()=>thuPhai(!app.classList.contains("thu-phai"));
 function moPhai(){if(app.classList.contains("thu-phai"))thuPhai(false)}
 $("thuTrai").onclick=()=>thuTrai(!app.classList.contains("thu-trai"));
 $("thuPhai").onclick=()=>thuPhai(!app.classList.contains("thu-phai"));
@@ -279,8 +294,14 @@ $("nNhap").onclick=async()=>{if(!BO.id){bangTrai("da");taoDA();return}themDA(BO.
 let LS=[],LR=[],lsHen=null,dangHoan=false,luuHen=null;
 const _capNhat=capNhat;
 function anhChup(){return JSON.stringify(ts)}
-function napTs(s){ts=JSON.parse(s);veThan();_capNhat()}
-capNhat=function(){_capNhat();if(dangHoan)return;clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,450)};
+function napTs(s){ts=JSON.parse(s);veThan();clearTimeout(hen);taiXem()}
+/* Trong lúc kéo: bản xem nhanh 900 px (bỏ tạm GFPGAN). Ngừng kéo 0,35 s: tải bản đầy đủ. */
+let nhanhDang=false,nhanhCho=false,soDay=0;
+async function xemNhanh(){if(!dangXem)return;if(nhanhDang){nhanhCho=true;return}nhanhDang=true;const so=soDay;
+ try{const r=await fetch("/xem",{method:"POST",body:JSON.stringify(Object.assign({nhanh:1},ts))});
+  if(r.ok&&so===soDay){const b=await r.blob();if(so===soDay){HINH.dataset.lon="nhanh";HINH.src=URL.createObjectURL(b)}}}catch(e){}
+ nhanhDang=false;if(nhanhCho){nhanhCho=false;xemNhanh()}}
+capNhat=function(){clearTimeout(hen);if(dangXem){xemNhanh();hen=setTimeout(taiXem,350)}if(dangHoan)return;clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,450)};
 function ghiBuoc(){const s=anhChup();if(LS.length&&LS[LS.length-1].s===s)return;
  LS.push({s,t:new Date().toLocaleTimeString("vi-VN"),ten:moTaBuoc(LS.length?JSON.parse(LS[LS.length-1].s):MD,ts)});if(LS.length>100)LS.splice(1,1);LR=[];veHL();luuPhien()}
 function moTaBuoc(a,b){const k=Object.keys(b).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k]));if(!k.length)return "Thay đổi";
@@ -293,8 +314,9 @@ function denBuoc(i){if(i>=LS.length-1)return;dangHoan=true;LR=LS.splice(i+1).rev
 function luuPhien(){if(dangI<0)return;clearTimeout(luuHen);const i=dangI,t=sao(ts),c=csChon?csChon.ten:null;
  luuHen=setTimeout(async()=>{await goi("/phien",{i,ts:t,cs:c});const a=BO.ds[i];if(a){const da=JSON.stringify(t)!==JSON.stringify(MD);if(a.da_chinh!==da){a.da_chinh=da;veFilm()}}},300)}
 $("nHoan").onclick=hoanTac;$("nLai").onclick=lamLai;
-const _chonCS=chonCS;chonCS=async function(i){await _chonCS(i);clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)};
-const _boCaiSan=boCaiSan;boCaiSan=function(){_boCaiSan();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)};
+const _chonCS=chonCS;chonCS=async function(i){const td=+ts.che_do===1;await _chonCS(i);
+ if(td){if(csChon&&csChon.base)csChon.base.che_do=1;ts.che_do=1;veThan();capNhat()}clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)};
+const _boCaiSan=boCaiSan;boCaiSan=function(){const td=+ts.che_do===1;_boCaiSan();if(td){ts.che_do=1;veThan();capNhat()}clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)};
 
 /* ---------- Ảnh của dự án: dải ảnh + lưới thư viện ---------- */
 async function taiBo(){BO=await goi("/bo_anh");veFilm();if(BO.ds.length&&dangI<0&&cheDo=="tinh")moI(BO.dang_mo>=0?BO.dang_mo:0)}
@@ -318,7 +340,7 @@ async function moI(i,ep){if(i===dangI&&!ep){veFilm();return}
  $("dang").textContent="Đang mở…";
  const j=await goi("/mo_i",{i});
  if(!j.ok){$("thongTin").textContent="Lỗi: "+j.loi;$("dang").textContent="";return}
- dangI=i;apThongTin(j);goiY=j.goi_y_xoay;
+ dangI=i;apThongTin(j);goiY=j.goi_y_xoay;daPhanTich=!!j.xong;
  const ph=j.phien;ts=ph&&ph.ts?Object.assign(sao(MD),ph.ts):sao(MD);
  csChon=null;if(CS.length)veCS();$("ghiCT").textContent=ph&&ph.cs?("Đã chỉnh theo “"+ph.cs+"”."):(ph?"Đã có phiên chỉnh trước.":"Ảnh gốc nguyên bản.");
  $("tenAnh").textContent=j.ten;veThongTin(j);
@@ -344,14 +366,14 @@ $("cdThuVien").onclick=()=>datCheDo("thu_vien");$("cdTinhChinh").onclick=()=>dat
 const KX=$("khungXem"),VO=$("vo"),HINH=$("hinh");
 let tl=1,dx=0,dy=0,daVua=false,baseW=0,baseH=0,goc={w:0,h:0},cuDang="",dangLon=false,henLon=null;
 function phanTram(){return goc.w?tl*baseW/goc.w*100:100}
-function apBienDoi(){VO.style.transform=`translate(${dx}px,${dy}px) scale(${tl})`;$("zPhanTram").textContent=Math.round(phanTram())+"% ▾";
+function apBienDoi(){capConTro();VO.style.transform=`translate(${dx}px,${dy}px) scale(${tl})`;$("zPhanTram").textContent=Math.round(phanTram())+"% ▾";
  $("zVua").classList.toggle("on",daVua);$("z100").classList.toggle("on",Math.abs(phanTram()-100)<.5);canLon()}
 function vuaKhung(){if(!baseW)return;const r=KX.getBoundingClientRect(),pad=20;tl=Math.min((r.width-pad*2)/baseW,(r.height-pad*2)/baseH);
  dx=(r.width-baseW*tl)/2;dy=(r.height-baseH*tl)/2;daVua=true;apBienDoi()}
 function datPhanTram(pt,cx,cy){const r=KX.getBoundingClientRect();cx=cx??r.width/2;cy=cy??r.height/2;
  const moi=Math.min(Math.max(pt/100*goc.w/baseW,.02),40);const ix=(cx-dx)/tl,iy=(cy-dy)/tl;tl=moi;dx=cx-ix*tl;dy=cy-iy*tl;daVua=false;apBienDoi()}
 HINH.addEventListener("load",()=>{const lan=!baseW||HINH.dataset.goc!==String(thongTinAnh.ten);
- if(HINH.dataset.lon!=="1"){baseW=HINH.naturalWidth;baseH=HINH.naturalHeight}
+ if(HINH.dataset.lon!=="1"&&HINH.dataset.lon!=="nhanh"||!baseW){baseW=HINH.naturalWidth;baseH=HINH.naturalHeight}
  HINH.style.width=baseW+"px";HINH.style.height=baseH+"px";VO.style.width=baseW+"px";VO.style.height=baseH+"px";VO.style.display="block";
  goc={w:thongTinAnh.rong||baseW,h:thongTinAnh.cao||baseH};
  if(lan||!daVua&&!tl)vuaKhung();else if(daVua)vuaKhung();HINH.dataset.goc=String(thongTinAnh.ten)});
@@ -360,14 +382,14 @@ KX.addEventListener("wheel",e=>{if(!baseW)return;e.preventDefault();const r=KX.g
  else{dx-=e.deltaX;dy-=e.deltaY;daVua=false;apBienDoi()}},{passive:false});
 let keo=null,space=false;
 function datCu(c){cuDang=cuDang==c?"":c;$("cuTay").classList.toggle("on",cuDang=="tay");$("cuQuet").classList.toggle("on",cuDang=="quet");capConTro()}
-function capConTro(){KX.classList.toggle("keo",cuDang=="tay"||space);KX.classList.toggle("quet",cuDang=="quet"&&!space)}
+function capConTro(){KX.classList.toggle("keo",cuDang=="tay"||(!cuDang&&!daVua));KX.classList.toggle("quet",cuDang=="quet")}
 $("cuTay").onclick=()=>datCu("tay");$("cuQuet").onclick=()=>datCu("quet");
 KX.addEventListener("mousedown",e=>{if(!baseW||e.target.id=="tach")return;const r=KX.getBoundingClientRect();
- if(cuDang=="tay"||space||e.button==1){keo={x:e.clientX,y:e.clientY,dx,dy};KX.classList.add("dangKeo");e.preventDefault();return}
+ if(cuDang=="tay"||e.button==1||(!cuDang&&!daVua&&e.button==0)){keo={x:e.clientX,y:e.clientY,dx,dy,di:0};KX.classList.add("dangKeo");e.preventDefault();return}
  if(cuDang=="quet"){keo={q:1,x0:e.clientX-r.left,y0:e.clientY-r.top};const v=$("vungQuet");v.style.display="block";v.style.left=keo.x0+"px";v.style.top=keo.y0+"px";v.style.width=v.style.height="0";e.preventDefault()}});
 document.addEventListener("mousemove",e=>{if(!keo)return;const r=KX.getBoundingClientRect();
  if(keo.q){const x=e.clientX-r.left,y=e.clientY-r.top,v=$("vungQuet");v.style.left=Math.min(x,keo.x0)+"px";v.style.top=Math.min(y,keo.y0)+"px";v.style.width=Math.abs(x-keo.x0)+"px";v.style.height=Math.abs(y-keo.y0)+"px";keo.x1=x;keo.y1=y;return}
- dx=keo.dx+e.clientX-keo.x;dy=keo.dy+e.clientY-keo.y;daVua=false;apBienDoi()});
+ keo.di=Math.max(keo.di,Math.abs(e.clientX-keo.x)+Math.abs(e.clientY-keo.y));dx=keo.dx+e.clientX-keo.x;dy=keo.dy+e.clientY-keo.y;daVua=false;apBienDoi()});
 document.addEventListener("mouseup",()=>{if(!keo)return;KX.classList.remove("dangKeo");
  if(keo.q){$("vungQuet").style.display="none";const w=Math.abs((keo.x1??keo.x0)-keo.x0),h=Math.abs((keo.y1??keo.y0)-keo.y0);
   if(w>8&&h>8){const r=KX.getBoundingClientRect(),cx=Math.min(keo.x0,keo.x1)+w/2,cy=Math.min(keo.y0,keo.y1)+h/2;const k=Math.min(r.width/w,r.height/h);
@@ -385,9 +407,9 @@ async function taiLon(){if(!dangXem||tl<=1.05)return;const so=++soLon;$("dang").
  const r=await fetch("/xem",{method:"POST",body:JSON.stringify(Object.assign({lon:1},ts))});if(so!==soLon||!r.ok){$("dang").textContent="";return}
  const url=URL.createObjectURL(await r.blob());HINH.dataset.lon="1";HINH.src=url;$("dang").textContent=""}
 /* thay việc bấm-để-phóng của lõi bằng khung xem mới; tab Nhận diện vẫn bấm để gán mặt */
-const _bamHinh=HINH.onclick;HINH.onclick=e=>{if(tab=="Nhận diện"&&!cuDang&&!space)return _bamHinh(e)};
+const _bamHinh=HINH.onclick;HINH.onclick=e=>{if(tab=="Nhận diện"&&!cuDang)return _bamHinh(e)};
 zoom=null;
-const _taiXem=taiXem;taiXem=async function(){zoom=null;HINH.dataset.lon="0";await _taiXem();if(tachBat)taiGoc();if(tl>1.05)canLon()};
+const _taiXem=taiXem;taiXem=async function(){zoom=null;soDay++;HINH.dataset.lon="0";await _taiXem();if(tachBat)taiGoc();if(tl>1.05)canLon()};
 
 /* ---------- So sánh chia đôi ---------- */
 let tachBat=false,tachX=.5;
@@ -407,17 +429,20 @@ document.addEventListener("keydown",e=>{if(["INPUT","SELECT","TEXTAREA"].include
  if((e.metaKey||e.ctrlKey)&&k=="1"){e.preventDefault();datPhanTram(100);return}
  if((e.metaKey||e.ctrlKey)&&(k=="="||k=="+")){e.preventDefault();datPhanTram(phanTram()*1.25);return}
  if((e.metaKey||e.ctrlKey)&&k=="-"){e.preventDefault();datPhanTram(phanTram()/1.25);return}
- if(e.code=="Space"&&!space){space=true;capConTro();e.preventDefault();return}
- if(k=="\\"&&!e.repeat){xemGoc(true);return}
+ if(e.code=="Space"){e.preventDefault();if(!space){space=true;xemGoc(true)}return}
  if(e.metaKey||e.ctrlKey)return;
  if(k=="arrowright"||k=="arrowleft"){const ds=dsLoc().map(a=>a.i),i=ds.indexOf(dangI);const n=ds[i+(k=="arrowright"?1:-1)];if(n!==undefined){CHON.clear();moI(n)}return}
  if(k=="b")batTach(!tachBat);if(k=="z")datCu("quet");if(k=="h")datCu("tay");
  if(k=="["){thuTrai(!app.classList.contains("thu-trai"))}if(k=="]"){thuPhai(!app.classList.contains("thu-phai"))}
  if(k=="escape"){$("hopXuat").classList.remove("mo");if(cuDang)datCu(cuDang)}});
-document.addEventListener("keyup",e=>{if(e.code=="Space"){space=false;capConTro()}if(e.key=="\\")xemGoc(false)});
+document.addEventListener("keyup",e=>{if(e.code=="Space"){space=false;xemGoc(false)}});
 
 /* ---------- Tự động, Đồng bộ ---------- */
-$("nTuDong").onclick=()=>{if(!dangXem)return;ts.che_do=1;veThan();capNhat();thongBao("Đã bật chỉnh màu & sáng tự động")};
+/* Tự động = công tắc; vẫn áp cài sẵn, màu học được, phong cách lên trên và chỉnh mức áp bình thường */
+function tuDongBat(){return +ts.che_do===1}
+function veNutTuDong(){$("nTuDong").classList.toggle("on",tuDongBat())}
+$("nTuDong").onclick=()=>{if(!dangXem)return;ts.che_do=tuDongBat()?0:1;if(csChon&&csChon.base)csChon.base.che_do=ts.che_do;veThan();capNhat();
+ thongBao(tuDongBat()?"Đã bật Tự động – vẫn có thể chọn cài sẵn / màu mẫu / phong cách và chỉnh mức áp":"Đã tắt Tự động")};
 $("nDongBo").onclick=async()=>{const ds=[...CHON].filter(i=>i!==dangI);
  if(!ds.length){alert("⌘-bấm các ảnh ở dải ảnh để chọn những ảnh cần đồng bộ, rồi bấm Đồng bộ.");return}
  if(!confirm(`Áp toàn bộ thiết lập của ảnh đang mở cho ${ds.length} ảnh đã chọn? (thiết lập cũ của các ảnh đó sẽ bị thay)`))return;
@@ -440,6 +465,13 @@ async function batDauXuat(){const p=$("xPham").value;const ds=p=="dang"?[dangI]:
 async function theoDoiXuat(){const t=await goi("/tien_do");$("ghiXuat").textContent=`Đang xuất ${t.xong}/${t.tong}…`;$("dang").textContent=`Đang xuất ${t.xong}/${t.tong}…`;
  if(t.dang){setTimeout(theoDoiXuat,800);return}$("dang").textContent="";
  $("ghiXuat").textContent=`Đã xuất ${t.xong-t.loi.length}/${t.tong} ảnh vào ${t.thu_muc}`+(t.loi.length?` · lỗi: ${t.loi.join("; ")}`:"");thongBao(`Xuất xong ${t.xong-t.loi.length}/${t.tong} ảnh`,3500)}
+
+const THE_MAT=["Nhận diện","Da","Khuôn mặt","Mắt & Răng","Dáng"];
+const _veThan=veThan;veThan=function(){_veThan();veNutTuDong();if(!THE_MAT.includes(tab)||!dangXem)return;
+ const d=document.createElement("div");d.className="tdNhan";
+ d.innerHTML=!daPhanTich?`⏳ <b>Đang nhận diện khuôn mặt & phân vùng người…</b><br>Các chỉnh màu, sáng vẫn dùng được ngay; mục ở thẻ này sẽ áp khi nhận diện xong.`
+  :`✓ Đã nhận diện <b>${MAT.length}</b> khuôn mặt${coDiem?"":" (chưa đặt được điểm chi tiết – một số mục mặt có thể không tác động)"}${coPV?" · đã phân vùng người":""}.`;
+ $("than").prepend(d)};
 
 /* ---------- Học phong cách từ nhiều ảnh mẫu (thẻ Học màu) ---------- */
 let PC={ds:[],loi:"",dang:""};

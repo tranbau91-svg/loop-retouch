@@ -26,7 +26,7 @@ import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import cv2
 import numpy as np
@@ -67,14 +67,39 @@ for _tab in ca.GIAO_DIEN:
         _tab["sections"][1]["title"] = "Học từ cặp ảnh (gốc + đã chỉnh cùng tấm)"
 
 
-def ap_phong_cach(bgr, pid, muc):
+_MN_PC = OrderedDict()        # ảnh gốc (dấu vân tay nhỏ) -> mặt nạ vùng (khuôn mặt, da…) của engine phong cách
+
+
+def _van_tay(img):
+    nho = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (24, 24), interpolation=cv2.INTER_AREA)
+    return img.shape[:2], hashlib.sha1(nho.tobytes()).hexdigest()
+
+
+THU_TU_THE = ["Màu sắc", "Học màu", "Chi tiết", "Cắt & Xoay", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng"]
+ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
+
+
+def ap_phong_cach(bgr, pid, muc, goc=None):
+    """Áp hồ sơ phong cách. Vị trí khuôn mặt / vùng da (phần chậm: tìm mặt) chỉ tính MỘT lần cho mỗi ảnh gốc rồi
+    dùng lại; đặc trưng màu vẫn đo lại trên ảnh đã chỉnh nên phong cách vẫn thích ứng với các chỉnh sửa khác."""
     lib = thu_vien_phong_cach()
     if lib is None:
         return bgr
+    from loop_style.engine import PreparedInput
+    from loop_style.image_io import resize_max
     prof = lib.get(pid)
     eng = _LS["eng"]
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
-    prep = eng.prepare(rgb)
+    small = resize_max(rgb, 1600)
+    khoa = _van_tay(goc if goc is not None else bgr)
+    masks = _MN_PC.get(khoa)
+    feats, masks2 = eng.analyzer.analyze_array(small, None, masks=masks)
+    if masks is None:
+        _MN_PC[khoa] = masks2
+        while len(_MN_PC) > 30:
+            _MN_PC.popitem(last=False)
+    small_a = resize_max(small, 1024)
+    prep = PreparedInput(small=small_a, features=feats, masks=masks2.resized(small_a.shape[1], small_a.shape[0]))
     plan = eng.plan(prep, prof)
     out = eng.render(rgb, plan, prep, muc)
     return cv2.cvtColor((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), cv2.COLOR_RGB2BGR)
@@ -91,7 +116,7 @@ def chinh_mo_rong(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
         return r
     out, tom = r if tra_tom_tat else (r, None)
     try:
-        out = ap_phong_cach(out, pid, muc / 100.0)
+        out = ap_phong_cach(out, pid, muc / 100.0, goc=img)
     except Exception as e:
         tom = ((tom or "") + f" | Lỗi phong cách: {e}").strip(" |")
     return (out, tom) if tra_tom_tat else out
@@ -448,6 +473,25 @@ def xem_lon(p):
     return du_lieu
 
 
+CANH_XEM_NHANH = 900
+
+
+def xem_nhanh(p):
+    """Bản xem trong lúc đang kéo thanh trượt: 900 px, tạm bỏ AI phục hồi mặt (GFPGAN ~ vài giây/lần).
+    Thả tay ra giao diện tự tải bản đầy đủ."""
+    p = dict(p, phuc_hoi=0)
+    with TT.khoa:
+        if TT.xem is None:
+            return None, ""
+        src = ca.thu_nho(TT.xem, CANH_XEM_NHANH)
+        out, tom = ca.chinh(src.copy(), ca.mats_cho(src), p, TT.nghieng, tra_tom_tat=True)
+    try:
+        out = ca.xem_thu_in(out)
+    except Exception:
+        pass
+    return ca.jpg(out, 85), tom
+
+
 # ===================== xuất ảnh =====================
 class XUAT:
     dang = False
@@ -588,6 +632,18 @@ class XuLy(ca.XuLy):
         try:
             if self.path == "/xem":
                 d = self.doc_d()
+                if d.get("nhanh"):
+                    b, tom = xem_nhanh(ca.doc_tham_so(d))
+                    if b is None:
+                        return self.gui(404, b"", "text/plain")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Tu-Dong", quote(tom or ""))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
                 if d.get("lon"):
                     b = xem_lon(ca.doc_tham_so(d))
                     return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
