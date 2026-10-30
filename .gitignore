@@ -3,3 +3,13 @@ __pycache__/
 .pytest_cache/
 ._*
 .DS_Store
+
+# Loop Retouch: mô hình, dữ liệu, cài sẵn và ảnh xuất của người dùng – không đưa vào git
+loop_retouch/*.onnx
+loop_retouch/*.task
+loop_retouch/*.tflite
+loop_retouch/CAI SAN/
+loop_retouch/ICC/
+loop_retouch/NHAN DIEN/
+loop_retouch/ANH CHINH THU/
+loop_retouch/NGUOI QUAN TRONG.json
