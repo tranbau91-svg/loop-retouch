@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop Retouch – bản mẫu giao diện</title>
+<style>
+:root{
+  /* Thương hiệu Particular Loop: kem #F3EACD, than chì #404545 */
+  --cream:#f3eacd; --ink:#404545;
+  --bg:#1b1e1e; --panel:#242828; --panel2:#2d3232; --line:#3a3f3f; --text:#ece6d4; --muted:#9a9b92;
+  --accent:#f3eacd; --grad:#f3eacd; --ok:#9fd3a8; --warn:#e8c46a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;overflow:hidden;user-select:none}
+.app{display:grid;grid-template-rows:48px 1fr 104px;grid-template-columns:60px 1fr 340px;height:100vh}
+/* ---------- thanh trên ---------- */
+.top{grid-column:1/4;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px}
+.logo svg{height:22px;width:auto}
+.logo .wm{font-weight:800;letter-spacing:1.6px;font-size:12.5px;line-height:1;color:var(--cream)}
+.logo .wm small{display:block;font:italic 400 10.5px/1.1 Georgia,serif;letter-spacing:.3px;color:var(--muted);margin-top:3px}
+.proj{color:var(--muted);padding-left:14px;border-left:1px solid var(--line)}
+.grow{flex:1}
+.ib{height:30px;min-width:30px;padding:0 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--text);cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.ib:hover{background:var(--panel2);border-color:var(--line)}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--muted);padding:5px 11px;border-radius:7px;cursor:pointer;font-size:12px}
+.seg button.on{background:var(--panel2);color:var(--text)}
+.zoom{color:var(--muted);min-width:46px;text-align:center}
+.export{height:32px;padding:0 18px;border:0;border-radius:9px;background:var(--cream);color:var(--ink);font-weight:700;cursor:pointer;letter-spacing:.3px}
+.export:hover{background:#fff6dd}
+/* ---------- thanh công cụ trái ---------- */
+.rail{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:4px}
+.tool{width:46px;padding:7px 0 5px;border-radius:10px;color:var(--muted);text-align:center;cursor:pointer;font-size:10px}
+.tool svg{width:20px;height:20px;display:block;margin:0 auto 3px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tool:hover{color:var(--text);background:var(--panel2)}
+.tool.on{color:var(--ink);background:var(--cream)}
+.rail .sep{width:30px;height:1px;background:var(--line);margin:6px 0}
+/* ---------- khung ảnh ---------- */
+.stage{position:relative;background:radial-gradient(ellipse at center,#1d1f25,#121316);overflow:hidden}
+.canvas{position:absolute;inset:18px;display:flex;align-items:center;justify-content:center}
+.imgwrap{position:relative;height:100%;aspect-ratio:1506/2182;max-width:100%;border-radius:4px;overflow:hidden;box-shadow:0 10px 40px #0008}
+.imgwrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.imgwrap .before{clip-path:inset(0 50% 0 0)}
+.split{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--cream);cursor:ew-resize;transform:translateX(-1px)}
+.split::after{content:"⇆";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:var(--cream);color:var(--ink);display:grid;place-items:center;font-size:14px;box-shadow:0 2px 10px #0006}
+.tag{position:absolute;top:10px;padding:3px 8px;border-radius:6px;background:#000a;font-size:11px;letter-spacing:.4px}
+.chips{position:absolute;left:14px;bottom:12px;display:flex;gap:6px}
+.chip{padding:4px 9px;border-radius:20px;background:#000a;border:1px solid #ffffff1f;font-size:11px;color:#d7d9e0}
+.chip b{color:var(--ok);font-weight:600}
+/* ---------- bảng phải ---------- */
+.side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;padding:10px 12px 0;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);padding:8px 0 10px;cursor:pointer;font-size:12.5px;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--text);border-color:var(--accent)}
+.scroll{flex:1;overflow:auto;padding:12px 14px 20px}
+.scroll::-webkit-scrollbar{width:6px}.scroll::-webkit-scrollbar-thumb{background:#ffffff1c;border-radius:3px}
+.title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:650;margin:2px 0 10px}
+.ai{font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;border:1px solid var(--cream);color:var(--cream);letter-spacing:.5px}
+.auto{margin-left:auto;font-size:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:8px;padding:5px 10px;cursor:pointer}
+.group{background:var(--panel2);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.gh{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer}
+.gh .car{color:var(--muted);transition:.2s}
+.group.closed .car{transform:rotate(-90deg)}
+.group.closed .gb{display:none}
+.gh .sw{margin-left:auto}
+.gb{padding:2px 12px 12px}
+.row{margin:10px 0 2px}
+.rl{display:flex;justify-content:space-between;color:#c9cbd3;font-size:12.5px;margin-bottom:6px}
+.rl span:last-child{color:var(--muted);min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;background:#3a3d46;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--cream);border:3px solid var(--ink);cursor:pointer;box-shadow:0 0 0 1px var(--cream),0 1px 4px #0008}
+.r-temp{background:linear-gradient(90deg,#3b7bd9,#cfd8e6,#e8c46a)!important}
+.r-tint{background:linear-gradient(90deg,#3fae4a,#d6d6d6,#c845c8)!important}
+.sw{width:30px;height:17px;border-radius:9px;background:#3a3d46;position:relative;cursor:pointer}
+.sw.on{background:var(--accent)}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on::after{left:15px;background:var(--ink)}
+.note{font-size:11.5px;color:var(--muted);margin-top:8px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.pill{padding:5px 10px;border-radius:20px;border:1px solid var(--line);background:var(--panel);font-size:12px;cursor:pointer}
+.pill.on{border-color:var(--cream);background:var(--cream);color:var(--ink);font-weight:600}
+.foot{padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px}
+.foot button{flex:1;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
+/* ---------- dải ảnh dưới ---------- */
+.film{grid-column:1/4;background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 14px;overflow-x:auto}
+.film .info{color:var(--muted);font-size:12px;min-width:120px}
+.th{position:relative;height:76px;border-radius:8px;overflow:hidden;border:2px solid transparent;cursor:pointer;flex:none}
+.th img{height:100%;display:block}
+.th.on{border-color:var(--accent)}
+.th .dot{position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px #0008}
+.th .n{position:absolute;left:5px;bottom:4px;font-size:10px;background:#000a;padding:1px 5px;border-radius:4px}
+.add{height:76px;width:60px;border-radius:8px;border:1.5px dashed #ffffff30;display:grid;place-items:center;color:var(--muted);flex:none;cursor:pointer;font-size:20px}
+.hint{position:fixed;right:16px;bottom:118px;background:var(--cream);color:var(--ink);padding:8px 12px;border-radius:10px;font-size:12px;box-shadow:0 6px 20px #0006;max-width:260px}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- thanh trên -->
+  <header class="top">
+    <div class="logo">
+      <svg viewBox="0 0 88 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="16" fill="none" stroke="#f3eacd" stroke-width="6"/>
+        <rect x="15" y="15" width="10" height="10" rx="1.5" fill="#f3eacd"/>
+        <rect x="48" y="3" width="34" height="34" rx="4" fill="none" stroke="#f3eacd" stroke-width="6"/>
+        <circle cx="65" cy="20" r="5" fill="#f3eacd"/>
+      </svg>
+      <div class="wm">LOOP RETOUCH<small>by Particular Loop</small></div>
+    </div>
+    <div class="proj">Tiệc Kim Phụng &amp; Duy Tân · 2 / 248 ảnh</div>
+    <div class="grow"></div>
+    <button class="ib" title="Hoàn tác (⌘Z)">↶</button>
+    <button class="ib" title="Làm lại (⇧⌘Z)">↷</button>
+    <div class="seg" id="cmp"><button>Trước</button><button class="on">Chia đôi</button><button>Sau</button></div>
+    <div class="zoom">Vừa khung</div>
+    <div class="grow"></div>
+    <button class="ib">Đồng bộ thiết lập…</button>
+    <button class="export">Xuất ảnh</button>
+  </header>
+
+  <!-- thanh công cụ trái -->
+  <nav class="rail" id="rail">
+    <div class="tool" data-p="color"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>Màu sắc</div>
+    <div class="tool" data-p="learn"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg>Học màu</div>
+    <div class="sep"></div>
+    <div class="tool on" data-p="skin"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Da</div>
+    <div class="tool" data-p="face"><svg viewBox="0 0 24 24"><path d="M6 8c0-3 3-5 6-5s6 2 6 5v4c0 5-3 9-6 9s-6-4-6-9z"/><path d="M9 11h.01M15 11h.01M10 16c1.2.8 2.8.8 4 0"/></svg>Khuôn mặt</div>
+    <div class="tool" data-p="eyes"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Mắt · Môi</div>
+    <div class="tool" data-p="body"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M9 22l1-8-3-4 5-3 5 3-3 4 1 8"/></svg>Dáng</div>
+    <div class="tool" data-p="clean"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-9 9H6v-5z"/><path d="M4 20h16"/></svg>Xoá vật</div>
+    <div class="sep"></div>
+    <div class="tool" data-p="detail"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Chi tiết</div>
+    <div class="tool" data-p="crop"><svg viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></svg>Cắt xoay</div>
+    <div class="tool" data-p="people"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c.8-3.5 3.2-5 6-5s5.2 1.5 6 5M14 20c.4-2.6 2-3.8 4-3.8s3.4 1.2 4 3.8"/></svg>Nhận diện</div>
+    <div class="grow"></div>
+    <div class="tool" data-p="print"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg>Máy in</div>
+  </nav>
+
+  <!-- khung ảnh -->
+  <main class="stage">
+    <div class="canvas">
+      <div class="imgwrap" id="wrap">
+        <img src="a0_after.jpg" alt="">
+        <img class="before" id="before" src="a0.jpg" alt="">
+        <div class="tag" style="left:10px">TRƯỚC</div>
+        <div class="tag" style="right:10px">SAU</div>
+        <div class="split" id="split"></div>
+      </div>
+    </div>
+    <div class="chips">
+      <div class="chip"><b>●</b> 1 khuôn mặt · Cô dâu</div>
+      <div class="chip">Phong cách: Áo dài đỏ · 80%</div>
+      <div class="chip">Đã lưu phiên chỉnh</div>
+    </div>
+  </main>
+
+  <!-- bảng phải -->
+  <aside class="side">
+    <div class="tabs"><button class="on">Điều chỉnh</button><button>Cài sẵn</button><button>Lịch sử</button></div>
+    <div class="scroll" id="panel">
+      <div class="title">Da <span class="ai">AI</span><button class="auto">✦ Tự động</button></div>
+      <div class="pills" style="margin-bottom:12px">
+        <div class="pill on">Tất cả khuôn mặt</div><div class="pill">Cô dâu</div><div class="pill">Chú rể</div>
+      </div>
+
+      <div class="group">
+        <div class="gh"><span class="car">▾</span><b>Làm mịn</b><div class="sw on"></div></div>
+        <div class="gb">
+          <div class="row"><div class="rl"><span>Mịn da</span><span>60</span></div><input type="range" min="0" max="100" value="60"></div>
+          <div class="row"><div class="rl"><span>Giữ vân da</span><span>55</span></div><input type="range" min="0" max="100" value="55"></div>
+          <div class="row"><div class="rl"><span>Xoá mụn, đốm</span><span>50</span></div><input type="range" min="0" max="100" value="50"></div>
+          <div class="pills"><div class="pill on">Tự nhiên</div><div class="pill">Mịn kiểu Hàn</div><div class="pill">Mạnh</div></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="gh"><span class="car">▾</span><b>Tông da</b><div class="sw on"></div></div>
+        <div class="gb">
+          <div class="row"><div class="rl"><span>Đều màu da</span><span>30</span></div><input type="range" min="0" max="100" value="30"></div>
+          <div class="row"><div class="rl"><span>Da sáng</span><span>+10</span></div><input type="range" min="-100" max="100" value="10"></div>
+          <div class="row"><div class="rl"><span>Da hồng hào</span><span>0</span></div><input type="range" min="-100" max="100" value="0"></div>
+          <div class="row"><div class="rl"><span>Giảm bóng dầu</span><span>20</span></div><input type="range" min="0" max="100" value="20"></div>
+        </div>
+      </div>
+
+      <div class="group closed">
+        <div class="gh"><span class="car">▾</span><b>Mắt & quầng thâm</b><div class="sw"></div></div>
+        <div class="gb">
+          <div class="row"><div class="rl"><span>Quầng thâm</span><span>0</span></div><input type="range" min="0" max="100" value="0"></div>
+        </div>
+      </div>
+
+      <div class="group closed">
+        <div class="gh"><span class="car">▾</span><b>Tạo khối</b><div class="sw"></div></div>
+        <div class="gb"></div>
+      </div>
+
+      <div class="group closed">
+        <div class="gh"><span class="car">▾</span><b>Da toàn thân</b><span class="ai">AI</span><div class="sw"></div></div>
+        <div class="gb"></div>
+      </div>
+      <div class="note">Bấm đúp thanh trượt để về 0 · Giữ <b>Space</b> để xem ảnh gốc · ⌘Z hoàn tác</div>
+    </div>
+    <div class="foot"><button>Đặt lại mục này</button><button>Lưu thành cài sẵn</button></div>
+  </aside>
+
+  <!-- dải ảnh -->
+  <footer class="film">
+    <div class="info">248 ảnh · 31 đã chỉnh<br><span style="color:#c9cbd3">Lọc: Tất cả ▾</span></div>
+    <div class="th"><img src="t1.jpg" alt=""><span class="n">001</span><span class="dot"></span></div>
+    <div class="th on"><img src="t0.jpg" alt=""><span class="n">002</span><span class="dot"></span></div>
+    <div class="th"><img src="t1.jpg" alt="" style="filter:brightness(.85)"><span class="n">003</span></div>
+    <div class="th"><img src="t0.jpg" alt="" style="filter:saturate(.7)"><span class="n">004</span></div>
+    <div class="th"><img src="t1.jpg" alt="" style="filter:hue-rotate(-8deg)"><span class="n">005</span></div>
+    <div class="th"><img src="t0.jpg" alt="" style="filter:brightness(1.1)"><span class="n">006</span></div>
+    <div class="add">＋</div>
+  </footer>
+</div>
+<div class="hint">Bản mẫu giao diện – chỉ để duyệt bố cục. Có thể kéo thanh Chia đôi, bấm biểu tượng bên trái, kéo thanh trượt, đóng/mở nhóm.</div>
+<script>
+const wrap=document.getElementById('wrap'),split=document.getElementById('split'),before=document.getElementById('before');
+let drag=false;
+function setSplit(x){const r=wrap.getBoundingClientRect();let f=Math.min(1,Math.max(0,(x-r.left)/r.width));split.style.left=(f*100)+'%';before.style.clipPath=`inset(0 ${(1-f)*100}% 0 0)`;}
+split.addEventListener('mousedown',()=>drag=true);addEventListener('mouseup',()=>drag=false);addEventListener('mousemove',e=>drag&&setSplit(e.clientX));
+document.querySelectorAll('input[type=range]').forEach(r=>{const v=r.closest('.row').querySelector('.rl span:last-child');r.addEventListener('input',()=>{v.textContent=(r.min<0&&r.value>0?'+':'')+r.value});r.addEventListener('dblclick',()=>{r.value=r.min<0?0:0;r.dispatchEvent(new Event('input'))})});
+document.querySelectorAll('.gh').forEach(h=>h.addEventListener('click',e=>{if(e.target.classList.contains('sw')){e.target.classList.toggle('on');return}h.parentElement.classList.toggle('closed')}));
+document.querySelectorAll('.tool').forEach(t=>t.addEventListener('click',()=>{document.querySelectorAll('.tool').forEach(x=>x.classList.remove('on'));t.classList.add('on')}));
+document.querySelectorAll('#cmp button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#cmp button').forEach(x=>x.classList.remove('on'));b.classList.add('on');const m=b.textContent;split.style.display=m==='Chia đôi'?'':'none';before.style.clipPath=m==='Trước'?'none':m==='Sau'?'inset(0 100% 0 0)':'inset(0 50% 0 0)'}));
+document.querySelectorAll('.th').forEach(t=>t.addEventListener('click',()=>{document.querySelectorAll('.th').forEach(x=>x.classList.remove('on'));t.classList.add('on')}));
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on')}));
+</script>
+</body>
+</html>
