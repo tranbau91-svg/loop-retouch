@@ -226,6 +226,63 @@ def toc_va_da_mo_rong(out, mats, p):
 
 ca.toc_va_da_than = toc_va_da_mo_rong
 
+# ----- Cắt & Xoay kiểu Evoto: tỉ lệ khung (4:3, 2:3, 5:7…), khung cắt kéo được, xoay 90°, lật, căn theo người / mắt -----
+TI_LE_CAT = [("Ảnh gốc", 0), ("Tự do", -1), ("1:1", 1), ("4:5", 4 / 5), ("5:4", 5 / 4), ("3:4", 3 / 4), ("4:3", 4 / 3),
+             ("2:3 (4×6)", 2 / 3), ("3:2 (6×4)", 3 / 2), ("5:7 (13×18)", 5 / 7), ("7:5 (18×13)", 7 / 5),
+             ("A4 dọc", 1 / 1.4142), ("A4 ngang", 1.4142), ("9:16", 9 / 16), ("16:9", 16 / 9)]
+for _k, _md in (("cat_tl", 0), ("cat_x", 0), ("cat_y", 0), ("cat_w", 0), ("cat_h", 0), ("xoay90", 0), ("lat_ngang", 0),
+                ("lat_doc", 0)):
+    ca.MAC_DINH.setdefault(_k, _md)
+    ca._K_KHONG_PHAI_MAU.add(_k)
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Cắt & Xoay" and not any(sec["title"] == "Cắt" for sec in _tab["sections"]):
+        _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
+        _tab["sections"] = [
+            {"title": "Cắt", "items": [{"t": "cat_khung"}]},
+            {"title": "Xoay", "items": [{"t": "xoay_nut"}, dict(_cu["xoay"], nhan="Góc", min=-45, max=45)]},
+            {"title": "Phóng & dịch khung (kiểu cũ)", "items": [_cu["phong"], _cu["dich_ngang"], _cu["dich_doc"]]}]
+
+_cat_goc = ca.cat_xoay
+
+
+def cat_xoay_mo_rong(out, p):
+    """Lõi (góc xoay nhỏ, phóng, dịch) -> xoay 90° / lật -> cắt theo khung (toạ độ 0..1 của ảnh đã xoay).
+    cat_bo_qua: lúc đang chỉnh khung cắt thì xem cả ảnh (khung vẽ chồng lên)."""
+    out = _cat_goc(out, p)
+    k = int(p.get("xoay90", 0) or 0) % 4
+    if k:
+        out = np.ascontiguousarray(np.rot90(out, -k))          # theo chiều kim đồng hồ
+    if p.get("lat_ngang"):
+        out = np.ascontiguousarray(out[:, ::-1])
+    if p.get("lat_doc"):
+        out = np.ascontiguousarray(out[::-1])
+    w, h = float(p.get("cat_w", 0) or 0), float(p.get("cat_h", 0) or 0)
+    if w > 0 and h > 0 and not p.get("cat_bo_qua"):
+        H, W = out.shape[:2]
+        x0 = int(round(min(max(0.0, float(p.get("cat_x", 0))), 1.0) * W))
+        y0 = int(round(min(max(0.0, float(p.get("cat_y", 0))), 1.0) * H))
+        x1, y1 = min(W, x0 + max(2, int(round(w * W)))), min(H, y0 + max(2, int(round(h * H))))
+        if x1 - x0 >= 2 and y1 - y0 >= 2:
+            out = np.ascontiguousarray(out[y0:y1, x0:x1])
+    return out
+
+
+ca.cat_xoay = cat_xoay_mo_rong
+
+
+def goc_theo_mat():
+    """Góc xoay (độ) để hai mắt của khuôn mặt lớn nhất nằm ngang."""
+    with TT.khoa:
+        mats = [f for f in TT.mats if f.get("lm") is not None]
+    if not mats:
+        return None
+    f = max(mats, key=lambda f: f["box"][2] * f["box"][3])
+    a, b = f["lm"][ca.MAT_TRAI].mean(0), f["lm"][ca.MAT_PHAI].mean(0)
+    if a[0] > b[0]:
+        a, b = b, a
+    return round(float(np.degrees(np.arctan2(b[1] - a[1], b[0] - a[0]))), 2)
+
+
 _dang_goc = ca.dang_nguoi
 
 
@@ -1109,6 +1166,8 @@ class XuLy(ca.XuLy):
                 return self.gui_json(d)
             if u.path == "/mau_ai/tt":
                 return self.gui_json(tt_mau_ai())
+            if u.path == "/cat/tt":
+                return self.gui_json({"ti_le": TI_LE_CAT, "goc_mat": goc_theo_mat()})
             if u.path == "/dang/tt":
                 with TT.khoa:
                     xem = TT.xem

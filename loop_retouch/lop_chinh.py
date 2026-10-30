@@ -116,6 +116,8 @@ def doc_tham_so_mo_rong(d):
     mn = lam_sach_mat_na(d.get("mat_na"))
     if mn:
         p["mat_na"] = mn
+    if d.get("cat_bo_qua"):
+        p["cat_bo_qua"] = 1
     xoa = xtm.lam_sach(d.get("xoa"))
     if xoa:
         p["xoa"] = xoa

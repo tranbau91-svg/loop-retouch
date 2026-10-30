@@ -23,8 +23,10 @@ THANH = [
 KHOA = [k for k, _ in THANH]
 KHONG_NHAN = {"da_kieu", "da_tong_L", "da_tong_a", "da_tong_b", "ram_nang"}   # lựa chọn / màu đích: không nhân "trượt tổng"
 # bảng tông màu da (L*, a*, b*) – màu da trung bình sau chỉnh
-TONG_DA = [("Trắng sứ", 77, 8, 11), ("Hồng phấn", 72, 14, 12), ("Trong, hơi lạnh", 75, 7, 8), ("Kem ngà", 74, 8, 19),
-           ("Nâu hồng", 62, 15, 17), ("Bánh mật", 58, 13, 22), ("Nâu", 47, 13, 19), ("Nâu đậm", 38, 12, 16)]
+# (tên, L*, a*, b* đích, màu ô hiển thị – giống bảng của Evoto)
+TONG_DA = [("Trắng sứ", 80, 6, 9, "#ffffff"), ("Hồng phấn", 76, 12, 10, "#ebd3d7"), ("Trắng lạnh", 78, 5, 6, "#e7f2fb"),
+           ("Kem ngà", 76, 7, 17, "#f2e3cc"), ("Nâu hồng", 60, 16, 14, "#ad8075"), ("Bánh mật", 60, 14, 22, "#b5856a"),
+           ("Nâu trầm", 44, 10, 12, "#6f554f"), ("Nâu sô-cô-la", 40, 14, 20, "#6b4637")]
 # kiểu kết cấu da -> (độ bóng, kết cấu vân, mềm mượt)
 KIEU = {1: ("Matte", -60, -5, 0), 2: ("Satin", 25, -5, 10), 3: ("Mềm mượt", 35, -30, 45)}
 

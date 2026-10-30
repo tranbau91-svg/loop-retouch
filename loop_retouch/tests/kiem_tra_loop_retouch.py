@@ -446,6 +446,23 @@ def _():
     assert da.kieu_ai({"ai_kieu": 3}, {"vai": "co_dau"}) == 3 and da.kieu_ai({}, {}) == 4
 
 
+@kiem("Cắt & Xoay: khung cắt theo tỉ lệ, xoay 90°, lật; lúc đang chỉnh khung thì xem cả ảnh; tính là đã chỉnh")
+def _():
+    img = np.zeros((400, 600, 3), np.uint8)
+    img[:200, :300] = (0, 0, 255)                                     # góc trên trái đỏ
+    p = ca.doc_tham_so({"cat_tl": 9, "cat_x": 0.1, "cat_y": 0.0, "cat_w": 0.5, "cat_h": 1.0})
+    out = ca.chinh(img.copy(), [], p)
+    assert out.shape[:2] == (400, 300), out.shape
+    assert ca.chinh(img.copy(), [], ca.doc_tham_so({"cat_w": 0.5, "cat_h": 1.0, "cat_bo_qua": 1})).shape[:2] == (400, 600)
+    r = ca.chinh(img.copy(), [], ca.doc_tham_so({"xoay90": 1}))
+    assert r.shape[:2] == (600, 400) and r[10, 390, 2] == 255 and r[590, 10, 2] == 0     # xoay phải: góc đỏ sang trên phải
+    l = ca.chinh(img.copy(), [], ca.doc_tham_so({"lat_ngang": 1}))
+    assert l[10, 590, 2] == 255 and l[10, 10, 2] == 0
+    assert lr.da_chinh({"ts": {"xoay90": 1}}) and lr.da_chinh({"ts": {"cat_w": 0.5, "cat_h": 0.5}})
+    assert np.array_equal(ca.chinh(img.copy(), [], ca.doc_tham_so({})), img)
+    assert any(t[0].startswith("5:7") for t in lr.TI_LE_CAT) and any(t[0].startswith("2:3") for t in lr.TI_LE_CAT)
+
+
 @kiem("Xoá dự án: xoá dữ liệu dự án, KHÔNG xoá ảnh gốc")
 def _():
     lr.xoa_du_an(BAM["id"])
@@ -493,7 +510,7 @@ def _():
     assert "/*__JS_CU__*/" not in t and "/*__CSS_CU__*/" not in t
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
-              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
+              "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "veCatKhung", 'id="khungCat"', 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"'):
         assert k in t, k
 
 
