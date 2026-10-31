@@ -104,6 +104,7 @@ import lop_chinh as lc  # noqa: E402
 import dang_nguoi_ai as da  # noqa: E402
 import da_ai as dai  # noqa: E402
 import nhan_nguoi as nn  # noqa: E402
+import goi_y_mau as gym  # noqa: E402
 import bo_cuc as bc  # noqa: E402
 
 # ----- Dáng toàn thân kiểu Evoto: thông số mới (mặc định tắt), chỉnh được theo NHÓM người như thẻ Da / Khuôn mặt -----
@@ -684,7 +685,7 @@ def ap_phong_cach(bgr, pid, muc, goc=None):
         return bgr
     from loop_style.engine import PreparedInput
     from loop_style.image_io import resize_max
-    prof = lib.get(pid)
+    prof = gym.ho_so(lib, pid)          # id hồ sơ, hoặc "gan:…" = tập ảnh mẫu gần giống (thẻ Gần giống)
     eng = _LS["eng"]
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
     small = resize_max(rgb, 1600)
@@ -1690,6 +1691,53 @@ def xem_mau(kieu, ten, ts):
     return b
 
 
+def goi_y_gan_giong(pid, n=24):
+    """Thẻ Gần giống: ảnh mẫu của hồ sơ pid giống ảnh đang mở nhất. Lần đầu (hoặc khi hồ sơ có ảnh mẫu mới) lập chỉ
+    mục CLIP chạy nền -> trả {"dang": "x/n"} để giao diện hỏi lại."""
+    lib = thu_vien_phong_cach()
+    if lib is None:
+        return {"ok": False, "loi": _LS["loi"]}
+    if not gym.co_mo_hinh():
+        return {"ok": False, "loi": "Thiếu mô hình CLIP (loop_retouch/CLIP/open_clip_pytorch_model.bin)"}
+    if not pid:                         # mặc định: hồ sơ nhiều ảnh mẫu nhất (vd "HayDay Media")
+        ds = [(h["samples"], h["id"]) for h in lib.list_profiles() if h.get("status") == "ready"]
+        pid = max(ds)[1] if ds else ""
+    if not pid:
+        return {"ok": False, "loi": "Chưa có hồ sơ phong cách nào"}
+    prof = lib.get(pid)
+    tt = gym.trang_thai(pid)
+    if tt["dang"]:
+        return {"ok": True, "pid": pid, "dang": tt["dang"]}
+    if gym.can_lap(DU_LIEU, prof):
+        if tt["loi"] and gym.nap_chi_muc(DU_LIEU, pid) is None:
+            return {"ok": False, "pid": pid, "loi": tt["loi"]}
+        tt.update(dang="0/…", loi="")
+        threading.Thread(target=gym.lap_chi_muc, args=(DU_LIEU, prof), daemon=True).start()
+        return {"ok": True, "pid": pid, "dang": "0/…"}
+    nho, _ = anh_xem_nho(448)
+    if nho is None:
+        return {"ok": True, "pid": pid, "ds": [], "nhan_anh": []}
+    nhan, kq = gym.goi_y(DU_LIEU, pid, nho, (getattr(TT, "duong", ""), nho.shape), n)
+    ten = {s.id: os.path.basename(s.path) for s in prof.samples}
+    for x in kq:
+        x["ten"] = ten.get(x["sid"], "")
+    return {"ok": True, "pid": pid, "nhan_anh": nhan, "ds": kq}
+
+
+def anh_mau_nho(pid, sid):
+    """Ảnh thu nhỏ của một ảnh mẫu (thumbnail thư viện phong cách đã tạo khi thêm ảnh)."""
+    lib = thu_vien_phong_cach()
+    if lib is None or not pid:
+        return None
+    s = next((s for s in lib.get(pid).samples if s.id == sid), None)
+    for f in (s.thumb, s.path) if s else ():
+        if f and os.path.isfile(f):
+            im = cv2.imread(f, cv2.IMREAD_REDUCED_COLOR_2 if f == s.path else cv2.IMREAD_COLOR)
+            if im is not None:
+                return ca.jpg(ca.thu_nho(im, 320), 85)
+    return None
+
+
 # ===================== cài sẵn: xoá vào thùng rác, khôi phục được =====================
 THUNG_RAC_CS = os.path.join(ca.THU_MUC_CONG_THUC, "_da_xoa")
 
@@ -2149,6 +2197,11 @@ class XuLy(ca.XuLy):
                                       "hau_to": c.get("hau_to", ""), "canh_dai": c.get("canh_dai", 0)})
             if u.path == "/chon_thu_muc_mac":
                 return self.gui_json({"duong": chon_thu_muc_mac(q.get("nhac", ["Chọn thư mục"])[0])})
+            if u.path == "/ls/goi_y_anh":
+                return self.gui_json(goi_y_gan_giong(q.get("pid", [""])[0], int(q.get("n", ["24"])[0])))
+            if u.path == "/ls/anh_mau":
+                b = anh_mau_nho(q.get("pid", [""])[0], q.get("sid", [""])[0])
+                return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
             if u.path == "/ls/ho_so":
                 lib = thu_vien_phong_cach()
                 if lib is None:
@@ -2385,6 +2438,8 @@ class XuLy(ca.XuLy):
                     pr = lib.analyze_profile(d["id"], force=bool(d.get("lai")))
                     return self.gui_json({"ok": True, "trang_thai": pr.status, "tin_cay": (pr.confidence or {}).get("level"),
                                           "canh_bao": pr.warnings})
+                if self.path == "/ls/ap_gan":
+                    return self.gui_json({"ok": True, "khoa": gym.khoa_tap_con(DU_LIEU, d["pid"], d["sid"])})
                 if self.path == "/ls/xoa":
                     lib.delete_profile(d["id"])
                     return self.gui_json({"ok": True})

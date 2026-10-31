@@ -702,8 +702,8 @@ function oNhanDien(){const d=document.createElement("div");d.className="tdNhan";
 /* ---------- Học phong cách từ nhiều ảnh mẫu (thẻ Học màu) ---------- */
 let PC={ds:[],loi:"",dang:""};
 async function taiPC(){const j=await goi("/ls/ho_so");PC.ds=j.ds||[];PC.loi=j.ok?"":(j.loi||"");if(tab=="Học màu"||bangDang=="hm")veThan()}
-function vePhongCach(){const chon=PC.ds.find(h=>h.id==ts.ls_phong_cach);
- const ds=PC.ds.map(h=>`<option value="${h.id}" ${h.id==ts.ls_phong_cach?'selected':''}>${esc(h.ten)} · ${h.dung} ảnh${h.tin_cay?' · tin cậy '+h.tin_cay:''}</option>`).join("");
+function vePhongCach(){const chon=PC.ds.find(h=>h.id==ts.ls_phong_cach),gan=(ts.ls_phong_cach||"").startsWith("gan:");
+ const ds=(gan?`<option value="${esc(ts.ls_phong_cach)}" selected>Tone gần giống (thẻ Gần giống) · ${ts.ls_phong_cach.split(":")[2].split(",").length} ảnh mẫu</option>`:"")+PC.ds.map(h=>`<option value="${h.id}" ${h.id==ts.ls_phong_cach?'selected':''}>${esc(h.ten)} · ${h.dung} ảnh${h.tin_cay?' · tin cậy '+h.tin_cay:''}</option>`).join("");
  return `<div class="ghi">Học <b>phong cách chỉnh</b> từ nhiều ảnh thành phẩm đẹp (không cần ảnh gốc), rồi áp <b>thích ứng</b> cho từng ảnh mới. Không phải huấn luyện mô hình AI.</div>
  ${PC.loi?`<div class="canh">${PC.loi}</div>`:''}
  <div class="tt"><label>Hồ sơ phong cách áp lên ảnh</label><select style="width:100%" onchange="ts.ls_phong_cach=this.value;veThan();capNhat()"><option value="">— Không dùng —</option>${ds}</select></div>
@@ -947,10 +947,12 @@ async function phoiMau(kieu){if(!dangXem)return;
 let TVPC={the:"goi_y",ds:[]},GOI_Y=[];goi("/goi_y").then(j=>{GOI_Y=j.ds||[]});
 const ANH_MAU={};let dangTaiMau=false;
 function veThuVienPC(){const the=TVPC.the;
+ const doan=`<div class="doan">${[["goi_y","Đề xuất"],["gan","Gần giống"],["cs","Cài sẵn của tôi"],["pc","Đã học"]].map(([k,n])=>`<button class="${the==k?'chon':''}" onclick="TVPC.the='${k}';veThan()">${n}</button>`).join("")}</div>`;
+ if(the=="gan")return doan+veGan();
  TVPC.ds=the=="goi_y"?GOI_Y.map(g=>({kieu:"goi_y",ten:g.id,nhan:g.ten,phu:g.nhom+(g.goi&&g.goi!="Có sẵn"?" · "+g.goi:"")})):the=="cs"?CS.map(c=>({kieu:"cs",ten:c.ten,nhan:c.ten,phu:c.ngay||""}))
   :PC.ds.map(h=>({kieu:"pc",ten:h.id,nhan:h.ten,phu:h.trang_thai=="ready"?`${h.dung} ảnh mẫu`:"cần phân tích"}));
  const dung=x=>x.kieu=="pc"?ts.ls_phong_cach==x.ten:x.kieu=="cs"?!!(csChon&&csChon.ten==x.ten):false;
- return `<div class="doan">${[["goi_y","Đề xuất"],["cs","Cài sẵn của tôi"],["pc","Đã học"]].map(([k,n])=>`<button class="${the==k?'chon':''}" onclick="TVPC.the='${k}';veThan()">${n}</button>`).join("")}</div>
+ return `${doan}
  ${the=="goi_y"?'<div class="ghi">Mẫu đề xuất là các bộ thông số trong các <b>gói mẫu</b> – bấm để áp lên ảnh rồi chỉnh tiếp. Gói mới đến từ nguồn cập nhật bên dưới.</div>'+veNguonMau():''}
  ${the=="pc"?`<div class="hang"><button onclick="bangTrai('hm')">＋ Huấn luyện mẫu phong cách của bạn</button></div>${ts.ls_phong_cach?`<div class="hang"><button onclick="ts.ls_phong_cach='';veThan();capNhat()">Bỏ phong cách đang áp</button></div>`:''}`:''}
  ${!dangXem?'<div class="ghi">Mở một ảnh để xem trước các mẫu.</div>':''}
@@ -964,6 +966,32 @@ async function apMauPC(i){const x=TVPC.ds[i];if(!x||!dangXem)return;
  if(x.kieu=="goi_y"){const j=await goi("/goi_y_ts?id="+encodeURIComponent(x.ten));Object.assign(ts,j.ts);veThan();capNhat();thongBao("Đã áp mẫu “"+x.nhan+"” – chỉnh tiếp ở bảng Màu sắc")}
  else if(x.kieu=="cs"){const n=CS.findIndex(c=>c.ten==x.ten);if(n>=0){await chonCS(n);veThan()}}
  else{ts.ls_phong_cach=x.ten;veThan();capNhat();thongBao("Đã áp phong cách “"+x.nhan+"” – chỉnh cường độ ở bảng Học màu")}}
+/* thẻ Gần giống: ảnh mẫu (vd 1.260 ảnh HayDay) có trang phục / decor / bối cảnh giống ảnh đang mở nhất – so bằng CLIP.
+   Bấm một ảnh mẫu = áp tone của ảnh đó cùng vài ảnh mẫu giống nó nhất (khoá phong cách "gan:…"). */
+let GAN={i:-1,pid:"",ds:[],nhan:[],dang:"",loi:"",tai:false};
+try{GAN.pid=localStorage.getItem("lr_gan_pid")||""}catch(e){}
+async function taiGan(){if(GAN.tai)return;GAN.tai=true;const i=dangI;
+ try{const j=await goi("/ls/goi_y_anh?pid="+encodeURIComponent(GAN.pid)+"&n=24");if(j.pid)GAN.pid=j.pid;GAN.loi=j.ok?"":(j.loi||"Lỗi");GAN.dang=j.dang||"";
+  if(!GAN.dang){GAN.i=i;GAN.ds=j.ds||[];GAN.nhan=j.nhan_anh||[]}}
+ catch(e){GAN.loi=String(e);GAN.i=i}finally{GAN.tai=false}
+ veTVTrai();if(GAN.dang)setTimeout(()=>{if(bangDang=="tv"&&TVPC.the=="gan")taiGan()},1500)}
+function ganDung(sid){const k="gan:"+GAN.pid+":"+sid;return ts.ls_phong_cach==k||(ts.ls_phong_cach||"").startsWith(k+",")}
+function veGan(){if(!dangXem)return '<div class="ghi">Mở một ảnh để máy tìm các ảnh mẫu có tone gần giống.</div>';
+ if(GAN.i!==dangI&&!GAN.dang&&!GAN.tai)setTimeout(taiGan,0);
+ const ds=PC.ds.filter(h=>h.trang_thai=="ready").map(h=>`<option value="${h.id}" ${h.id==GAN.pid?'selected':''}>${esc(h.ten)} · ${h.dung} ảnh</option>`).join("");
+ const dangAp=(ts.ls_phong_cach||"").startsWith("gan:");
+ return `<div class="ghi">Máy so ảnh đang mở với các ảnh mẫu đã học (màu áo, decor, trong nhà / ngoài trời) và gợi ý ảnh có <b>tone gần giống</b>. Bấm một ảnh để áp tone của ảnh đó (kèm ${5} ảnh mẫu giống nó nhất cho ổn định) – chỉnh cường độ ở bảng Học màu.</div>
+ <div class="tt"><label>Tìm trong hồ sơ</label><select style="width:100%" onchange="GAN.pid=this.value;GAN.i=-1;try{localStorage.setItem('lr_gan_pid',this.value)}catch(e){};veThan()">${ds}</select></div>
+ ${GAN.loi?`<div class="canh">${esc(GAN.loi)}</div>`:''}
+ ${GAN.dang?`<div class="ghi">Đang lập chỉ mục ảnh mẫu (lần đầu, chạy nền) · ${esc(GAN.dang)}</div>`:''}
+ ${GAN.i===dangI&&GAN.nhan.length?`<div class="ghichu">Máy đoán ảnh này: <b>${GAN.nhan.map(esc).join(" · ")}</b> (chỉ để tham khảo – gợi ý xếp theo so ảnh trực tiếp)</div>`:''}
+ ${GAN.i===dangI&&GAN.ds.length?`<div class="hang"><button class="chinh" onclick="apGan(0)">Áp tự động – ảnh giống nhất</button>${dangAp?`<button onclick="ts.ls_phong_cach='';veThan();capNhat()">Bỏ tone đang áp</button>`:''}</div>`:''}
+ <div class="luoiPC">${GAN.i===dangI?GAN.ds.map((x,k)=>`<div class="thePC ${ganDung(x.sid)?'on':''}" onclick="apGan(${k})" title="${esc(x.ten)} · giống ${x.diem}%">
+  <img src="/ls/anh_mau?pid=${encodeURIComponent(GAN.pid)}&sid=${encodeURIComponent(x.sid)}" loading="lazy" alt=""><span>${esc(x.nhan[0]||'')} · ${esc(x.nhan[1]||'')}</span><small>giống ${x.diem}% · ${esc(x.nhan[2]||'')}</small></div>`).join("")
+  :(GAN.tai?'<div class="ghi">Đang tìm ảnh mẫu gần giống…</div>':'')}</div>`}
+async function apGan(k){const x=GAN.ds[k];if(!x||!dangXem)return;const j=await goi("/ls/ap_gan",{pid:GAN.pid,sid:x.sid});
+ if(!j.ok){thongBao("Lỗi: "+(j.loi||""),4000);return}ts.ls_phong_cach=j.khoa;veThan();capNhat();
+ thongBao(`Đã áp tone gần giống “${x.nhan[0]||x.ten}” – chỉnh cường độ ở bảng Học màu`,3500)}
 /* thư viện phong cách ở thanh trái: vẽ lại cùng lúc với các bảng (đổi ảnh, áp mẫu, đổi thẻ Đề xuất / Cài sẵn / Đã học) */
 function veTVTrai(){const b=$("bangTV");if(!b||bangDang!="tv")return;const c=b.scrollTop;b.innerHTML=veThuVienPC();b.scrollTop=c;taiAnhMau()}
 /* ---------- Xoá & phục hồi thông minh (cọ, như Remove Tool của Photoshop) ---------- */

@@ -186,6 +186,43 @@ def _():
     assert lab(out)[2] > lab(img)[2] + 2, (lab(out), lab(img))
 
 
+@kiem("Gần giống: chỉ mục CLIP gợi ý đúng ảnh mẫu cùng tông, khoá gan: áp tập ảnh mẫu đó (bỏ qua nếu thiếu CLIP)")
+def _():
+    if not lr.gym.co_mo_hinh():
+        return
+    lib = lr.thu_vien_phong_cach()
+    mau = os.path.join(TAM, "mau_gan")
+    os.makedirs(mau)
+    r = np.random.default_rng(4)
+    for i in range(10):          # 5 ảnh cam ấm, 5 ảnh xanh lạnh (BGR)
+        mau_bgr = [40 + 4 * i, 120, 230] if i < 5 else [230, 130, 40 + 4 * i]
+        im = np.zeros((480, 360, 3), np.uint8) + np.array(mau_bgr, np.uint8)
+        cv2.imwrite(os.path.join(mau, f"{'am' if i < 5 else 'lanh'}{i}.jpg"),
+                    np.clip(im + r.normal(0, 8, im.shape), 0, 255).astype(np.uint8))
+    pr = lib.create_profile("Test Gần giống")
+    lib.add_samples(pr.id, [mau])
+    pr = lib.analyze_profile(pr.id)
+    assert lr.gym.can_lap(lr.DU_LIEU, pr)
+    lr.gym.lap_chi_muc(lr.DU_LIEU, pr)
+    assert not lr.gym.can_lap(lr.DU_LIEU, pr) and not lr.gym.trang_thai(pr.id)["loi"]
+    ten = {s.id: os.path.basename(s.path) for s in pr.samples}
+    q = np.clip(np.zeros((480, 360, 3), np.float32) + np.array([50, 125, 225]), 0, 255).astype(np.uint8)
+    _, kq = lr.gym.goi_y(lr.DU_LIEU, pr.id, q, "thu_am", 3)
+    assert len(kq) == 3 and all(ten[x["sid"]].startswith("am") for x in kq), [(ten[x["sid"]], x["diem"]) for x in kq]
+    khoa = lr.gym.khoa_tap_con(lr.DU_LIEU, pr.id, kq[0]["sid"], so_kem=3)
+    ds = khoa.split(":")[2].split(",")
+    assert khoa.startswith("gan:" + pr.id + ":") and len(ds) == 4 and all(ten[s].startswith("am") for s in ds), khoa
+    hs = lr.gym.ho_so(lib, khoa)
+    assert hs.status == "ready" and len(hs.usable_samples()) == 4 and lr.gym.ho_so(lib, khoa) is hs
+    img = np.clip(np.full((480, 360, 3), 128, np.float32) + r.normal(0, 6, (480, 360, 3)), 0, 255).astype(np.uint8)
+    lanh = next(s.id for s in pr.samples if ten[s.id].startswith("lanh"))
+    khoa_l = lr.gym.khoa_tap_con(lr.DU_LIEU, pr.id, lanh, so_kem=3)
+    assert all(ten[s].startswith("lanh") for s in khoa_l.split(":")[2].split(",")), khoa_l
+    am = ca.chinh(img.copy(), [], ca.doc_tham_so({"ls_phong_cach": khoa, "ls_muc": 100})).astype(np.float32)
+    la = ca.chinh(img.copy(), [], ca.doc_tham_so({"ls_phong_cach": khoa_l, "ls_muc": 100})).astype(np.float32)
+    assert np.abs(am - img).mean() > 1 and np.abs(am - la).mean() > 1, (np.abs(am - img).mean(), np.abs(am - la).mean())
+
+
 @kiem("Lớp chỉnh: không mặt nạ thì y hệt lõi; 👁 tắt nhóm = nhóm về gốc (cả khi xuất); ảnh chỉ có mặt nạ vẫn tính đã chỉnh")
 def _():
     img = cv2.imread(os.path.join(TM, "IMG_000.jpg"))
