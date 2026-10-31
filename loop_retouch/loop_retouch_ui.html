@@ -505,10 +505,18 @@ function bamAnh(i,e){if(e.metaKey||e.ctrlKey){if(!CHON.size&&dangI>=0)CHON.add(d
  if(e.shiftKey&&neoChon>=0){const ds=dsLoc().map(a=>a.i),a=ds.indexOf(neoChon),b=ds.indexOf(i);CHON=new Set(ds.slice(Math.min(a,b),Math.max(a,b)+1));veFilm();return}
  CHON.clear();neoChon=i;if(cheDo=="thu_vien"&&e.currentTarget.closest("#luoiAnh")){dangChonLuoi=i;veFilm();return}moI(i)}
 let dangChonLuoi=-1,hoiTT=null;
-async function moI(i,ep){if(i===dangI&&!ep){veFilm();return}
+/* Mở ảnh lần lượt, ảnh bấm sau cùng thắng: bấm nhanh qua nhiều ảnh thì chỉ mở ảnh cuối, ảnh đọc chậm (RAW) không về
+   sau rồi đè lên ảnh đang xem. */
+let moDang=null,moCho=null;
+async function moI(i,ep){if(moDang){moCho={i,ep};$("dang").textContent="Đang mở…";
+  document.querySelectorAll(".th[data-i]").forEach(el=>el.classList.toggle("on",+el.dataset.i===i));return moDang}
+ moDang=_moI(i,ep);try{await moDang}finally{moDang=null}
+ if(moCho){const c=moCho;moCho=null;return moI(c.i,c.ep)}}
+async function _moI(i,ep){if(i===dangI&&!ep){veFilm();return}
  clearTimeout(lsHen);if(dangI>=0&&LS.length){ghiBuoc();LSMAP[dangI]={LS,LR}}clearInterval(hoiTT);
  $("dang").textContent="Đang mở…";
  const j=await goi("/mo_i",{i});
+ if(j.bo_qua||moCho)return;               // đã bấm sang ảnh khác trong lúc chờ: mở ảnh đó, bỏ ảnh này
  if(!j.ok){$("thongTin").textContent="Lỗi: "+j.loi;$("dang").textContent="";return}
  dangI=i;apThongTin(j);goiY=j.goi_y_xoay;daPhanTich=!!j.xong;taiExif();DANG={};daVua=true;
  const ph=j.phien;ts=ph&&ph.ts?Object.assign(sao(MD),ph.ts):sao(MD);
@@ -589,7 +597,14 @@ async function taiLon(){if(!dangXem||tl<=1.05)return;const so=++soLon;$("dang").
 /* thay việc bấm-để-phóng của lõi bằng khung xem mới; tab Nhận diện vẫn bấm để gán mặt */
 const _bamHinh=HINH.onclick;HINH.onclick=e=>{if(tab=="Nhận diện"&&!cuDang)return _bamHinh(e)};
 zoom=null;
-const _taiXem=taiXem;taiXem=async function(){zoom=null;soDay++;HINH.dataset.lon="0";await _taiXem();if(tachBat)taiGoc();if(tl>1.05)canLon()};
+/* bản xem của ảnh cũ / lượt cũ về muộn thì bỏ, không hiện đè lên ảnh vừa mở */
+let soXem=0,soDaHien=0;
+taiXem=async function(){zoom=null;soDay++;HINH.dataset.lon="0";if(!dangXem)return;const so=++soXem,i0=dangI;$("dang").textContent="Đang xử lý…";
+ try{const r=await fetch("/xem",{method:"POST",body:JSON.stringify(Object.assign({zoom},ts))});
+  if(r.ok){const b=await r.blob();if(i0!==dangI||so<soDaHien)return;soDaHien=so;
+   const tt=decodeURIComponent(r.headers.get("X-Tu-Dong")||"");if($("tomTat"))$("tomTat").textContent=tt||"Gốc ảnh: không áp dụng chỉnh tự động.";
+   HINH.src=URL.createObjectURL(b)}}finally{if(so===soXem)$("dang").textContent=""}
+ if(tachBat)taiGoc();if(tl>1.05)canLon()};
 
 /* ---------- So sánh chia đôi ---------- */
 let tachBat=false,tachX=.5;
@@ -741,6 +756,9 @@ function datLaiBang(t){clearTimeout(lsHen);if(dangXem&&!dangHoan)ghiBuoc();     
  else{ks.forEach(k=>{ts[k]=sao(MD[k]);for(const g in (ts.nhom||{}))if(ts.nhom[g].rieng)delete ts.nhom[g].rieng[k]});
   if(ts.tat_nhom){ts.tat_nhom=ts.tat_nhom.filter(x=>!x.startsWith(t+"|"));if(!ts.tat_nhom.length)delete ts.tat_nhom}thongBao(`Đã đặt lại bảng ${t}`)}
  veThan();capNhat();clearTimeout(lsHen);ghiBuoc()}
+/* mục "kiểu cũ": chỉ hiện khi ảnh đang dùng (cài sẵn / phiên cũ) để còn thấy và kéo về 0 */
+function dungMucCu(sec){return sec.items.some(it=>(it.t=="cap_lr"?[it.k1,it.k2]:[it.k]).some(k=>k&&k in MD&&
+ (JSON.stringify(ts[k]??MD[k])!==JSON.stringify(MD[k])||Object.values(ts.nhom||{}).some(g=>g&&g.rieng&&k in g.rieng&&g.rieng[k]!=MD[k]))))}
 const _veThanLoi=veThan;
 veThan=function(){if(!GD.length)return;
  if(lanDau){lanDau=false;tab=BANG_HD}
@@ -756,7 +774,8 @@ veThan=function(){if(!GD.length)return;
   <header>${MO_BANG.length>1?`<span class="thuTu" title="Thứ tự áp: bảng bên trái áp trước và được giữ nguyên, bảng bên phải chỉnh tiếp lên kết quả đó">${i+1}</span>`:''}<span class="tieu" onclick="thuBang('${t}')" title="Thu gọn / mở cột này"><span class="car">▼</span>${esc(t)}${p?` <kbd>${p}</kbd>`:''}</span>
   ${t=="Màu AI"?'':`<button title="Đặt lại bảng này" onclick="datLaiBang('${t}')">↺</button>`}${MO_BANG.length>1?`<button title="Đóng bảng" onclick="dongBang('${t}')">×</button>`:''}</header><div class="noiP"></div></section>`}).join("");
  c.querySelectorAll(".bangP").forEach(s=>{const t=s.dataset.tab;if(THU_BANG.has(t))return;const noi=s.querySelector(".noiP");
-  noi.id="than";tab=t;try{_veThanLoi();themNutNhom(noi,t);if(THE_MAT.includes(t)&&dangXem)noi.prepend(oNhanDien())}finally{noi.removeAttribute("id")}
+  const tg=GD.find(g=>g.tab==t),du=tg&&tg.sections;if(du)tg.sections=du.filter(x=>!x.cu||dungMucCu(x));
+  noi.id="than";tab=t;try{_veThanLoi();themNutNhom(noi,t);if(THE_MAT.includes(t)&&dangXem)noi.prepend(oNhanDien())}finally{noi.removeAttribute("id");if(du)tg.sections=du}
   const ds=noi.querySelectorAll(":scope>details");if(ds.length==1){ds[0].open=true;noi.classList.add("mot");const sp=ds[0].querySelector(":scope>summary .nutNhom");
    if(sp){const lai=sp.querySelector("[data-l=lai]");if(lai)lai.remove();sp.classList.add("trongDau");s.querySelector("header").insertBefore(sp,s.querySelector("header button"))}}});
  tab=BANG_HD;c.querySelectorAll(".bangP").forEach(s=>{const n=s.querySelector(".noiP");if(n&&cuon[s.dataset.tab])n.scrollTop=cuon[s.dataset.tab]});
@@ -1421,7 +1440,7 @@ function moMenuMau(e,i,x){e.preventDefault();e.stopPropagation();x=x||TVPC.ds[i]
   ${mu("Áp cho ảnh đang mở","apMauCho('mot')",!dangXem)}
   ${mu(n?`Áp cho ${n} ảnh đang chọn`:"Áp cho ảnh đang chọn (chọn nhiều ảnh ở dải ảnh)","apMauCho('chon')",!n)}
   ${mu("Áp cho nhiều ảnh… (chọn phạm vi)","apMauCho('nhieu')",!BO.ds.length)}
-  ${xoa?`<hr>${mu(xoa,"xoaMau()")}`:""}`;
+  ${xoa?`<hr>${x.kieu=="cs"?mu("Đổi tên…","doiTenMau()"):""}${mu(xoa,"xoaMau()")}`:""}`;
  m.style.display="block";const r=m.getBoundingClientRect();
  m.style.left=Math.min(e.clientX,innerWidth-r.width-8)+"px";m.style.top=Math.max(8,Math.min(e.clientY,innerHeight-r.height-8))+"px";m.style.bottom="auto"}
 async function tsMau(x){if(x.kieu=="cs")return Object.assign(sao(MD),await(await fetch("/cong_thuc?ten="+encodeURIComponent(x.ten))).json());
@@ -1433,6 +1452,10 @@ async function apMauCho(pv){const x=window._mauMenu;if(!x)return;const ten=x.nha
  const j=x.kieu=="cs"?await goi("/dong_bo",{ds,ts:t,cs:x.ten}):await goi("/dong_bo_phan",{ds,ts:t});
  ds.forEach(i=>{const a=BO.ds[i];if(a)a.da_chinh=true});veFilm();if(ds.includes(dangI))await moI(dangI,true);
  thongBao(`Đã áp “${ten}” cho ${j.so_anh??ds.length} ảnh`,3500)}
+async function doiTenMau(){const x=window._mauMenu;if(!x||x.kieu!="cs")return;const moi=(prompt(`Đổi tên cài sẵn “${x.ten}” thành:`,x.ten)||"").trim();
+ if(!moi||moi==x.ten)return;const j=await goi("/doi_ten_cs",{cu:x.ten,moi});if(!j.ok){thongBao(j.loi||"Không đổi được tên",4000);return}
+ if(csChon&&csChon.ten==x.ten)csChon.ten=j.ten;for(const k in ANH_MAU)if(k.includes("|cs|"+x.ten))delete ANH_MAU[k];
+ await dsCT();veThan();thongBao(`Đã đổi tên thành “${j.ten}”`)}
 async function xoaMau(){const x=window._mauMenu;if(!x)return;
  if(x.kieu=="cs"){if(!confirm(`Xoá cài sẵn “${x.ten}”? Cài sẵn được đưa vào thùng rác, khôi phục được.`))return;
   await goi("/xoa_cong_thuc",{ten:x.ten});if(csChon&&csChon.ten==x.ten)csChon=null;await dsCT();for(const k in ANH_MAU)if(k.includes("|cs|"+x.ten))delete ANH_MAU[k];veThan();thongBao(`Đã xoá “${x.ten}” (vào thùng rác)`)}

@@ -892,8 +892,45 @@ def _():
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
               "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"',
               "moMenuAnh", 'id="menuAnh"', "saoChep", "danVao", "danChonLoc", 'id="hopDan"', "hoiApMau", 'id="hopApMau"',
-              "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat", "chayTDAI", "moMenuMau", "apMauCho", "xoaMau"):
+              "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat", "chayTDAI", "moMenuMau", "apMauCho", "xoaMau",
+              "doiTenMau", "/doi_ten_cs", "dungMucCu", "moCho", "soDaHien"):
         assert k in t, k
+
+
+
+@kiem("Cài sẵn: học màu không ghi đè (trống -> Mẫu 1, Mẫu 2; trùng -> Tên (2)); đổi tên giữ bảng màu & nhãn phiên")
+def _():
+    cu = ca.THU_MUC_CONG_THUC
+    tm = os.path.join(TAM, "cai_san_ten")
+    os.makedirs(tm, exist_ok=True)
+    ca.THU_MUC_CONG_THUC = tm
+    try:
+        assert lr.ten_hoc_moi("") == "Mẫu 1"
+        for f in ("Mẫu 1.json", "Mẫu 1.cube", "Cưới.cube"):
+            open(os.path.join(tm, f), "w").write("{}" if f.endswith("json") else "")
+        assert lr.ten_hoc_moi("  ") == "Mẫu 2"
+        assert lr.ten_hoc_moi("Cưới") == "Cưới (2)"                      # chỉ còn bảng màu cũng không ghi đè
+        lr.ghi_json(os.path.join(tm, "A.json"), {"lut": "A.cube"})
+        assert lr.doi_ten_cai_san("A", "Mẫu 1")["ok"] is False             # tên đã có
+        r = lr.doi_ten_cai_san("A", "Sảnh trắng")
+        assert r["ok"] and os.path.exists(os.path.join(tm, "Sảnh trắng.json")) and not os.path.exists(os.path.join(tm, "A.json"))
+        assert lr.doc_json(os.path.join(tm, "Sảnh trắng.json"))["lut"] == "A.cube"
+        assert lr.doi_ten_cai_san("Không có", "B")["ok"] is False
+    finally:
+        ca.THU_MUC_CONG_THUC = cu
+
+
+@kiem("Cây tinh chỉnh gọn: không còn mục trùng ở Da, môi / mi về Trang điểm, mục kiểu cũ ẩn được")
+def _():
+    the = {t["tab"]: t for t in ca.GIAO_DIEN}
+    da_ = [s["title"] for s in the["Da"]["sections"]]
+    assert "AI theo đối tượng" not in da_ and "Tạo khối (kiểu cũ)" not in da_ and da_.count("Kiểu cũ") == 1
+    assert next(s for s in the["Da"]["sections"] if s["title"] == "Kiểu cũ").get("cu")
+    ks = lambda t: [it.get("k") for s in the[t]["sections"] for it in s["items"] if it.get("k")]
+    assert {"mau_moi", "moi_do", "vien_moi", "mi_dam"} <= set(ks("Trang điểm")) and "mau_moi" not in ks("Mắt & Răng")
+    tat_ca = [k for t in ca.GIAO_DIEN for k in ks(t["tab"]) if t["tab"] != "Màu sắc" or k]
+    assert len([k for k in tat_ca if k in ("sang_da", "sang_mat", "khoi_sang", "dong_bo_da")]) == 4   # mỗi thanh 1 chỗ
+    assert [s["title"] for s in the["Chi tiết"]["sections"]][:2] == ["Làm nét", "Khử nhiễu"]
 
 
 shutil.rmtree(TAM, ignore_errors=True)

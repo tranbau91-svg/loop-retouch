@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -894,9 +895,26 @@ def doc_anh(duong):
         raise ValueError("Không đọc được ảnh " + os.path.basename(duong))
     with _ANH_KHOA:
         _ANH[duong] = img
-        while len(_ANH) > 3:
+        while len(_ANH) > 5:
             _ANH.popitem(last=False)
     return img
+
+
+DOC_TRUOC = ThreadPoolExecutor(1)
+_MO = {"so": 0}
+
+
+def _doc_truoc(i):
+    """Đọc sẵn ảnh kế bên vào bộ nhớ (lúc rảnh) -> bấm ảnh sau / trước là mở ngay, không chờ giải mã RAW."""
+    for j in (i + 1, i - 1, i + 2):
+        if abs(DA.dang_mo - i) > 2:                  # người dùng đã nhảy đi chỗ khác -> thôi
+            return
+        f = tep_i(j)
+        if f:
+            try:
+                doc_anh(f)
+            except Exception:
+                pass
 
 
 def anh_nho(duong):
@@ -1082,8 +1100,12 @@ def mo_anh(i):
         TAO_ANH_NHO.submit(lambda: [anh_nho_an_toan(tep[j]) for j in range(max(0, i - 12), min(len(tep), i + 13))])
     if duong is None:
         raise ValueError("Ảnh không tồn tại")
+    _MO["so"] += 1
+    so = _MO["so"]
     img = doc_anh(duong)
     kq = ket_qua_phan_tich(duong)
+    if so != _MO["so"]:                       # đã có lệnh mở ảnh khác mới hơn: ảnh đọc chậm này không được đè lên
+        return {"ok": False, "bo_qua": True, "loi": "Đã chuyển sang ảnh khác"}
     with TT.khoa:
         TT.duong = duong
         TT.ten = os.path.splitext(os.path.basename(duong))[0]
@@ -1098,6 +1120,7 @@ def mo_anh(i):
         ke = [DA.tep[j] for j in (i + 1, i - 1, i + 2) if 0 <= j < len(DA.tep)]
     xep_hang([duong], dau=True)
     xep_hang(ke)
+    DOC_TRUOC.submit(_doc_truoc, i)
     h, w = img.shape[:2]
     return dict(thong_tin_mo(), ok=True, i=i, ten=os.path.basename(duong), rong=w, cao=h,
                 phien=doc_phien(duong), xong=kq is not None)
@@ -1488,6 +1511,65 @@ for _tab in ca.GIAO_DIEN:
                                     "items": [{"t": "ai_tu_chinh"}]})
 
 
+# ===================== gọn cây tinh chỉnh: bỏ mục trùng việc, gom theo đúng chỗ =====================
+# Mục "cu": giao diện chỉ hiện khi ảnh đang dùng thông số trong đó (cài sẵn / phiên cũ) – để còn thấy và kéo về 0.
+def _gon_cay():
+    the = {t["tab"]: t for t in ca.GIAO_DIEN}
+
+    def lay(tab, k):
+        for s in the[tab]["sections"]:
+            for it in s["items"]:
+                if it.get("k") == k:
+                    s["items"].remove(it)
+                    return it
+        return None
+
+    def muc(tab, ten):
+        return next((s for s in the[tab]["sections"] if s["title"] == ten), None)
+
+    da_ = the.get("Da")
+    if da_ and not any(s.get("cu") for s in da_["sections"]):
+        sang = [lay("Da", k) for k in ("sang_mat", "sang_da")]
+        s = muc("Da", "Sáng da theo nền (AI)")
+        if s:
+            s["title"] = "Độ sáng da"
+            s["items"][2:2] = [it for it in sang if it]
+        cu = [it for k in ("khoi_sang", "khoi_toi", "dong_bo_da") for it in [lay("Da", k)] if it]
+        da_["sections"] = [s for s in da_["sections"] if s["title"] not in
+                           ("AI theo đối tượng", "Tạo khối (kiểu cũ)", "Kiểu cũ (giữ cho cài sẵn cũ)")]
+        if cu:
+            da_["sections"].append({"title": "Kiểu cũ", "cu": True, "items": cu + [
+                {"t": "ghi", "text": "Chỉ hiện vì ảnh này đang dùng (cài sẵn cũ). Bản mới: Tạo khối 3D (AI) và “AI đồng bộ "
+                                    "màu da nhiều người” – kéo các thanh này về 0 rồi dùng bản mới."}]})
+    if "Mắt & Răng" in the and "Trang điểm" in the and muc("Trang điểm", "Son môi") is not None:
+        mr = the["Mắt & Răng"]["sections"][0]["items"]
+        moi = [lay("Mắt & Răng", k) for k in ("mau_moi", "moi_do", "vien_moi")]
+        mr[:] = [it for it in mr if not (it.get("t") == "nho" and it.get("text", it.get("nhan", "")) == "Môi")]
+        muc("Trang điểm", "Son môi")["items"] += [it for it in moi if it]
+        mi = lay("Mắt & Răng", "mi_dam")
+        s = muc("Trang điểm", "Mắt & mày")
+        s["items"] = [it for it in s["items"] if not (it.get("t") == "ghi" and "Mắt & Răng" in it.get("text", ""))]
+        if mi:
+            s["items"].insert(2, mi)
+    ct = the.get("Chi tiết")
+    if ct and muc("Chi tiết", "Chi tiết"):
+        net = [it for k in ("do_sac_net", "net_ban_kinh", "net_nguong") for it in [lay("Chi tiết", k)] if it]
+        nh = [it for k in ("kn_canh", "khu_nhieu_hat", "giam_nhieu_mau", "khu_nhieu_nc") for it in [lay("Chi tiết", k)] if it]
+        con = muc("Chi tiết", "Chi tiết")["items"]
+        may_in = muc("Chi tiết", "Máy in & xuất file")
+        ct["sections"] = ([{"title": "Làm nét", "items": net + con}, {"title": "Khử nhiễu", "items": nh}] +
+                          [s for s in ct["sections"] if s["title"] not in ("Chi tiết", "Máy in & xuất file")] +
+                          ([may_in] if may_in else []))
+    for tab, ten in (("Dáng", "Kéo chân & thon (kiểu cũ)"), ("Cắt & Xoay", "Phóng & dịch khung (kiểu cũ)")):
+        s = muc(tab, ten) if tab in the else None
+        if s:
+            s["cu"] = True
+            s["title"] = ten.replace(" (kiểu cũ)", " – kiểu cũ")
+
+
+_gon_cay()
+
+
 class TDAI:
     khoa = threading.Lock()
     dang, xong, tong, loi, ghi = False, 0, 0, [], {}
@@ -1594,6 +1676,70 @@ def xoa_cai_san_vao_thung_rac(ten):
         else:
             shutil.move(os.path.join(ca.THU_MUC_CONG_THUC, cube), os.path.join(muc, cube))
     return {"ok": True}
+
+
+def _co_cai_san(ten):
+    """Tên đã dùng: có file cài sẵn hoặc bảng màu .cube cùng tên (học mới sẽ ghi đè bảng màu đó)."""
+    return any(os.path.exists(os.path.join(ca.THU_MUC_CONG_THUC, ten + d)) for d in (".json", ".cube"))
+
+
+def ten_hoc_moi(ten):
+    """Tên cho lần học màu mới, không bao giờ chồng cài sẵn cũ: trống -> Mẫu 1, Mẫu 2…; trùng -> 'Tên (2)'."""
+    ten = ca.ten_an_toan(unicodedata.normalize("NFC", ten or "").strip()) if (ten or "").strip() else ""
+    if not ten:
+        n = 1
+        while _co_cai_san(f"Mẫu {n}"):
+            n += 1
+        return f"Mẫu {n}"
+    n, moi = 2, ten
+    while _co_cai_san(moi):
+        moi, n = f"{ten} ({n})", n + 1
+    return moi
+
+
+def doi_ten_cai_san(cu, moi):
+    """Đổi tên file cài sẵn. Bảng màu .cube giữ tên cũ (các phiên chỉnh đang trỏ tới nó); nhãn cài sẵn của các ảnh
+    trong dự án đang mở và bản in tự động đổi theo."""
+    cu = ca.ten_an_toan(cu or "")
+    moi = ca.ten_an_toan(unicodedata.normalize("NFC", moi or "").strip()) if (moi or "").strip() else ""
+    f = os.path.join(ca.THU_MUC_CONG_THUC, cu + ".json")
+    if not moi or moi.startswith(("_", ".")):
+        return {"ok": False, "loi": "Tên không hợp lệ"}
+    if not os.path.exists(f):
+        return {"ok": False, "loi": "Không tìm thấy cài sẵn"}
+    if moi == cu:
+        return {"ok": True, "ten": moi}
+    if os.path.exists(os.path.join(ca.THU_MUC_CONG_THUC, moi + ".json")):
+        return {"ok": False, "loi": f"Đã có cài sẵn “{moi}”"}
+    os.rename(f, os.path.join(ca.THU_MUC_CONG_THUC, moi + ".json"))
+    fin = os.path.join(ca.THU_MUC_CONG_THUC, ca.TEN_IN + ".json")
+    j = doc_json(fin) if os.path.exists(fin) else None
+    if j and j.get("nguon") == cu:
+        j["nguon"] = moi
+        ghi_json(fin, j)
+    pt = os.path.join(THU_MUC_DU_AN, DA.id or "_le", "phien")
+    if os.path.isdir(pt):
+        for g in os.listdir(pt):
+            if g.endswith(".json") and not g.startswith("."):
+                ph = doc_json(os.path.join(pt, g)) or {}
+                if ph.get("cs") == cu:
+                    ph["cs"] = moi
+                    ghi_json(os.path.join(pt, g), ph)
+    return {"ok": True, "ten": moi}
+
+
+_ds_mau_goc = ca.ds_mau
+
+
+def ds_mau_nfc():
+    """Ổ exFAT / APFS trả tên file dạng NFD; giao diện so tên dạng NFC -> chuẩn hoá để chọn / đổi tên khớp nhau."""
+    kq = _ds_mau_goc()
+    for c in kq.get("cai_san") or []:
+        c["ten"] = unicodedata.normalize("NFC", c["ten"])
+    return kq
+
+
+ca.ds_mau = ds_mau_nfc
 
 
 def ds_cai_san_da_xoa():
@@ -1983,6 +2129,8 @@ class XuLy(ca.XuLy):
         n = int(self.headers.get("Content-Length") or 0)
         self._than = self.rfile.read(n) if n else b""
         try:
+            if self.path == "/hoc_mau":           # lõi học rồi ghi đè nếu trùng tên -> đặt tên không trùng trước
+                self._than = json.dumps({"ten": ten_hoc_moi(self.doc_d().get("ten", ""))}).encode()
             if self.path == "/xem":
                 d = self.doc_d()
                 if d.get("nhanh"):
@@ -2162,6 +2310,9 @@ class XuLy(ca.XuLy):
                                       "da_chinh": {str(i): da_chinh(doc_phien(tep_i(int(i)))) for i in d.get("ds", []) if tep_i(int(i))}})
             if self.path == "/xoa_cong_thuc":
                 return self.gui_json(xoa_cai_san_vao_thung_rac(self.doc_d().get("ten", "")))
+            if self.path == "/doi_ten_cs":
+                d = self.doc_d()
+                return self.gui_json(doi_ten_cai_san(d.get("cu", ""), d.get("moi", "")))
             if self.path == "/cs_khoi_phuc":
                 return self.gui_json(khoi_phuc_cai_san(self.doc_d().get("muc", "")))
             if self.path == "/xuat_bo":

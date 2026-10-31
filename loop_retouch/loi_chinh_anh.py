@@ -2921,7 +2921,7 @@ function veHocMau(){const g=mauDaChon.goc,c=mauDaChon.chinh;
  return `<div class="ghi">Chỉnh 1 tấm cho thật ưng (Evoto, Lightroom...), rồi đưa cả <b>ảnh gốc</b> và <b>ảnh đã chỉnh</b> vào đây. Máy học cách chỉnh rồi lưu thành một <b>cài sẵn 🎨</b> ở đầu danh sách cột trái. Sau đó bạn vẫn chỉnh tiếp tay ở các thẻ khác và bấm <b>＋ Lưu</b> để lưu bản đã chỉnh thêm.</div>
  <div class="nho">① Ảnh gốc</div><div class="hang"><button onclick="$('mauGoc').click()">${g?'✓ '+g.name:'Chọn ảnh gốc (RW2 / JPG)'}</button></div>
  <div class="nho">② Ảnh đã chỉnh</div><div class="hang"><button onclick="$('mauChinh').click()">${c?'✓ '+c.name:'Chọn ảnh đã chỉnh (JPG)'}</button></div>
- <div class="nho">③ Tên màu</div><div class="hang"><input type="text" id="tenMau" placeholder="vd: DAI HY PALACE" value="${$('tenMau')?$('tenMau').value:''}"></div>
+ <div class="nho">③ Tên màu</div><div class="hang"><input type="text" id="tenMau" placeholder="để trống = Mẫu 1, Mẫu 2… (không ghi đè mẫu cũ)" value="${$('tenMau')?$('tenMau').value:''}"></div>
  <div class="hang" style="margin-top:12px"><button class="chinh" onclick="hocMau()" ${dangHoc?'disabled':''}>${dangHoc?'Đang học…':'④ Bắt đầu học'}</button></div>
  <div class="ghi" id="baoCao">${baoCaoHTML}</div>`}
 $("mauGoc").onchange=e=>{mauDaChon.goc=e.target.files[0];if(tab=="Học màu")veThan()};
@@ -2935,7 +2935,7 @@ function veBaoCao(b){const ab=(x,n)=>x?`${n} ${x[0]>0?'+':''}${x[0]}→${x[1]>0?
  Da mặt (${b.so_mat} mặt): sáng da ${b.sang_da}, hồng da ${b.hong_da}<br>Ảnh mẫu được xoay ${b.xoay}° so với gốc (không áp cho ảnh khác).`}
 function baoHoc(t){baoCaoHTML=t;if($("baoCao"))$("baoCao").innerHTML=t}
 async function hocMau(){if(!mauDaChon.goc||!mauDaChon.chinh){alert("Chọn đủ ảnh gốc và ảnh đã chỉnh");return}
- const ten=$("tenMau").value.trim()||"MAU";dangHoc=true;veThan();baoHoc("Đang tải ảnh lên…");
+ const ten=$("tenMau").value.trim();dangHoc=true;veThan();baoHoc("Đang tải ảnh lên…");
  for(const[loai,f]of[["goc",mauDaChon.goc],["chinh",mauDaChon.chinh]]){
   const j=await(await fetch("/mau_tep?loai="+loai,{method:"POST",headers:{"X-Ten":encodeURIComponent(f.name)},body:f})).json();
   if(!j.ok){dangHoc=false;veThan();baoHoc("Lỗi: "+j.loi);return}}
