@@ -244,6 +244,19 @@ def _():
     except RuntimeError as e:
         assert "không phải cùng tấm" in str(e), e
     assert os.listdir(tm) == []
+    # khác tấm -> học TONE của ảnh đã chỉnh (tệp lẻ): lưu vào hồ sơ "Ảnh mẫu lẻ", khoá gan: áp được; học lại không trùng
+    lr.TT.mau_chinh = np.clip(van(7).astype(np.float32) * [0.8, 1.0, 1.25], 0, 255).astype(np.uint8)
+    j = lr.hoc_tone_khac_tam({"ten": "mau_le.jpg"})
+    assert j["ok"] and j["khoa"].startswith("gan:"), j
+    j2 = lr.hoc_tone_khac_tam({"ten": "mau_le.jpg"})
+    assert j2["ok"] and j2["khoa"] == j["khoa"], (j, j2)
+    lib = lr.thu_vien_phong_cach()
+    pr = lib.store.find_by_name(lr.HO_SO_MAU_LE)
+    assert len(pr.samples) == 1 and len(os.listdir(os.path.join(lr.DU_LIEU, "mau_phong_cach", lr.HO_SO_MAU_LE))) == 1
+    assert lr.hoc_tone_khac_tam({"pid": pr.id, "sid": pr.samples[0].id})["khoa"] == j["khoa"]
+    img = cv2.imread(os.path.join(TM, "IMG_000.jpg"))
+    out = ca.chinh(img.copy(), [], ca.doc_tham_so({"ls_phong_cach": j["khoa"], "ls_muc": 100}))
+    assert np.abs(out.astype(np.float32) - img).mean() > 1
 
 
 @kiem("Lớp chỉnh: không mặt nạ thì y hệt lõi; 👁 tắt nhóm = nhóm về gốc (cả khi xuất); ảnh chỉ có mặt nạ vẫn tính đã chỉnh")

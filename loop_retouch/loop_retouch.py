@@ -1782,6 +1782,49 @@ def nap_mau_nguon(d):
     return {"ok": True, "ten": os.path.basename(duong), "kich_thuoc": [img.shape[1], img.shape[0]]}
 
 
+HO_SO_MAU_LE = "Ảnh mẫu lẻ (Học màu)"
+
+
+def hoc_tone_khac_tam(d):
+    """Ảnh đã chỉnh KHÁC tấm với ảnh gốc (vd ảnh HayDay): không học được bảng màu theo từng điểm ảnh, nên học
+    TONE của riêng ảnh đó bằng engine phong cách -> khoá "gan:<hồ sơ>:<ảnh mẫu>" để áp lên ảnh đang mở.
+    Ảnh mẫu trong thư viện: dùng luôn (đã phân tích). Ảnh chọn từ tệp: lưu vào DU_LIEU/mau_phong_cach/<HO_SO_MAU_LE>,
+    thêm vào hồ sơ đó rồi phân tích."""
+    lib = thu_vien_phong_cach()
+    if lib is None:
+        return {"ok": False, "loi": _LS["loi"]}
+    if d.get("sid"):
+        pid, sid = d.get("pid", ""), d["sid"]
+        s = next((s for s in lib.get(pid).samples if s.id == sid), None)
+        if s is None or not s.usable:
+            return {"ok": False, "loi": "Ảnh mẫu chưa được phân tích trong hồ sơ"}
+        return {"ok": True, "khoa": f"{gym.TIEN_TO}{pid}:{sid}", "ten": os.path.basename(s.path)}
+    if TT.mau_chinh is None:
+        return {"ok": False, "loi": "Chưa có ảnh đã chỉnh"}
+    tm = os.path.join(DU_LIEU, "mau_phong_cach", HO_SO_MAU_LE)
+    os.makedirs(tm, exist_ok=True)
+    goc = os.path.splitext(os.path.basename(str(d.get("ten") or "mau")))[0]
+    tep = os.path.join(tm, ca.ten_an_toan(goc) + ".jpg")
+    k = 2
+    while os.path.exists(tep):
+        tep = os.path.join(tm, f"{ca.ten_an_toan(goc)}_{k}.jpg")
+        k += 1
+    cv2.imwrite(tep, TT.mau_chinh, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    pr = lib.store.find_by_name(HO_SO_MAU_LE) or lib.create_profile(HO_SO_MAU_LE, "Ảnh đã chỉnh dùng ở Học màu (khác tấm)")
+    rep = lib.add_samples(pr.id, [tep])
+    pr = lib.analyze_profile(pr.id)
+    ap = os.path.normcase(os.path.abspath(tep))
+    s = next((s for s in pr.samples if os.path.normcase(s.path) == ap), None)
+    if s is None and rep["duplicates"]:      # đã học ảnh này trước đó -> dùng ảnh mẫu cũ, bỏ bản vừa ghi
+        from loop_style.image_io import file_fingerprint
+        fp = file_fingerprint(tep)
+        s = next((s for s in pr.samples if s.fingerprint == fp), None)
+        os.remove(tep)
+    if s is None or not s.usable:
+        return {"ok": False, "loi": "; ".join(rep["errors"][:2]) or (s.error if s else "Không phân tích được ảnh mẫu")}
+    return {"ok": True, "khoa": f"{gym.TIEN_TO}{pr.id}:{s.id}", "ten": os.path.basename(tep)}
+
+
 def anh_mau_nho(pid, sid):
     """Ảnh thu nhỏ của một ảnh mẫu (thumbnail thư viện phong cách đã tạo khi thêm ảnh)."""
     lib = thu_vien_phong_cach()
@@ -2284,6 +2327,8 @@ class XuLy(ca.XuLy):
         n = int(self.headers.get("Content-Length") or 0)
         self._than = self.rfile.read(n) if n else b""
         try:
+            if self.path == "/hoc_tone":          # Học màu khác tấm: học TONE của ảnh đã chỉnh (engine phong cách)
+                return self.gui_json(hoc_tone_khac_tam(self.doc_d()))
             if self.path == "/mau_nguon":         # Học màu: ảnh mẫu lấy từ dải ảnh / thư viện phong cách (đọc thẳng trên ổ)
                 return self.gui_json(nap_mau_nguon(self.doc_d()))
             if self.path == "/hoc_mau":           # lõi học rồi ghi đè nếu trùng tên -> đặt tên không trùng trước

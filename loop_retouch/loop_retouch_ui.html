@@ -1007,7 +1007,7 @@ function veHocMau(){const g=mauDaChon.goc,c=mauDaChon.chinh;
  return `<div class="ghi">Chỉnh 1 tấm cho thật ưng (Evoto, Lightroom...), rồi đưa cả <b>ảnh gốc</b> và <b>ảnh đã chỉnh</b> vào đây. Máy học cách chỉnh rồi lưu thành một <b>cài sẵn 🎨</b> ở đầu danh sách cột trái. Sau đó bạn vẫn chỉnh tiếp tay ở các thẻ khác và bấm <b>＋ Lưu</b> để lưu bản đã chỉnh thêm.</div>
  <div class="nho">① Ảnh gốc</div><div class="hang"><button onclick="chonGocDangChon()" title="Ảnh đang mở / đang chọn ở dải ảnh bên dưới">Ảnh đang chọn ở dải ảnh</button><button onclick="$('mauGoc').click()">Chọn tệp (RW2 / JPG)…</button></div>
  ${g?`<div class="ghichu">✓ ${esc(g.name)}${g.nguon?' · từ dải ảnh':''}</div>${anhG}`:''}
- <div class="nho">② Ảnh đã chỉnh</div><div class="ghichu">Phải là bản đã chỉnh của <b>chính tấm ảnh gốc</b> ở ① (máy kiểm tra trước khi học). Ảnh mẫu không có ảnh gốc như HayDay thì dùng thẻ <b>Gần giống</b> để áp tone.</div><div class="hang"><button onclick="moChonMau()">Chọn trong Thư viện phong cách…</button><button onclick="$('mauChinh').click()">Chọn tệp (JPG)…</button></div>
+ <div class="nho">② Ảnh đã chỉnh</div><div class="ghichu">Cùng tấm với ① → học bảng màu chính xác thành cài sẵn 🎨. Khác tấm (vd ảnh HayDay) → máy tự học <b>tone</b> của ảnh này và áp lên ảnh đang mở.</div><div class="hang"><button onclick="moChonMau()">Chọn trong Thư viện phong cách…</button><button onclick="$('mauChinh').click()">Chọn tệp (JPG)…</button></div>
  ${c?`<div class="ghichu">✓ ${esc(c.name)}${c.nguon?' · từ thư viện phong cách':''}</div>${anhC}`:''}
  <div class="nho">③ Tên màu</div><div class="hang"><input type="text" id="tenMau" placeholder="để trống = Mẫu 1, Mẫu 2… (không ghi đè mẫu cũ)" value="${$('tenMau')?$('tenMau').value:''}"></div>
  <div class="hang" style="margin-top:12px"><button class="chinh" onclick="hocMau()" ${dangHoc?'disabled':''}>${dangHoc?'Đang học…':'④ Bắt đầu học'}</button></div>
@@ -1037,6 +1037,15 @@ function veCM(){const b=$("cmThan");if(!b)return;
  ${CM.the=="tat"?`<div class="hang"><input type="text" id="cmLoc" placeholder="Tìm theo tên album / tệp, vd engagement-ceremony-12" value="${esc(CM.loc)}" onkeydown="if(event.key=='Enter'){CM.loc=this.value;taiCM(true)}" style="flex:1"><button onclick="CM.loc=$('cmLoc').value;taiCM(true)">Tìm</button></div><div class="ghichu">${CM.tong} ảnh mẫu</div>`:''}
  <div class="luoiPC">${luoi}</div>
  ${CM.the=="tat"&&CM.ds.length<CM.tong?`<div class="hang"><button onclick="taiCM(false)" ${CM.tai?'disabled':''}>Xem thêm (${CM.tong-CM.ds.length})</button></div>`:''}`}
+/* ① và ② khác tấm (vd ảnh của mình + ảnh HayDay): không học bảng màu theo điểm ảnh được -> học TONE của ảnh ② bằng
+   engine phong cách và áp lên ảnh đang mở (khoá gan:…); lưu lại bằng "Lưu cài sẵn mới" để dùng cho ảnh khác. */
+async function hocToneKhacTam(){const c=mauDaChon.chinh;baoHoc("Hai ảnh khác tấm → đang học tone của ảnh đã chỉnh…");
+ const j=await goi("/hoc_tone",c.nguon=="mau"?{pid:c.pid,sid:c.sid}:{ten:c.name});dangHoc=false;
+ if(!j.ok){veThan();baoHoc("Lỗi: "+j.loi);return}
+ if(!dangXem){veThan();baoHoc("Đã học tone. Mở một ảnh để áp.");return}
+ ts.ls_phong_cach=j.khoa;if(!(+ts.ls_muc>0))ts.ls_muc=80;await taiPC();veThan();capNhat();
+ baoHoc(`<b>Hai ảnh không phải cùng tấm</b> nên máy học <b>tone</b> của “${esc(j.ten)}” (không phải bảng màu theo từng điểm ảnh) và đã áp lên ảnh đang mở.<br>
+ Chỉnh mạnh / nhẹ ở <b>Cường độ phong cách</b> phía trên. Muốn dùng cho ảnh khác: bấm <b>Lưu cài sẵn mới</b> hoặc sao chép thông số (⌘C / ⌘V).`)}
 function chonMauCM(sid,ten){mauDaChon.chinh={nguon:"mau",pid:CM.pid,sid,name:ten.split("/").pop()};dongChonMau();veHM()}
 async function hocMau(){if(!mauDaChon.goc||!mauDaChon.chinh){alert("Chọn đủ ảnh gốc và ảnh đã chỉnh");return}
  const ten=$("tenMau").value.trim();dangHoc=true;veThan();baoHoc("Đang tải ảnh…");
@@ -1046,6 +1055,7 @@ async function hocMau(){if(!mauDaChon.goc||!mauDaChon.chinh){alert("Chọn đủ
   if(!j.ok){dangHoc=false;veThan();baoHoc("Lỗi: "+j.loi);return}}
  baoHoc("Đang học… (khoảng 20–60 giây, đừng đóng cửa sổ)");
  const j=await(await fetch("/hoc_mau",{method:"POST",body:JSON.stringify({ten})})).json();
+ if(!j.ok&&/không phải cùng tấm/.test(j.loi||"")){await hocToneKhacTam();return}
  dangHoc=false;
  if(!j.ok){veThan();baoHoc("Lỗi: "+j.loi);return}
  await napCT(j.ten);
