@@ -893,7 +893,7 @@ def _():
               "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"',
               "moMenuAnh", 'id="menuAnh"', "saoChep", "danVao", "danChonLoc", 'id="hopDan"', "hoiApMau", 'id="hopApMau"',
               "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat", "chayTDAI", "moMenuMau", "apMauCho", "xoaMau",
-              "doiTenMau", "/doi_ten_cs", "dungMucCu", "moCho", "soDaHien"):
+              "doiTenMau", "/doi_ten_cs", "dungMucCu", "moCho", "soDaHien", "boAnhDs", "/du_an/bo_anh"):
         assert k in t, k
 
 
@@ -931,6 +931,31 @@ def _():
     tat_ca = [k for t in ca.GIAO_DIEN for k in ks(t["tab"]) if t["tab"] != "Màu sắc" or k]
     assert len([k for k in tat_ca if k in ("sang_da", "sang_mat", "khoi_sang", "dong_bo_da")]) == 4   # mỗi thanh 1 chỗ
     assert [s["title"] for s in the["Chi tiết"]["sections"]][:2] == ["Làm nét", "Khử nhiễu"]
+
+
+
+@kiem("Dải ảnh: bỏ ảnh khỏi dự án (file giữ nguyên, phiên còn), chuyển vào Thùng rác (lỗi thì giữ trong dự án), đổi chỉ số")
+def _():
+    tm = os.path.join(TAM, "bo_khoi")
+    anh_mau(tm, 4)
+    d = lr.tao_du_an("Bỏ ảnh", tm)
+    lr.mo_du_an(d["id"])
+    f = list(lr.DA.tep)
+    lr.luu_phien(f[1], {"phoi_sang": 0.2})
+    lr.DA.dang_mo = 2
+    r = lr.bo_anh_khoi_du_an([1])
+    assert r["so_anh"] == 1 and lr.DA.tep == [f[0], f[2], f[3]] and os.path.exists(f[1])
+    assert r["doi"] == {"0": 0, "1": -1, "2": 1, "3": 2} and lr.DA.dang_mo == 1
+    assert lr.doc_json(lr.tep_du_an(d["id"]))["anh"] == [f[0], f[2], f[3]]
+    assert lr.doc_phien(f[1])["ts"]["phoi_sang"] == 0.2
+    goc = lr._vao_thung_rac
+    lr._vao_thung_rac = lambda ds: [x for x in ds if x != f[3]]          # giả lập: f[3] Finder không chuyển được
+    try:
+        r = lr.bo_anh_khoi_du_an([0, 2], thung_rac=True)
+    finally:
+        lr._vao_thung_rac = goc
+    assert r["so_anh"] == 1 and r["loi"] == 1 and lr.DA.tep == [f[2], f[3]]
+    lr.xoa_du_an(d["id"])
 
 
 shutil.rmtree(TAM, ignore_errors=True)

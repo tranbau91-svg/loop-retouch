@@ -1309,10 +1309,25 @@ function moMenuAnh(e,i){e.preventDefault();const ds=CHON.has(i)&&CHON.size>1?[..
   <div class="dau" style="display:flex;gap:2px;align-items:center">Đánh giá ${[0,1,2,3,4,5].map(s=>`<span class="saoM" onclick="dongMenuAnh();ganSaoDs(_menuDs,${s})" title="${s?s+" sao":"Bỏ sao"}">${s?"★".repeat(s):"✕"}</span>`).join("")}</div><hr>
   ${mu("Về ảnh gốc (bỏ chỉnh sửa)","","dongMenuAnh();veGocDs(_menuDs)",!ds.some(j=>(BO.ds[j]||{}).da_chinh))}
   ${mu("Mở vị trí file","⌘R",`dongMenuAnh();goi('/mo_vi_tri',{i:${i}})`,!a.co)}
-  ${mu("Chọn tất cả","⌘A","dongMenuAnh();chonHet()")}`;
+  ${mu("Chọn tất cả","⌘A","dongMenuAnh();chonHet()")}<hr>
+  ${mu(`Bỏ khỏi dự án${ds.length>1?` (${ds.length} ảnh)`:""}`,"","dongMenuAnh();boAnhDs(_menuDs,false)")}
+  ${mu(`Chuyển file vào Thùng rác${ds.length>1?` (${ds.length} ảnh)`:""}`,"","dongMenuAnh();boAnhDs(_menuDs,true)")}`;
  m.style.display="block";const r=m.getBoundingClientRect();
  m.style.left=Math.min(e.clientX,innerWidth-r.width-8)+"px";m.style.top=Math.max(8,Math.min(e.clientY,innerHeight-r.height-8))+"px";m.style.bottom="auto"}
 function dongMenuAnh(){$("menuAnh").style.display="none"}
+/* bỏ ảnh khỏi dự án (file giữ nguyên) hoặc chuyển luôn file gốc vào Thùng rác của máy (khôi phục được trong Finder) */
+async function boAnhDs(ds,rac){if(!ds.length)return;const ten=ds.length>1?`${ds.length} ảnh`:`“${(BO.ds[ds[0]]||{}).ten||""}”`;
+ if(!confirm(rac?`Chuyển ${ten} vào Thùng rác của máy?\nFile gốc bị đưa vào Thùng rác (khôi phục được: mở Thùng rác → chuột phải → Đặt lại chỗ cũ) và bỏ khỏi dự án.`
+  :`Bỏ ${ten} khỏi dự án?\nFile gốc trên ổ đĩa giữ nguyên. Thêm lại thư mục ảnh là có lại cả chỉnh sửa.`))return;
+ clearTimeout(lsHen);clearTimeout(luuHen);if(dangXem&&dangI>=0){ghiBuoc();clearTimeout(luuHen);await goi("/phien",{i:dangI,ts,cs:csChon?csChon.ten:null})}
+ thongBao(rac?"Đang chuyển vào Thùng rác…":"Đang bỏ khỏi dự án…",8000);
+ const j=await goi("/du_an/bo_anh",{ds,thung_rac:rac});if(!j.ok){thongBao(j.loi||"Không làm được",4000);return}
+ const doi=j.doi||{},moiLS={};for(const k in LSMAP){const m=doi[k];if(m>=0)moiLS[m]=LSMAP[k]}for(const k in LSMAP)delete LSMAP[k];Object.assign(LSMAP,moiLS);
+ const cu=dangI;CHON.clear();neoChon=-1;dangChonLuoi=-1;await taiBo();
+ if(cu>=0&&doi[cu]>=0){dangI=doi[cu];veFilm()}
+ else if(cu>=0){dangI=-1;let k=-1;for(let x=cu;x<Object.keys(doi).length&&k<0;x++)if(doi[x]>=0)k=doi[x];for(let x=cu;x>=0&&k<0;x--)if(doi[x]>=0)k=doi[x];
+  if(k>=0)await moI(k,true);else{dangXem=false;$("vo").style.display="none";$("trong").style.display="flex";veFilm()}}
+ thongBao(rac?`Đã chuyển ${j.so_anh} file vào Thùng rác`+(j.loi?` · ${j.loi} file không chuyển được (giữ trong dự án)`:""):`Đã bỏ ${j.so_anh} ảnh khỏi dự án`,5000)}
 document.addEventListener("click",e=>{if(!e.target.closest("#menuAnh"))dongMenuAnh()});
 document.addEventListener("contextmenu",e=>{const t=e.target.closest(".th[data-i]");if(t)moMenuAnh(e,+t.dataset.i);else dongMenuAnh()});
 async function ganSaoDs(ds,n){await goi("/sao",{ds,sao:n});ds.forEach(i=>{const a=BO.ds[i];if(a)a.sao=n});veFilm();thongBao(n?`${"★".repeat(n)} cho ${ds.length} ảnh`:`Bỏ sao ${ds.length} ảnh`)}

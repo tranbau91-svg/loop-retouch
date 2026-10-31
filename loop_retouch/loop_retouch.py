@@ -848,6 +848,45 @@ def them_vao_du_an(pid, duong):
     return len(them)
 
 
+def _vao_thung_rac(ds):
+    """Chuyển file vào Thùng rác của macOS qua Finder (khôi phục được bằng "Đặt lại chỗ cũ"). Trả về các file đã chuyển."""
+    xong = []
+    for f in ds:
+        if not os.path.exists(f):
+            xong.append(f)                       # file đã mất khỏi ổ: chỉ cần bỏ khỏi dự án
+            continue
+        pv = f.replace("\\", "\\\\").replace('"', '\\"')
+        r = subprocess.run(["osascript", "-e", f'tell application "Finder" to delete (POSIX file "{pv}" as alias)'],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode == 0 or not os.path.exists(f):
+            xong.append(f)
+    return xong
+
+
+def bo_anh_khoi_du_an(ds_i, thung_rac=False):
+    """Bỏ các ảnh (theo chỉ số) khỏi dự án đang mở; thung_rac: chuyển luôn file gốc vào Thùng rác.
+    Phiên chỉnh giữ nguyên trên ổ (thêm lại ảnh là có lại chỉnh sửa). Trả về bảng chỉ số cũ -> mới cho giao diện."""
+    with DA.khoa:
+        pid, tep = DA.id, list(DA.tep)
+    if not pid:
+        raise ValueError("Chưa mở dự án")
+    bo = {tep[i] for i in {int(i) for i in ds_i} if 0 <= i < len(tep)}
+    loi = 0
+    if thung_rac and bo:
+        da = set(_vao_thung_rac(sorted(bo)))
+        loi, bo = len(bo - da), da
+    d = doc_json(tep_du_an(pid)) or {}
+    sua_du_an(pid, anh=[f for f in d.get("anh", tep) if f not in bo])
+    with DA.khoa:
+        moi = {f: j for j, f in enumerate(DA.tep)}
+        dang = tep[DA.dang_mo] if 0 <= DA.dang_mo < len(tep) else None
+        DA.dang_mo = moi.get(dang, -1)
+    with _ANH_KHOA:
+        for f in bo:
+            _ANH.pop(f, None)
+    return {"ok": True, "so_anh": len(bo), "loi": loi, "doi": {str(i): moi.get(f, -1) for i, f in enumerate(tep)}}
+
+
 def xoa_du_an(pid):
     """Xoá dữ liệu dự án (danh sách ảnh, phiên chỉnh). Ảnh gốc trên ổ đĩa KHÔNG bị đụng tới."""
     tm = os.path.join(THU_MUC_DU_AN, pid)
@@ -2251,6 +2290,9 @@ class XuLy(ca.XuLy):
             if self.path == "/du_an/them":
                 d = self.doc_d()
                 return self.gui_json({"ok": True, "them": them_vao_du_an(d["id"], d["duong"])})
+            if self.path == "/du_an/bo_anh":
+                d = self.doc_d()
+                return self.gui_json(bo_anh_khoi_du_an(d.get("ds", []), bool(d.get("thung_rac"))))
             if self.path == "/du_an/xoa":
                 xoa_du_an(self.doc_d()["id"])
                 return self.gui_json({"ok": True})
