@@ -124,7 +124,7 @@ def thong_ke(out):
             "bh": float(hsv[..., 1].mean())}
 
 
-def de_xuat(nho, mats, base, chinh, nhom_cua, goi_y_khoi, hh, tmm_do, phan_vung):
+def de_xuat(nho, mats, base, chinh, nhom_cua, goi_y_khoi, hh, tmm_do, phan_vung, giu_mau=False):
     """nho: ảnh thu nhỏ (~1000 px) gốc; mats: mặt ở cỡ 'nho'; base: thông số nền (cài sẵn đã chọn).
     chinh(img, mats, ts) -> ảnh đã chỉnh. Trả về (ts mới, ghi chú [chuỗi], số liệu)."""
     ts = dict(base)
@@ -142,6 +142,11 @@ def de_xuat(nho, mats, base, chinh, nhom_cua, goi_y_khoi, hh, tmm_do, phan_vung)
     W0 = nho.shape[1]
     Ls, ds = do_da(out, [f for f in mats if f["box"][2] >= 0.025 * W0])     # mặt quá nhỏ: đo không tin được
     dEV = 0.0
+    if giu_mau:
+        Ls = None                         # màu / sáng đã khớp ảnh mẫu (3 bước) – không tự đổi sáng nữa
+        ghi.append("sáng theo ảnh mẫu")
+    elif Ls is None:
+        ghi.append("không đo được da – giữ sáng theo cài sẵn")
     if Ls is not None:
         # dải đẹp 63–70 L*: trong dải thì giữ. Tối hơn -> nâng về 65 (67 cận mặt). Sáng hơn -> CHỈ hạ toàn ảnh khi cảnh
         # tối (sân khấu, đèn rọi mặt); sảnh sáng mà hạ thì màu trắng xỉn, ảnh nhạt -> để hài hoà mặt sáng lo từng mặt
@@ -178,8 +183,6 @@ def de_xuat(nho, mats, base, chinh, nhom_cua, goi_y_khoi, hh, tmm_do, phan_vung)
             dEV = thu
             ts["phoi_sang"] = round(ev0 + thu, 2)
             ghi.append(f"da {Ls:.0f} → {dich:.0f} L* (phơi sáng {thu:+.2f} EV)")
-    else:
-        ghi.append("không đo được da – giữ sáng theo cài sẵn")
     # ---- 2. cháy / chân đen / nét / nhiễu ----
     out = chinh(nho, mats, ts) if dEV else out
     tk1 = thong_ke(out)

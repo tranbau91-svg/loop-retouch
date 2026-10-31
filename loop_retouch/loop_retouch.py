@@ -600,6 +600,8 @@ def hoc_tu_mau_mo_rong(goc, mau, ten, thu_muc, ghi=print):
             p, them, luoi = htu.hoc_them(goc, mau, tim, ca.thu_nho, nn.nhan_dien, nn.nhom_tu_dong,
                                          lambda f: ca._ap_lut3d(f, lut))
         htu.ghi_them(thu_muc, ten, p, luoi)
+        with MO_HINH:                         # số đo ảnh gốc mẫu + ảnh mẫu đã chỉnh (cho áp màu 3 bước)
+            chm.ghi_mau(thu_muc, ten, goc, mau, tim(goc, max(goc.shape[:2])), tim(mau, max(mau.shape[:2])))
         bc_.update(them)
         bc_["thich_ung"] = True
         duong = os.path.join(thu_muc, ten + ".json")
@@ -622,7 +624,35 @@ def mau_sac_thich_ung(img, p):
     return out, tt
 
 
+import chuan_hoa_mau as chm  # noqa: E402
+ca.MAC_DINH.setdefault("hoc_chuan_hoa", 0)
+ca.MAC_DINH.setdefault("chm", {})
+ca._K_KHONG_PHAI_MAU.update(("hoc_chuan_hoa", "chm"))
+_CHM = OrderedDict()
+
+
+def _chuan_hoa_cho(img, p, m):
+    """Tham số bước 1 của ảnh này: đã lưu trong phiên (AI tự chỉnh) hoặc tính ngay (có bộ đệm theo ảnh)."""
+    if p.get("chm"):
+        return p["chm"]
+    k = (_van_tay(img), p.get("lut"))
+    if k not in _CHM:
+        ch, _, _ = chm.tinh_va_cong(img, getattr(lc._TL, "mats", None) or [], m["goc"])
+        _CHM[k] = ch
+        while len(_CHM) > 30:
+            _CHM.popitem(last=False)
+    return _CHM[k]
+
+
 def _mau_sac_ung(img, p):
+    m = chm.doc_mau(ca.THU_MUC_CONG_THUC, p.get("lut")) if p.get("hoc_chuan_hoa") and p.get("lut") and p.get("hoc_muc") else None
+    if m is not None:                       # 3 bước: chuẩn hoá ảnh gốc về ảnh gốc mẫu -> áp mẫu 100 % (lớp 2 = các thanh)
+        try:
+            img2 = chm.ap_chuan_hoa(img, _chuan_hoa_cho(img, p, m), float(p["hoc_chuan_hoa"]) / 100)
+            out, tt = _mau_sac_lop(img2, dict(p, hoc_can_sang=0, hoc_thich_ung=0))
+            return out, (tt + " · đã chuẩn hoá về ảnh gốc mẫu").strip(" ·")
+        except Exception as e:
+            da._LOI["chuan_hoa"] = str(e)
     if not (p.get("lut") and p.get("hoc_muc") and p.get("hoc_thich_ung")):
         return _mau_sac_lop(img, p)
     try:
@@ -1386,11 +1416,22 @@ def dat_sao(ds_i, n):
 import tu_dong_ai as tda  # noqa: E402
 
 
+def ten_an_toan_cs(ten):
+    return os.path.basename(ten).replace("..", "")
+
+
+def cai_san_3_buoc(d):
+    """Cài sẵn học từ cặp ảnh có số đo ảnh mẫu -> bật áp màu 3 bước (chuẩn hoá ảnh gốc về ảnh gốc mẫu rồi áp 100 %)."""
+    if d.get("lut") and chm.doc_mau(ca.THU_MUC_CONG_THUC, d["lut"]) is not None and "hoc_chuan_hoa" not in d:
+        d = dict(d, hoc_chuan_hoa=100, hoc_thich_ung=0)
+    return d
+
+
 def nen_cai_san(ten):
     """Thông số nền = mặc định + cài sẵn 'ten' (như bấm chọn cài sẵn ở giao diện); '' = mặc định."""
     ts = {k: v for k, v in ca.MAC_DINH.items()}
     if ten:
-        ts.update(doc_json(os.path.join(ca.THU_MUC_CONG_THUC, os.path.basename(ten) + ".json")) or {})
+        ts.update(cai_san_3_buoc(doc_json(os.path.join(ca.THU_MUC_CONG_THUC, ten_an_toan_cs(ten) + ".json")) or {}))
     return ts
 
 
@@ -1406,11 +1447,39 @@ def tu_dong_ai_anh(img, mats, base, canh=1000):
     nho = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else img
     mx = ca.doi_ty_le(mats, s) if s < 1 else mats
     hh_pv = (lambda W, H: _da_mat(mx, W, H), lambda W, H: lc._mat_na_nguoi(mx, W, H, (2,)))
+    base, ghi0, so0 = ap_mau_3_buoc(img, mats, base)
     ts, ghi, so = tda.de_xuat(
         nho, mx, base, _chinh_nho, nhom_mat_cua,
         lambda out, ms: tk.goi_y(out, ms, lambda W, H: _da_mat(ms, W, H), ca.THU_MUC_GOC, nhom_mat_cua),
-        hhm, lambda im, f: tmm.do_ty_le(im, f, ca._mat_na_phan_vung), {"hh": hh_pv})
-    return ts, ghi, so, tda.chu_ky_canh(nho)
+        hhm, lambda im, f: tmm.do_ty_le(im, f, ca._mat_na_phan_vung), {"hh": hh_pv}, giu_mau=bool(ghi0))
+    so.update(so0)
+    return ts, ghi0 + ghi, so, tda.chu_ky_canh(nho)
+
+
+def _mau_nho(img, ts):
+    return ca.mau_sac(img, ca.doc_tham_so(ts))[0]
+
+
+def ap_mau_3_buoc(img, mats, base):
+    """Cài sẵn có số đo ảnh mẫu -> bước 1 (chuẩn hoá ảnh gốc về ảnh gốc mẫu), bước 2 (áp mẫu 100 %),
+    bước 3 (so với ảnh mẫu đã chỉnh, đặt các thanh lớp 2). Không có số đo -> giữ nguyên (ts, [], {})."""
+    m = chm.doc_mau(ca.THU_MUC_CONG_THUC, base.get("lut")) if base.get("lut") else None
+    if m is None:
+        return base, [], {}
+    ch, ghi, t = chm.tinh_va_cong(img, mats, m["goc"])
+    ts = dict(base, hoc_chuan_hoa=100, chm=ch, hoc_muc=max(100, base.get("hoc_muc", 100)), hoc_thich_ung=0)
+    s = min(1.0, 420 / max(img.shape[:2]))
+    nho = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    mx = ca.doi_ty_le(mats, s)
+    lc._TL.mats = mx
+    gan = ch.get("gan", 1.0)
+    lop, e0, e1 = chm.lop_2(nho, mx, ts, m["chinh"], _mau_nho, lc.do_tim, gan)
+    ts.update(lop)
+    r = chm.thong_ke(_mau_nho(nho, ts), mx)
+    ghi = ["bước 1: " + (", ".join(ghi) or "ảnh gốc đã giống ảnh gốc mẫu"), "bước 2: áp mẫu 100 %",
+           "bước 3: " + (", ".join(f"{k} {v:g}" for k, v in lop.items()) or "không cần lớp 2") +
+           f" (lệch {e0:.0f} → {e1:.0f})", "còn: " + "; ".join(chm.nhan_xet(r, m["chinh"]))]
+    return ts, ghi, {"lech": round(e1, 1), "gan": round(gan, 2)}
 
 
 for _tab in ca.GIAO_DIEN:
@@ -1843,6 +1912,10 @@ class XuLy(ca.XuLy):
                 if img is None:
                     img = tk.minh_hoa(qq, ca.THU_MUC_GOC)
                 return self.gui(200, cv2.imencode(".png", img)[1].tobytes(), "image/png")
+            if u.path == "/cong_thuc" and q.get("ten"):
+                d = doc_json(os.path.join(ca.THU_MUC_CONG_THUC, ten_an_toan_cs(q["ten"][0]) + ".json"))
+                if d is not None:
+                    return self.gui_json(cai_san_3_buoc(d))
             if u.path == "/tu_dong_ai/tt":
                 return self.gui_json({"dang": TDAI.dang, "xong": TDAI.xong, "tong": TDAI.tong, "loi": TDAI.loi[-5:],
                                       "ghi": dict(list(TDAI.ghi.items())[-3:])})

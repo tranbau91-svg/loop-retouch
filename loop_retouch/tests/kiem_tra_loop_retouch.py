@@ -865,6 +865,25 @@ def _():
     assert any(s.get("id") == "ai_tu_chinh" for t in ca.GIAO_DIEN if t["tab"] == "Màu AI" for s in t["sections"])
 
 
+@kiem("Áp màu 3 bước: chuẩn hoá ảnh gốc về ảnh gốc mẫu (trắng, sáng), cảnh khác chỉ khớp nhẹ, lớp 2 có giới hạn")
+def _():
+    chm = lr.chm
+    rng = np.random.default_rng(5)
+    mau = np.clip(rng.normal(150, 40, (300, 400, 3)), 0, 255).astype(np.uint8)
+    mau[:100] = (200, 200, 200)                                           # tường trắng trung tính
+    lech = np.clip(mau.astype(float) * [0.93, 1.0, 1.07] * 0.75, 0, 255).astype(np.uint8)  # ám vàng nhẹ + tối
+    m = chm.thong_ke(mau)
+    ch, ghi, t = chm.tinh_va_cong(lech, [], m)
+    ra = chm.thong_ke(chm.ap_chuan_hoa(lech, ch))
+    assert abs(ra["nb"] - m["nb"]) < abs(t["nb"] - m["nb"]) * 0.4 and abs(ra["Lp"][2] - m["Lp"][2]) < 3, (t, ra, m)
+    assert chm.do_gan(m, m) > 0.99
+    toi = dict(m, Lp=[1, 3, 10, 20, 45], nf=0.0)                          # sân khấu tối: cảnh khác hẳn
+    assert chm.do_gan(toi, m) < 0.1
+    c2, _ = chm.tinh_chuan_hoa(dict(toi, na=0, nb=-10, nf=0.05), m, chm.do_gan(toi, m))
+    assert abs(c2["ev"]) <= 0.45                                          # không nâng cảnh tối lên bằng sảnh sáng
+    assert np.array_equal(chm.ap_chuan_hoa(mau, ch, 0), mau)
+
+
 @kiem("Giao diện: trang ghép đủ JS & CSS của lõi và phần mở rộng")
 def _():
     t = lr.trang()
