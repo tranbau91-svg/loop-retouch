@@ -892,7 +892,7 @@ def _():
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
               "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"',
               "moMenuAnh", 'id="menuAnh"', "saoChep", "danVao", "danChonLoc", 'id="hopDan"', "hoiApMau", 'id="hopApMau"',
-              "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat", "chayTDAI"):
+              "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat", "chayTDAI", "moMenuMau", "apMauCho", "xoaMau"):
         assert k in t, k
 
 

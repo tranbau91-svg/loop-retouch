@@ -933,7 +933,7 @@ function veThuVienPC(){const the=TVPC.the;
  ${the=="goi_y"?'<div class="ghi">Mẫu đề xuất là các bộ thông số trong các <b>gói mẫu</b> – bấm để áp lên ảnh rồi chỉnh tiếp. Gói mới đến từ nguồn cập nhật bên dưới.</div>'+veNguonMau():''}
  ${the=="pc"?`<div class="hang"><button onclick="moBang('Học màu')">＋ Huấn luyện mẫu phong cách của bạn</button></div>${ts.ls_phong_cach?`<div class="hang"><button onclick="ts.ls_phong_cach='';veThan();capNhat()">Bỏ phong cách đang áp</button></div>`:''}`:''}
  ${!dangXem?'<div class="ghi">Mở một ảnh để xem trước các mẫu.</div>':''}
- <div class="luoiPC">${TVPC.ds.map((x,i)=>{const k=dangI+"|"+x.kieu+"|"+x.ten;return `<div class="thePC ${dung(x)?'on':''}" onclick="apMauPC(${i})" title="${esc(x.nhan)}">
+ <div class="luoiPC">${TVPC.ds.map((x,i)=>{const k=dangI+"|"+x.kieu+"|"+x.ten;return `<div class="thePC ${dung(x)?'on':''}" onclick="apMauPC(${i})" oncontextmenu="moMenuMau(event,${i})" title="${esc(x.nhan)} – chuột phải: áp cho ảnh / xoá">
   <img data-k="${x.kieu}" data-t="${esc(x.ten)}" ${ANH_MAU[k]?`src="${ANH_MAU[k]}"`:''} alt=""><span>${esc(x.nhan)}</span><small>${esc(x.phu||'')}</small></div>`}).join("")||'<div class="ghi">Chưa có mẫu nào.</div>'}</div>`}
 async function taiAnhMau(){if(dangTaiMau||!dangXem)return;dangTaiMau=true;
  try{for(;;){const im=[...document.querySelectorAll(".thePC img")].find(x=>!x.getAttribute("src"));if(!im)break;const k=dangI+"|"+im.dataset.k+"|"+im.dataset.t;
@@ -1412,6 +1412,35 @@ async function chayTDAI(kieu){const ds=kieu=="mot"?[dangI]:kieu=="chon"?[...CHON
  const j=await goi("/tu_dong_ai",{ds,cs:TDAI.cs,chi_chua_chinh:kieu=="chua"});if(!j.ok){thongBao(j.loi||"Không chạy được");return}
  TDAI.dang=true;const hoi=async()=>{TDAI.tt=await goi("/tu_dong_ai/tt");if(tab=="Màu AI")veThan();
   if(TDAI.tt.dang){setTimeout(hoi,1200);return}TDAI.dang=false;await taiBo();if(dangI>=0)await moI(dangI,true);thongBao(`AI tự chỉnh xong ${TDAI.tt.xong} ảnh`,4000)};hoi()}
+
+/* ---------- Chuột phải vào mẫu / cài sẵn: áp cho ảnh này, ảnh đang chọn, tất cả ảnh; xoá (vào thùng rác) ---------- */
+function moMenuMau(e,i,x){e.preventDefault();e.stopPropagation();x=x||TVPC.ds[i];if(!x)return;window._mauMenu=x;
+ const m=$("menuAnh"),n=CHON.size>1?CHON.size:0,mu=(t,fn,tat)=>`<div class="mx${tat?" tat":""}" ${tat?"":`onclick="dongMenuAnh();${fn}"`}><span>${t}</span></div>`;
+ const xoa=x.kieu=="cs"?"Xoá cài sẵn (vào thùng rác)":x.kieu=="pc"?"Xoá hồ sơ phong cách":"";
+ m.innerHTML=`<div class="dau">${esc(x.nhan||x.ten)}</div>
+  ${mu("Áp cho ảnh đang mở","apMauCho('mot')",!dangXem)}
+  ${mu(n?`Áp cho ${n} ảnh đang chọn`:"Áp cho ảnh đang chọn (chọn nhiều ảnh ở dải ảnh)","apMauCho('chon')",!n)}
+  ${mu("Áp cho nhiều ảnh… (chọn phạm vi)","apMauCho('nhieu')",!BO.ds.length)}
+  ${xoa?`<hr>${mu(xoa,"xoaMau()")}`:""}`;
+ m.style.display="block";const r=m.getBoundingClientRect();
+ m.style.left=Math.min(e.clientX,innerWidth-r.width-8)+"px";m.style.top=Math.max(8,Math.min(e.clientY,innerHeight-r.height-8))+"px";m.style.bottom="auto"}
+async function tsMau(x){if(x.kieu=="cs")return Object.assign(sao(MD),await(await fetch("/cong_thuc?ten="+encodeURIComponent(x.ten))).json());
+ if(x.kieu=="goi_y")return (await goi("/goi_y_ts?id="+encodeURIComponent(x.ten))).ts;return {ls_phong_cach:x.ten}}
+async function apMauCho(pv){const x=window._mauMenu;if(!x)return;const ten=x.nhan||x.ten;
+ if(pv=="mot"){const i=TVPC.ds.indexOf(x);if(i>=0)return apMauPC(i);if(x.kieu=="cs"){const n=CS.findIndex(c=>c.ten==x.ten);if(n>=0)await chonCS(n)}return}
+ let ds=pv=="chon"?[...CHON]:await chonPham(`Áp “${ten}”`,x.kieu=="cs"?"Thiết lập của các ảnh được áp sẽ được thay bằng cài sẵn này (như bấm cài sẵn trên từng ảnh).":"Mẫu được áp thêm lên thiết lập hiện có của từng ảnh.",false);
+ if(!ds||!ds.length)return;const t=await tsMau(x);clearTimeout(lsHen);if(dangXem)ghiBuoc();
+ const j=x.kieu=="cs"?await goi("/dong_bo",{ds,ts:t,cs:x.ten}):await goi("/dong_bo_phan",{ds,ts:t});
+ ds.forEach(i=>{const a=BO.ds[i];if(a)a.da_chinh=true});veFilm();if(ds.includes(dangI))await moI(dangI,true);
+ thongBao(`Đã áp “${ten}” cho ${j.so_anh??ds.length} ảnh`,3500)}
+async function xoaMau(){const x=window._mauMenu;if(!x)return;
+ if(x.kieu=="cs"){if(!confirm(`Xoá cài sẵn “${x.ten}”? Cài sẵn được đưa vào thùng rác, khôi phục được.`))return;
+  await goi("/xoa_cong_thuc",{ten:x.ten});if(csChon&&csChon.ten==x.ten)csChon=null;await dsCT();for(const k in ANH_MAU)if(k.includes("|cs|"+x.ten))delete ANH_MAU[k];veThan();thongBao(`Đã xoá “${x.ten}” (vào thùng rác)`)}
+ else if(x.kieu=="pc"){const h=PC.ds.find(y=>y.id==x.ten);if(!h||!confirm(`Xoá hồ sơ “${h.ten}”? (ảnh mẫu trên ổ đĩa không bị xoá)`))return;
+  await goiPC("/ls/xoa",{id:x.ten},"Đang xoá…");if(ts.ls_phong_cach==x.ten){ts.ls_phong_cach="";capNhat()}veThan()}}
+/* danh sách cài sẵn ở bảng trái: chuột phải trên tên cài sẵn */
+document.addEventListener("contextmenu",e=>{const r=e.target.closest(".csten");if(!r)return;const mm=(r.getAttribute("onclick")||"").match(/chonCS\((\d+)\)/);const c=mm&&CS[+mm[1]];
+ if(c)moMenuMau(e,-1,{kieu:"cs",ten:c.ten,nhan:c.ten})});
 
 /* ---------- Khởi động ---------- */
 bangTrai("cs");taiPC();(async()=>{await taiBo();if(!BO.id){datCheDo("thu_vien")}})();

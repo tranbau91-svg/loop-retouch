@@ -13,7 +13,7 @@ chuan_hoa_mau.py – ÁP MÀU MẪU THEO ĐÚNG CÁCH NGƯỜI CHỈNH ẢNH LÀ
       phản, độ tươi), chỗ nào còn lệch thì đặt các thanh chỉnh thường (phơi sáng, tương phản, vùng sáng / tối,
       nhiệt độ, sắc thái, độ tươi) – lớp 2 hiện rõ trên thanh để người dùng sửa tiếp.
 
-Dữ liệu mẫu: <tên cài sẵn>.mau_goc.json cạnh cài sẵn: số đo ảnh gốc mẫu ("goc") và ảnh mẫu đã chỉnh ("chinh").
+Dữ liệu mẫu: CAI SAN/_mau_goc/<tên cài sẵn>.json: số đo ảnh gốc mẫu ("goc") và ảnh mẫu đã chỉnh ("chinh").
 """
 import json
 import os
@@ -65,7 +65,8 @@ def thong_ke(bgr, mats=()):
 
 
 def duong_mau(thu_muc, lut):
-    return os.path.join(thu_muc, os.path.splitext(os.path.basename(lut or ""))[0] + ".mau_goc.json")
+    """CAI SAN/_mau_goc/<tên>.json – thư mục con bắt đầu bằng '_' nên không bị liệt kê thành cài sẵn."""
+    return os.path.join(thu_muc, "_mau_goc", os.path.splitext(os.path.basename(lut or ""))[0] + ".json")
 
 
 _DOC = {}
@@ -84,7 +85,9 @@ def doc_mau(thu_muc, lut):
 
 def ghi_mau(thu_muc, ten, goc, chinh, mats_goc=(), mats_chinh=()):
     d = {"goc": thong_ke(goc, mats_goc), "chinh": thong_ke(chinh, mats_chinh)}
-    with open(os.path.join(thu_muc, ten + ".mau_goc.json"), "w", encoding="utf-8") as fh:
+    f = duong_mau(thu_muc, ten + ".cube")
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f, "w", encoding="utf-8") as fh:
         json.dump(d, fh, ensure_ascii=False, indent=1)
     return d
 
