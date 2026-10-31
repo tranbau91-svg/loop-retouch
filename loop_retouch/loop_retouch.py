@@ -589,8 +589,35 @@ _hoc_goc = ca.hoc_tu_mau
 _mau_sac_lop = ca.mau_sac
 
 
+KHOP_TOI_THIEU = 100      # điểm khớp hình học tối thiểu (cùng tấm: > 2000; khác tấm: < 10 – đo 31/10/2026)
+
+
+def so_diem_khop(goc, mau, canh=1400):
+    """Số điểm SIFT khớp đúng hình học (RANSAC) giữa ảnh gốc và ảnh đã chỉnh – đo xem có phải cùng một tấm."""
+    a, b = ca.thu_nho(goc, canh), ca.thu_nho(mau, canh)
+    sift, cl = cv2.SIFT_create(4000), cv2.createCLAHE(2.0, (8, 8))
+    k1, d1 = sift.detectAndCompute(cl.apply(cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)), None)
+    k2, d2 = sift.detectAndCompute(cl.apply(cv2.cvtColor(b, cv2.COLOR_BGR2GRAY)), None)
+    if d1 is None or d2 is None or len(d1) < 2 or len(d2) < 2:
+        return 0
+    tot = [x for x, y in (m for m in cv2.BFMatcher().knnMatch(d1, d2, k=2) if len(m) == 2) if x.distance < 0.75 * y.distance]
+    if len(tot) < 8:
+        return len(tot)
+    _, mk = cv2.findHomography(np.float32([k1[x.queryIdx].pt for x in tot]), np.float32([k2[x.trainIdx].pt for x in tot]),
+                               cv2.RANSAC, 3.0)
+    return int(mk.sum()) if mk is not None else 0
+
+
 def hoc_tu_mau_mo_rong(goc, mau, ten, thu_muc, ghi=print):
-    """Lõi học bảng màu + chi tiết; thêm đích da, màu trung tính, độ sáng nền, vùng màu (hoc_thich_ung)."""
+    """Lõi học bảng màu + chi tiết; thêm đích da, màu trung tính, độ sáng nền, vùng màu (hoc_thich_ung).
+    Chặn trước cặp ảnh KHÁC tấm: lõi chỉ đếm điểm giống nên có khi vẫn "học" ra cài sẵn sai (vd ảnh gốc của mình +
+    một ảnh mẫu HayDay khác cảnh)."""
+    ghi("Đang kiểm tra 2 ảnh có phải cùng một tấm...")
+    n = so_diem_khop(goc, mau)
+    if n < KHOP_TOI_THIEU:
+        raise RuntimeError(f"Ảnh đã chỉnh không phải cùng tấm với ảnh gốc (chỉ khớp {n} điểm). Học màu cần đúng cặp "
+                           "ảnh gốc + bản đã chỉnh của chính tấm đó. Ảnh mẫu không có ảnh gốc (vd HayDay) – dùng thẻ "
+                           "Gần giống ở Thư viện phong cách để áp tone.")
     bc_ = _hoc_goc(goc, mau, ten, thu_muc, ghi)
     try:
         ghi("Đang học đích da từng người và ánh sáng của ảnh gốc...")
@@ -1724,6 +1751,37 @@ def goi_y_gan_giong(pid, n=24):
     return {"ok": True, "pid": pid, "nhan_anh": nhan, "ds": kq}
 
 
+def ds_anh_mau(pid, loc="", tu=0, n=60):
+    """Danh sách ảnh mẫu của hồ sơ (để chọn ảnh đã chỉnh cho Học màu); loc lọc theo tên thư mục / tệp."""
+    lib = thu_vien_phong_cach()
+    if lib is None or not pid:
+        return {"ok": False, "loi": _LS["loi"] or "Chưa chọn hồ sơ", "ds": [], "tong": 0}
+    loc = unicodedata.normalize("NFC", loc or "").strip().lower()
+    ds = []
+    for s in lib.get(pid).samples:
+        ten = f"{os.path.basename(os.path.dirname(s.path))}/{os.path.basename(s.path)}"
+        if not loc or loc in unicodedata.normalize("NFC", ten).lower():
+            ds.append({"sid": s.id, "ten": ten})
+    return {"ok": True, "ds": ds[tu:tu + n], "tong": len(ds)}
+
+
+def nap_mau_nguon(d):
+    """Đặt ảnh gốc / ảnh đã chỉnh cho Học màu từ ảnh trong dự án (i) hoặc ảnh mẫu của thư viện (pid, sid)."""
+    loai = "goc" if d.get("loai") == "goc" else "chinh"
+    if d.get("sid"):
+        lib = thu_vien_phong_cach()
+        s = next((s for s in lib.get(d.get("pid", "")).samples if s.id == d["sid"]), None) if lib else None
+        duong = s.path if s else ""
+    else:
+        i = int(d.get("i", -1))
+        duong = DA.tep[i] if 0 <= i < len(DA.tep) else ""
+    if not duong or not os.path.isfile(duong):
+        return {"ok": False, "loi": "Không tìm thấy ảnh trên ổ đĩa"}
+    img = doc_anh(duong).copy()
+    setattr(TT, "mau_goc" if loai == "goc" else "mau_chinh", img)
+    return {"ok": True, "ten": os.path.basename(duong), "kich_thuoc": [img.shape[1], img.shape[0]]}
+
+
 def anh_mau_nho(pid, sid):
     """Ảnh thu nhỏ của một ảnh mẫu (thumbnail thư viện phong cách đã tạo khi thêm ảnh)."""
     lib = thu_vien_phong_cach()
@@ -2199,6 +2257,9 @@ class XuLy(ca.XuLy):
                 return self.gui_json({"duong": chon_thu_muc_mac(q.get("nhac", ["Chọn thư mục"])[0])})
             if u.path == "/ls/goi_y_anh":
                 return self.gui_json(goi_y_gan_giong(q.get("pid", [""])[0], int(q.get("n", ["24"])[0])))
+            if u.path == "/ls/mau_ds":
+                return self.gui_json(ds_anh_mau(q.get("pid", [""])[0], q.get("loc", [""])[0],
+                                                int(q.get("tu", ["0"])[0]), int(q.get("n", ["60"])[0])))
             if u.path == "/ls/anh_mau":
                 b = anh_mau_nho(q.get("pid", [""])[0], q.get("sid", [""])[0])
                 return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
@@ -2223,6 +2284,8 @@ class XuLy(ca.XuLy):
         n = int(self.headers.get("Content-Length") or 0)
         self._than = self.rfile.read(n) if n else b""
         try:
+            if self.path == "/mau_nguon":         # Học màu: ảnh mẫu lấy từ dải ảnh / thư viện phong cách (đọc thẳng trên ổ)
+                return self.gui_json(nap_mau_nguon(self.doc_d()))
             if self.path == "/hoc_mau":           # lõi học rồi ghi đè nếu trùng tên -> đặt tên không trùng trước
                 self._than = json.dumps({"ten": ten_hoc_moi(self.doc_d().get("ten", ""))}).encode()
             if self.path == "/xem":

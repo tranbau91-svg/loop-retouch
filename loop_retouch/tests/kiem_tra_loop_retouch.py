@@ -223,6 +223,29 @@ def _():
     assert np.abs(am - img).mean() > 1 and np.abs(am - la).mean() > 1, (np.abs(am - img).mean(), np.abs(am - la).mean())
 
 
+@kiem("Học màu: chặn cặp ảnh khác tấm trước khi học (không tạo cài sẵn sai), cùng tấm đã chỉnh màu vẫn khớp")
+def _():
+    def van(seed):
+        r = np.random.default_rng(seed)
+        im = cv2.GaussianBlur(r.integers(0, 255, (900, 1200, 3), dtype=np.uint8), (0, 0), 3)
+        for _ in range(60):
+            cv2.circle(im, (int(r.integers(0, 1200)), int(r.integers(0, 900))), int(r.integers(8, 60)),
+                       [int(v) for v in r.integers(0, 255, 3)], -1)
+        return im
+    goc = van(5)
+    chinh = np.clip(goc.astype(np.float32) * [0.9, 1.0, 1.12] + 8, 0, 255).astype(np.uint8)   # cùng tấm, ấm hơn
+    assert lr.so_diem_khop(goc, chinh) >= lr.KHOP_TOI_THIEU
+    assert lr.so_diem_khop(goc, van(6)) < lr.KHOP_TOI_THIEU
+    tm = os.path.join(TAM, "hoc_sai")
+    os.makedirs(tm)
+    try:
+        ca.hoc_tu_mau(goc, van(6), "sai", tm, ghi=lambda *a: None)
+        raise AssertionError("phải báo lỗi khác tấm")
+    except RuntimeError as e:
+        assert "không phải cùng tấm" in str(e), e
+    assert os.listdir(tm) == []
+
+
 @kiem("Lớp chỉnh: không mặt nạ thì y hệt lõi; 👁 tắt nhóm = nhóm về gốc (cả khi xuất); ảnh chỉ có mặt nạ vẫn tính đã chỉnh")
 def _():
     img = cv2.imread(os.path.join(TM, "IMG_000.jpg"))

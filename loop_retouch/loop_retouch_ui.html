@@ -154,6 +154,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 .oMat.on{border-color:var(--nhan)}.oMat.tat{display:grid;place-items:center;font-size:11px;color:var(--chu);text-align:center;line-height:1.1}
 .dongAI{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #ffffff10}.dongAI>div{flex:1}.dongAI small{display:block;color:var(--phu);font-size:11px;margin-top:2px;line-height:1.35}.dongAI button{border-radius:15px;padding:5px 14px;flex:none}
 .luoiPC{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0}.thePC{border-radius:8px;overflow:hidden;background:var(--the2);cursor:pointer;border:2px solid transparent}
+#hopChonMau .luoiPC{grid-template-columns:repeat(4,1fr);max-height:56vh;overflow:auto}#hopChonMau .doan{margin:8px 0}
 .thePC:hover{border-color:#ffffff40}.thePC.on{border-color:var(--nhan)}.thePC img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#0c0d0d}.thePC span{display:block;padding:5px 7px;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.thePC small{display:block;padding:0 7px 5px;color:var(--phu);font-size:10.5px}
 .th .sao{position:absolute;left:4px;bottom:19px;font-size:9.5px;color:#ffd75e;background:#000b;padding:0 4px;border-radius:3px;letter-spacing:-1px}
 .locSao{background:var(--the2);color:var(--chu);border:1px solid var(--vien);border-radius:7px;padding:3px 6px;font-size:12px}
@@ -333,6 +334,12 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 <div class="hopThoai" id="hopPham" onclick="if(event.target==this)dongPham(null)"><div class="khung" style="width:430px">
   <h3 id="phTieu"></h3><div class="ghi" id="phGhi"></div><div id="phLua"></div>
   <div class="nut"><button onclick="dongPham(null)">Huỷ</button><button class="chinh" onclick="dongPham(true)">Áp dụng</button></div>
+</div></div>
+<div class="hopThoai" id="hopChonMau" onclick="if(event.target==this)dongChonMau()"><div class="khung" style="width:720px">
+  <h3>Chọn ảnh đã chỉnh trong Thư viện phong cách</h3>
+  <div class="ghi">Ảnh mẫu đã học (vd HayDay Media). Thẻ <b>Gần giống</b> xếp ảnh mẫu theo độ giống ảnh đang mở; thẻ <b>Tất cả</b> tìm theo tên album / tệp.</div>
+  <div id="cmThan"></div>
+  <div class="nut"><button onclick="dongChonMau()">Đóng</button></div>
 </div></div>
 <div class="menu" id="menuAnh"></div>
 <div class="hopThoai" id="hopDan" onclick="if(event.target==this)dongDan(null)"><div class="khung" style="width:440px">
@@ -992,6 +999,57 @@ function veGan(){if(!dangXem)return '<div class="ghi">Mở một ảnh để má
 async function apGan(k){const x=GAN.ds[k];if(!x||!dangXem)return;const j=await goi("/ls/ap_gan",{pid:GAN.pid,sid:x.sid});
  if(!j.ok){thongBao("Lỗi: "+(j.loi||""),4000);return}ts.ls_phong_cach=j.khoa;veThan();capNhat();
  thongBao(`Đã áp tone gần giống “${x.nhan[0]||x.ten}” – chỉnh cường độ ở bảng Học màu`,3500)}
+/* Học màu: ① ảnh gốc lấy được từ ảnh đang chọn ở dải ảnh, ② ảnh đã chỉnh lấy được từ Thư viện phong cách – vẫn giữ
+   hai nút chọn tệp của lõi. Nguồn không phải tệp tải lên ({nguon,…}) thì máy chủ đọc thẳng file trên ổ (/mau_nguon). */
+function veHocMau(){const g=mauDaChon.goc,c=mauDaChon.chinh;
+ const anhC=c&&c.nguon=="mau"?`<img src="/ls/anh_mau?pid=${encodeURIComponent(c.pid)}&sid=${encodeURIComponent(c.sid)}" style="width:100%;border-radius:6px;margin-top:6px" alt="">`:'';
+ const anhG=g&&g.nguon=="anh"?`<img src="/anh_nho?i=${g.i}&k=${(BO.ds[g.i]||{}).k||BO.id}" style="width:100%;border-radius:6px;margin-top:6px" alt="">`:'';
+ return `<div class="ghi">Chỉnh 1 tấm cho thật ưng (Evoto, Lightroom...), rồi đưa cả <b>ảnh gốc</b> và <b>ảnh đã chỉnh</b> vào đây. Máy học cách chỉnh rồi lưu thành một <b>cài sẵn 🎨</b> ở đầu danh sách cột trái. Sau đó bạn vẫn chỉnh tiếp tay ở các thẻ khác và bấm <b>＋ Lưu</b> để lưu bản đã chỉnh thêm.</div>
+ <div class="nho">① Ảnh gốc</div><div class="hang"><button onclick="chonGocDangChon()" title="Ảnh đang mở / đang chọn ở dải ảnh bên dưới">Ảnh đang chọn ở dải ảnh</button><button onclick="$('mauGoc').click()">Chọn tệp (RW2 / JPG)…</button></div>
+ ${g?`<div class="ghichu">✓ ${esc(g.name)}${g.nguon?' · từ dải ảnh':''}</div>${anhG}`:''}
+ <div class="nho">② Ảnh đã chỉnh</div><div class="ghichu">Phải là bản đã chỉnh của <b>chính tấm ảnh gốc</b> ở ① (máy kiểm tra trước khi học). Ảnh mẫu không có ảnh gốc như HayDay thì dùng thẻ <b>Gần giống</b> để áp tone.</div><div class="hang"><button onclick="moChonMau()">Chọn trong Thư viện phong cách…</button><button onclick="$('mauChinh').click()">Chọn tệp (JPG)…</button></div>
+ ${c?`<div class="ghichu">✓ ${esc(c.name)}${c.nguon?' · từ thư viện phong cách':''}</div>${anhC}`:''}
+ <div class="nho">③ Tên màu</div><div class="hang"><input type="text" id="tenMau" placeholder="để trống = Mẫu 1, Mẫu 2… (không ghi đè mẫu cũ)" value="${$('tenMau')?$('tenMau').value:''}"></div>
+ <div class="hang" style="margin-top:12px"><button class="chinh" onclick="hocMau()" ${dangHoc?'disabled':''}>${dangHoc?'Đang học…':'④ Bắt đầu học'}</button></div>
+ <div class="ghi" id="baoCao">${baoCaoHTML}</div>`}
+function veHM(){if(tab=="Học màu"||bangDang=="hm")veThan()}
+function chonGocDangChon(){const i=dangI>=0?dangI:(CHON.size?[...CHON][0]:-1);const a=BO.ds[i];
+ if(!a){alert("Chọn (bấm) một ảnh ở dải ảnh bên dưới trước.");return}mauDaChon.goc={nguon:"anh",i,name:a.ten};veHM()}
+let CM={the:"gan",pid:"",loc:"",ds:[],tong:0,tai:false};
+async function moChonMau(){if(!PC.ds.length)await taiPC();CM.pid=CM.pid||GAN.pid||(PC.ds.find(h=>h.trang_thai=="ready")||{}).id||"";
+ $("hopChonMau").classList.add("mo");if(CM.the=="tat"&&!CM.ds.length)await taiCM(true);veCM()}
+function dongChonMau(){$("hopChonMau").classList.remove("mo")}
+async function taiCM(lai){if(CM.tai)return;CM.tai=true;veCM();
+ try{const j=await goi(`/ls/mau_ds?pid=${encodeURIComponent(CM.pid)}&loc=${encodeURIComponent(CM.loc)}&tu=${lai?0:CM.ds.length}&n=60`);
+  CM.ds=(lai?[]:CM.ds).concat(j.ds||[]);CM.tong=j.tong||0}finally{CM.tai=false}veCM()}
+function veCM(){const b=$("cmThan");if(!b)return;
+ if(CM.the=="gan"&&(GAN.i!==dangI||GAN.pid!==CM.pid)&&!GAN.tai&&!GAN.dang&&dangXem){GAN.pid=CM.pid;setTimeout(async()=>{await taiGan();veCM()},0)}
+ const ds=PC.ds.filter(h=>h.trang_thai=="ready").map(h=>`<option value="${h.id}" ${h.id==CM.pid?'selected':''}>${esc(h.ten)} · ${h.dung} ảnh</option>`).join("");
+ const the=(x,nhan,phu)=>`<div class="thePC ${mauDaChon.chinh&&mauDaChon.chinh.sid==x.sid?'on':''}" onclick="chonMauCM('${x.sid}','${esc(x.ten).replace(/'/g,"&#39;")}')" title="${esc(x.ten)}">
+  <img src="/ls/anh_mau?pid=${encodeURIComponent(CM.pid)}&sid=${encodeURIComponent(x.sid)}" loading="lazy" alt=""><span>${esc(nhan)}</span><small>${esc(phu)}</small></div>`;
+ let luoi="";
+ if(CM.the=="gan")luoi=!dangXem?'<div class="ghi">Mở ảnh gốc ở khung chỉnh để máy xếp ảnh mẫu gần giống.</div>'
+  :GAN.dang?`<div class="ghi">Đang lập chỉ mục ảnh mẫu (lần đầu) · ${esc(GAN.dang)}</div>`
+  :GAN.i===dangI&&GAN.pid===CM.pid?GAN.ds.map(x=>the(x,`${x.nhan[0]||''} · ${x.nhan[1]||''}`,`giống ${x.diem}% · ${x.ten}`)).join(""):'<div class="ghi">Đang tìm…</div>';
+ else luoi=CM.ds.map(x=>the(x,x.ten.split("/").pop(),x.ten.split("/")[0])).join("")||(CM.tai?'<div class="ghi">Đang tải…</div>':'<div class="ghi">Không có ảnh mẫu nào khớp.</div>');
+ b.innerHTML=`<div class="tt"><label>Hồ sơ</label><select style="width:100%" onchange="CM.pid=this.value;CM.ds=[];if(CM.the=='tat')taiCM(true);else veCM()">${ds}</select></div>
+ <div class="doan">${[["gan","Gần giống ảnh đang mở"],["tat","Tất cả ảnh mẫu"]].map(([k,n])=>`<button class="${CM.the==k?'chon':''}" onclick="CM.the='${k}';if(k=='tat'&&!CM.ds.length)taiCM(true);else veCM()">${n}</button>`).join("")}</div>
+ ${CM.the=="tat"?`<div class="hang"><input type="text" id="cmLoc" placeholder="Tìm theo tên album / tệp, vd engagement-ceremony-12" value="${esc(CM.loc)}" onkeydown="if(event.key=='Enter'){CM.loc=this.value;taiCM(true)}" style="flex:1"><button onclick="CM.loc=$('cmLoc').value;taiCM(true)">Tìm</button></div><div class="ghichu">${CM.tong} ảnh mẫu</div>`:''}
+ <div class="luoiPC">${luoi}</div>
+ ${CM.the=="tat"&&CM.ds.length<CM.tong?`<div class="hang"><button onclick="taiCM(false)" ${CM.tai?'disabled':''}>Xem thêm (${CM.tong-CM.ds.length})</button></div>`:''}`}
+function chonMauCM(sid,ten){mauDaChon.chinh={nguon:"mau",pid:CM.pid,sid,name:ten.split("/").pop()};dongChonMau();veHM()}
+async function hocMau(){if(!mauDaChon.goc||!mauDaChon.chinh){alert("Chọn đủ ảnh gốc và ảnh đã chỉnh");return}
+ const ten=$("tenMau").value.trim();dangHoc=true;veThan();baoHoc("Đang tải ảnh…");
+ for(const[loai,f]of[["goc",mauDaChon.goc],["chinh",mauDaChon.chinh]]){
+  const j=f.nguon?await goi("/mau_nguon",f.nguon=="mau"?{loai,pid:f.pid,sid:f.sid}:{loai,i:f.i})
+   :await(await fetch("/mau_tep?loai="+loai,{method:"POST",headers:{"X-Ten":encodeURIComponent(f.name)},body:f})).json();
+  if(!j.ok){dangHoc=false;veThan();baoHoc("Lỗi: "+j.loi);return}}
+ baoHoc("Đang học… (khoảng 20–60 giây, đừng đóng cửa sổ)");
+ const j=await(await fetch("/hoc_mau",{method:"POST",body:JSON.stringify({ten})})).json();
+ dangHoc=false;
+ if(!j.ok){veThan();baoHoc("Lỗi: "+j.loi);return}
+ await napCT(j.ten);
+ baoHoc(veBaoCao(j.bao_cao)+`<div class="hang" style="margin-top:8px"><button class="chinh" onclick="dungChoIn(csChon?csChon.ten:'')">Dùng cài sẵn này để in tự động</button></div>`);veThan()}
 /* thư viện phong cách ở thanh trái: vẽ lại cùng lúc với các bảng (đổi ảnh, áp mẫu, đổi thẻ Đề xuất / Cài sẵn / Đã học) */
 function veTVTrai(){const b=$("bangTV");if(!b||bangDang!="tv")return;const c=b.scrollTop;b.innerHTML=veThuVienPC();b.scrollTop=c;taiAnhMau()}
 /* ---------- Xoá & phục hồi thông minh (cọ, như Remove Tool của Photoshop) ---------- */
