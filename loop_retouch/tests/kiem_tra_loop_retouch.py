@@ -404,6 +404,9 @@ def _():
     out = ca.chinh(img.copy(), mats, ca.doc_tham_so({"eo_t": 100, "eo_p": 100, "lam_thon": 100}))
     rong = lambda a, cx: int((a[400, cx - 150:cx + 150, 0] < 120).sum())  # bề ngang thân ở tầm eo
     assert rong(out, 250) < rong(img, 250) - 8 and rong(out, 650) < rong(img, 650) - 8, (rong(out, 250), rong(img, 250))
+    cv2.line(img, (0, 20), (899, 20), (0, 0, 0), 1)                     # nét mảnh xa người: không được dịch
+    out = ca.chinh(img.copy(), mats, ca.doc_tham_so({"eo_t": 100, "eo_p": 100, "lam_thon": 100}))
+    assert np.array_equal(out[:40], img[:40])
     p = ca.doc_tham_so({"nhom": {"co_dau": {"tong": 100, "rieng": {"eo_t": 100, "eo_p": 100, "lam_thon": 100}}}})
     m2 = [dict(mats[0], vai="co_dau"), dict(mats[1])]
     if "co_dau" in dict(ca.NHOM_MAT):
@@ -412,7 +415,7 @@ def _():
     cao = ca.chinh(img.copy(), mats, ca.doc_tham_so({"chieu_cao": 100}))
     assert np.abs(cao[:150].astype(int) - img[:150].astype(int)).mean() < 1                  # phần trên giữ nguyên
     assert (cao[560:600, 250, 0] < 120).sum() > (img[560:600, 250, 0] < 120).sum()             # chân dài ra
-    assert set(da.KHOA) - {"dang_mem"} <= set(ca.K_MAT) and "Dáng" in ca.TAB_MAT
+    assert set(da.KHOA) - {"dang_mem", "dang_giu_nen"} <= set(ca.K_MAT) and "Dáng" in ca.TAB_MAT and "dang_giu_nen" not in ca.K_MAT
 
 
 @kiem("Da kiểu Evoto: đồng bộ màu da nhiều người, chọn tông da + mức độ, theo nhóm; AI dáng có kiểu theo nhóm")
@@ -734,6 +737,109 @@ def _():
     assert np.abs(L1 - L0)[vung].max() > 3 and abs((L1 - L0)[vung].mean()) < 1.0
 
 
+def _mat_gia(cx=320, cy=380, s=18):
+    """Khuôn mặt tổng hợp từ lưới mặt chuẩn: điểm mốc, ảnh nền sáng, da, tóc (phân vùng: 1 tóc, 3 da mặt)."""
+    V, T, _ = lr.tk.luoi_mat(ca.THU_MUC_GOC)
+    lm = np.c_[cx + V[:, 0] * s, cy - V[:, 1] * s].astype(np.float32)
+    img = np.full((700, 640, 3), 235, np.uint8)
+    seg = np.zeros((700, 640), np.uint8)
+    toc = np.zeros((700, 640), np.uint8)
+    top = int(lm[10][1])
+    cv2.ellipse(toc, (cx, top + 60), (int(9 * s), int(9 * s)), 0, 0, 360, 1, -1)
+    toc[cy:] = 0                                                          # mái tóc trên đầu + hai bên tới giữa mặt
+    mat = np.zeros((700, 640), np.uint8)
+    cv2.fillPoly(mat, [np.round(lm[ca.OVAL]).astype(np.int32)], 1)
+    toc[mat > 0] = 0
+    img[toc > 0] = (35, 30, 30)
+    img[mat > 0] = (150, 170, 215)
+    seg[toc > 0], seg[mat > 0] = 1, 3
+    x0, y0, w, h = cv2.boundingRect(mat)
+    f = {"box": (x0, y0, w, h), "lm": lm, "seg": (0, 0, 640, 700, seg), "vai": "", "nhom": "nu"}
+    return img, f, toc, mat
+
+
+@kiem("Tóc: che chân tóc thưa chỉ phủ da đầu trong khối tóc (nền sau đầu giữ nguyên); dọn tóc gãy xoá sợi bay ngoài tóc")
+def _():
+    img, f, toc, mat = _mat_gia()
+    ys, xs = np.nonzero(toc)
+    y_top = ys.min()
+    img[y_top + 25:y_top + 75, 316:323] = (150, 170, 215)                # ngôi rẽ lộ da đầu
+    out = lr.tai.che_hoi(img, [f], ca.doc_tham_so({"che_hoi": 100}), ca.tham_so_mat, ca._mat_na_phan_vung)
+    ngoi = lambda a: float(a[y_top + 35:y_top + 65, 317:322].astype(float).mean())
+    assert ngoi(out) < ngoi(img) - 40, (ngoi(img), ngoi(out))
+    ngoai = cv2.dilate(toc, np.ones((15, 15), np.uint8)) == 0
+    ngoai &= mat == 0
+    assert np.array_equal(out[ngoai], img[ngoai])                          # nền sáng sau đầu không bị phủ
+    # sợi tóc bay: nét tối mảnh trên nền sáng ngay ngoài khối tóc -> bị xoá, nền xa giữ nguyên
+    img2 = img.copy()
+    cv2.line(img2, (155, 262), (122, 212), (40, 35, 35), 1)
+    o2 = lr.tai.don_toc(img2, [f], ca.doc_tham_so({"don_toc": 100}), ca.tham_so_mat, ca._mat_na_phan_vung)
+    soi = np.abs(img2.astype(int) - img.astype(int)).max(2) > 30
+    assert soi.sum() > 20 and np.abs(o2.astype(int) - img.astype(int)).max(2)[soi].mean() < 40
+    assert lr.tai.don_toc(img2, [f], ca.doc_tham_so({}), ca.tham_so_mat, ca._mat_na_phan_vung) is img2
+
+
+@kiem("Thẩm mỹ mặt: đo chân tóc, hạ chân tóc dọc trục mặt (lông mày, mắt đứng yên), AI cân 3 phần mặt")
+def _():
+    img, f, toc, mat = _mat_gia()
+    d = lr.tmm.do_ty_le(img, f, ca._mat_na_phan_vung)
+    assert d["co_toc"] and d["tren"] > 0 and d["giua"] > 0
+    out = lr.tmm.ap(img, [f], ca.doc_tham_so({"ha_chan_toc": 100}), ca.tham_so_mat, ca._mat_na_phan_vung)
+    vien = lambda a: int(np.argmax(a[:, 320, 0] > 100))                  # hàng đầu tiên (từ trên) là da ở giữa trán
+    dau_toc = lambda a: int(np.argmax(a[:, 320, 0] < 100))
+    cot = lambda a: [y for y in range(dau_toc(a), 700) if a[y, 320, 0] > 100][0]
+    assert cot(out) > cot(img) + 3, (cot(img), cot(out))
+    y_may = int(f["lm"][9][1]) + 5
+    assert np.array_equal(out[y_may:], img[y_may:])
+    assert lr.tmm.ap(img, [f], ca.doc_tham_so({}), ca.tham_so_mat, ca._mat_na_phan_vung) is img
+
+
+@kiem("Hài hoà mặt sáng: chỉ hạ mặt sáng vượt mức (so cổ, người khác, mức đẹp theo vai); không chỉnh thì giữ nguyên")
+def _():
+    ds = [{"Lf": 84, "af": 5, "bf": 4, "Lb": 72, "ab": 10, "bb": 12}, {"Lf": 68, "af": 9, "bf": 12, "Lb": None},
+          {"Lf": 66, "af": 9, "bf": 12, "Lb": None}]
+    mats = [{"vai": "co_dau"}, {"nhom": "nu"}, {"nhom": "nam"}]
+    assert lr.hhm.muc_ha(0, ds, mats, 1.0) < -3 and lr.hhm.muc_ha(1, ds, mats, 1.0) == 0
+    assert lr.hhm.muc_ha(0, ds, mats, 0.0) == 0
+    img, f, toc, mat = _mat_gia()
+    mk = lambda W, H: mat.astype(np.float32)
+    assert lr.hhm.ap(img, [f], ca.doc_tham_so({}), ca.tham_so_mat, mk, lambda W, H: None) is img
+
+
+@kiem("Trang điểm: son đúng môi (không tô răng / ngoài mặt), má hồng, phấn mắt theo màu chọn; tắt thì y nguyên")
+def _():
+    img, f, toc, mat = _mat_gia()
+    mk = lambda W, H: mat.astype(np.float32)
+    assert lr.td.ap(img, [f], ca.doc_tham_so({}), ca.tham_so_mat, mk) is img
+    out = lr.td.ap(img, [f], ca.doc_tham_so({"son": 100, "son_mau": 0xB0182C, "ma_hong": 100, "mat_phan": 100}),
+                   ca.tham_so_mat, mk)
+    lab = lambda a: cv2.cvtColor(a, cv2.COLOR_BGR2LAB).astype(float)
+    moi = np.zeros(mat.shape, np.uint8)
+    cv2.fillPoly(moi, [np.round(f["lm"][ca.MOI_NGOAI]).astype(np.int32)], 1)
+    trong = np.zeros(mat.shape, np.uint8)
+    cv2.fillPoly(trong, [np.round(f["lm"][ca.MOI_TRONG]).astype(np.int32)], 1)
+    moi = cv2.erode(moi, np.ones((5, 5), np.uint8)) & (cv2.dilate(trong, np.ones((7, 7), np.uint8)) == 0)
+    assert moi.sum() > 30 and (lab(out)[..., 1] - lab(img)[..., 1])[moi > 0].mean() > 8
+    ngoai = cv2.dilate(mat, np.ones((31, 31), np.uint8)) == 0
+    assert np.array_equal(out[ngoai], img[ngoai])
+    assert int(lr.td.mau_lab(0, "son_mau")[1]) > 30 and set(lr.td.KHONG_NHAN) <= ca.KHONG_NHAN_TONG
+    assert any(t["tab"] == "Trang điểm" for t in ca.GIAO_DIEN) and "Trang điểm" in ca.TAB_MAT
+
+
+@kiem("Tạo khối: gợi ý theo dáng mặt / ánh sáng / vai, ảnh minh hoạ 3D trên mặt mẫu")
+def _():
+    tk = lr.tk
+    ts, ly = tk.goi_y_mot({"manh": 3, "loang": 4, "ty": 0.9}, "co_dau")
+    assert ts["khoi_kieu"] == 2 and ts["khoi_ai"] > 30 and ly
+    ts, _ = tk.goi_y_mot({"manh": 12, "loang": 1, "ty": 0.8}, "chu_re")
+    assert ts["khoi_kieu"] == 5 and ts["khoi_ai"] <= 15
+    ts, _ = tk.goi_y_mot({"manh": 3, "loang": 4, "ty": 0.8}, "tre_em")
+    assert ts["khoi_ai"] == ts["khoi_toi_ai"] == 0
+    a = tk.minh_hoa({"khoi_kieu": 2, "khoi_sang_ai": 60, "khoi_toi_ai": 60}, ca.THU_MUC_GOC)
+    b = tk.minh_hoa({}, ca.THU_MUC_GOC)
+    assert a.shape == (360, 360, 3) and np.abs(a.astype(int) - b.astype(int)).mean() > 1
+
+
 @kiem("Giao diện: trang ghép đủ JS & CSS của lõi và phần mở rộng")
 def _():
     t = lr.trang()
@@ -741,7 +847,8 @@ def _():
     for k in ("function veThan", "function taiXem", "vePhongCach", "hoanTac", "datPhanTram", "taoDA", "batDauXuat",
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
               "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"',
-              "moMenuAnh", 'id="menuAnh"', "saoChep", "danVao", "danChonLoc", 'id="hopDan"', "hoiApMau", 'id="hopApMau"'):
+              "moMenuAnh", 'id="menuAnh"', "saoChep", "danVao", "danChonLoc", 'id="hopDan"', "hoiApMau", 'id="hopApMau"',
+              "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat"):
         assert k in t, k
 
 

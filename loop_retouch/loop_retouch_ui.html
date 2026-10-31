@@ -357,6 +357,7 @@ const ICON={"Màu sắc":'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 
  "Cắt & Xoay":'<path d="M6 2v16h16M2 6h16v16"/>'};
 ICON["Màu AI"]='<path d="M4 20L15 9M14 4v3M19 9h-3M17.5 5.5l-2 2M9 4l.6 1.4L11 6l-1.4.6L9 8l-.6-1.4L7 6l1.4-.6z"/>';
 ICON["Xoá"]='<path d="M7.5 20.5l-4-4a2 2 0 0 1 0-2.8L13.7 3.5a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L10.3 20.5a2 2 0 0 1-2.8 0z"/><path d="M8.5 8.5l7 7M11 11h.01M13 13h.01M11 13h.01M13 11h.01"/>';
+ICON["Trang điểm"]='<path d="M9 3h6l-1 6h-4z"/><rect x="8" y="9" width="8" height="12" rx="2"/><path d="M8 14h8"/>';
 ICON["Mặt nạ"]='<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="12" r="4.5"/>';
 const PHIM_BANG={"Màu AI":"A","Màu sắc":"E","Mặt nạ":"M"};
 veTabs=function(){$("tabs").innerHTML=GD.filter(t=>t.tab!="Học màu").map(t=>{const p=PHIM_BANG[t.tab];return `<button class="${t.tab==BANG_HD?'chon':''} ${MO_BANG.includes(t.tab)?'mo':''}" title="${t.tab}${p?' ('+p+')':''} – bấm: mở (bấm lại để đóng) · ⌘ bấm: mở thêm bên cạnh / đóng cột này" onclick="moBang('${t.tab}',event)"><svg class="i" viewBox="0 0 24 24">${ICON[t.tab]||'<circle cx="12" cy="12" r="8"/>'}</svg>${t.tab}</button>`}).join("")};
@@ -675,7 +676,7 @@ async function theoDoiXuat(){const t=await goi("/tien_do");$("ghiXuat").textCont
  if(t.dang){setTimeout(theoDoiXuat,800);return}$("dang").textContent="";
  $("ghiXuat").textContent=`Đã xuất ${t.xong-t.loi.length}/${t.tong} ảnh vào ${t.thu_muc}`+(t.loi.length?` · lỗi: ${t.loi.join("; ")}`:"");thongBao(`Xuất xong ${t.xong-t.loi.length}/${t.tong} ảnh`,3500)}
 
-const THE_MAT=["Nhận diện","Da","Khuôn mặt","Mắt & Răng","Dáng"];
+const THE_MAT=["Nhận diện","Da","Khuôn mặt","Mắt & Răng","Trang điểm","Dáng"];
 function oNhanDien(){const d=document.createElement("div");d.className="tdNhan";
  d.innerHTML=!daPhanTich?`⏳ <b>Đang nhận diện khuôn mặt & phân vùng người…</b><br>Các chỉnh màu, sáng vẫn dùng được ngay; mục ở thẻ này sẽ áp khi nhận diện xong.`
   :`✓ Đã nhận diện <b>${MAT.length}</b> khuôn mặt${coDiem?"":" (chưa đặt được điểm chi tiết – một số mục mặt có thể không tác động)"}${coPV?" · đã phân vùng người":""}.`;
@@ -993,7 +994,7 @@ function dangCat(){return dangXem&&xemKhungCat&&BANG_HD=="Cắt & Xoay"&&MO_BANG
    phóng ≥ 60%); thấp khi đang ở chế độ Thư viện; còn lại mức vừa (chỉnh màu, bố cục, cắt). */
 let caiCL=localStorage.getItem("lr_cl")||"tu",clCu=0,henCL=null;
 function mucCL(){if(caiCL!="tu")return +caiCL;
- if(["xoa","co","hut","hutDa"].includes(cuDang)||["Da","Khuôn mặt","Mắt & Răng","Chi tiết"].includes(BANG_HD)||phanTram()>=60)return 3;
+ if(["xoa","co","hut","hutDa"].includes(cuDang)||["Da","Khuôn mặt","Mắt & Răng","Trang điểm","Chi tiết"].includes(BANG_HD)||phanTram()>=60)return 3;
  return cheDo=="thu_vien"?1:2}
 function kiemCL(){try{kiemGocHinh();clearTimeout(henCL);henCL=setTimeout(()=>{if(dangXem&&clCu&&mucCL()!==clCu){clearTimeout(hen);taiXem()}},250)}catch(e){}}
 /* Đang tô / bấm lên ảnh (cọ mặt nạ, cọ xoá, ống hút, chọn người, gán khuôn mặt): nét tô tính theo ẢNH GỐC, nên tạm
@@ -1242,7 +1243,7 @@ const _veBaoCao2=veBaoCao;veBaoCao=function(b){let t=_veBaoCao2(b);if(!b.thich_u
 const NHOM_DAN=[["mau","Màu sắc & ánh sáng (cài sẵn, màu học, Màu AI, giữ chi tiết)"],["chi_tiet","Chi tiết (độ nét, khử nhiễu)"],
  ["da","Da & thông số theo nhóm người"],["mat","Khuôn mặt, mắt & răng"],["dang","Dáng người"],["mat_na","Mặt nạ người / nền"],["cat","Cắt & xoay"]];
 const THE_NHOM={"Màu sắc":"mau","Học màu":"mau","Màu AI":"mau","Mặt nạ":"mau","Chi tiết":"chi_tiet","Da":"da","Nhận diện":"da",
- "Khuôn mặt":"mat","Mắt & Răng":"mat","Dáng":"dang","Cắt & Xoay":"cat"};
+ "Khuôn mặt":"mat","Mắt & Răng":"mat","Trang điểm":"mat","Dáng":"dang","Cắt & Xoay":"cat"};
 let BAN_SAO=null,_nhomK=null;
 function nhomKhoa(k){if(!_nhomK){_nhomK={};for(const t of GD)for(const s of t.sections)for(const it of s.items)if(it.k&&!(it.k in _nhomK))_nhomK[it.k]=THE_NHOM[t.tab]||"mau"}
  if(HINH_HOC.includes(k))return "cat";if(k=="mat_na")return "mat_na";if(k=="nhom"||k=="tat_nhom")return "da";
@@ -1345,6 +1346,58 @@ Object.entries({co_dau:{khoi_kieu:4,khoi_ai:30,khoi_deu:35,khoi_sang_ai:45,khoi_
  nam_lon:{khoi_kieu:5,khoi_ai:15,khoi_deu:35,khoi_sang_ai:5,khoi_toi_ai:10}}).forEach(([g,v])=>{if(HO_SO_DA[g])Object.assign(HO_SO_DA[g],v)});
 VE_RIENG.khoi_kieu=it=>{const v=Math.round(layGT(it.k)||0);return `<div class="tt"><label>${it.nhan}</label><div class="doan luoi3">${it.chon.map((c,i)=>`<button class="${v==i?'chon':''}" onclick="doi('${it.k}',${i},1);veThan()">${c}</button>`).join("")}</div></div>`};
 VE_RIENG.hoi_ap_mau=()=>`<label class="luaPham" style="margin-top:8px"><input type="checkbox" ${HOI_MAU.hoi?"checked":""} onchange="HOI_MAU.hoi=this.checked;luuHoiMau()">Hỏi mức thích ứng & giữ chi tiết mỗi khi áp màu</label>`;
+
+/* ---------- Tạo khối: AI gợi ý theo nhóm + hình minh hoạ 3D (mặt mẫu / trên mặt thật) ---------- */
+let KHOI_GY=null,KMH_THAT=0,kmhHen=0;
+const K_KHOI=["khoi_kieu","khoi_ai","khoi_deu","khoi_sang_ai","khoi_toi_ai","khoi_huong"];
+function datNhom(g,obj){if(g=="tat_ca"||!g){Object.assign(ts,obj);return}ts.nhom=ts.nhom||{};const c=ts.nhom[g]||{tong:100,rieng:{}};c.rieng=Object.assign({},c.rieng||{},obj);ts.nhom[g]=c}
+VE_RIENG.khoi_goi_y=()=>{if(!dangXem)return "";
+ return `<div class="hang"><button class="chinh" onclick="khoiGoiY()" title="Máy đo từng mặt: dáng mặt (tròn / dài), độ khối sẵn có của ánh sáng, da loang – rồi đặt thông số cho từng nhóm người">✦ AI gợi ý tạo khối theo ảnh này</button></div>
+ ${KHOI_GY?`<div class="ghi">${KHOI_GY}</div>`:''}`};
+async function khoiGoiY(){const j=await goi("/khoi/goi_y",{});if(!j.ok){thongBao(j.loi||"Không gợi ý được");return}
+ const dong=[];for(const [g,v] of Object.entries(j.nhom)){datNhom(g,v.ts);dong.push(`<b>${esc(TEN_DT[g]||(g=="tat_ca"?"Tất cả":g))}</b> (${v.so}): ${esc(v.ly.join(" · "))} → ${esc((GD_KIEU_KHOI()[v.ts.khoi_kieu])||"")}`)}
+ KHOI_GY=dong.join("<br>")+"<br>Kéo tiếp từng thanh nếu muốn; chọn nhóm ở trên để xem thông số của nhóm đó.";veThan();capNhat();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50)}
+function GD_KIEU_KHOI(){const it=timIt("khoi_kieu");return it?it.chon:[]}
+function srcMH(){const q={};K_KHOI.forEach(k=>q[k]=+(layGT(k)||0));return "/khoi/minh_hoa?q="+encodeURIComponent(JSON.stringify(q))+"&that="+KMH_THAT+"&nhom="+encodeURIComponent(nhomChon)+"&t="+Date.now()}
+VE_RIENG.khoi_minh_hoa=()=>`<div class="tt"><label>Minh hoạ vùng đang áp <span style="opacity:.7">(vàng = Highlight, nâu = Contour, mũi tên = hướng sáng)</span></label>
+ <div class="doan"><button class="${KMH_THAT?'':'chon'}" onclick="KMH_THAT=0;veThan()">Mặt 3D mẫu</button><button class="${KMH_THAT?'chon':''}" onclick="KMH_THAT=1;veThan()" ${dangXem?'':'disabled'}>Trên mặt trong ảnh</button></div>
+ <img id="khoiMH" src="${srcMH()}" style="width:100%;max-width:300px;display:block;margin:6px auto;border-radius:8px;background:#f6f6f6">
+ <div class="ghi">Cách phối: 1) bấm AI gợi ý · 2) chọn Kiểu theo dáng mặt (mặt tròn → V-line, mặt dài → Gò má cao) · 3) Highlight & Contour cùng mức, 25–45 là tự nhiên · 4) Khối 3D 20–40 khi ảnh đèn phẳng, gần 0 khi đèn đã có khối · 5) Làm đều 30–50 cho da loang.</div></div>`;
+function capMH(){clearTimeout(kmhHen);kmhHen=setTimeout(()=>{const im=$("khoiMH");if(im)im.src=srcMH()},250)}
+const _doiTD=doi;doi=function(k,v,dat){_doiTD(k,v,dat);if(String(k).startsWith("khoi_"))capMH()};
+/* ---------- Tỉ lệ 3 phần mặt (đo chân tóc) ---------- */
+let TLM={i:-2,ds:null};
+VE_RIENG.ty_le_mat=()=>{if(!dangXem)return "";if(TLM.i!==dangI){TLM={i:dangI,ds:null};goi("/ty_le_mat").then(j=>{TLM.ds=j.ds||[];if(tab=="Khuôn mặt")veThan()});return '<div class="ghi">Đang đo tỉ lệ mặt…</div>'}
+ if(!TLM.ds)return '<div class="ghi">Đang đo tỉ lệ mặt…</div>';const ds=TLM.ds.filter(d=>d.co_toc&&(nhomChon=="tat_ca"||d.nhom==nhomChon));
+ if(!ds.length)return '<div class="ghi">Chưa đo được chân tóc (tóc che trán hoặc thiếu phân vùng).</div>';
+ return `<div class="ghi">Tỉ lệ trán : giữa : cằm (chuẩn 1 : 1 : 1)<br>${ds.slice(0,6).map(d=>`${esc(TEN_DT[d.nhom]||"Người")}: <b>${d.tren}</b> : 1 : ${d.duoi}${d.tren>0.95?" → trán dài, nên hạ chân tóc":""}`).join("<br>")}</div>`};
+/* ---------- Trang điểm: bảng màu + kiểu ---------- */
+const hex6=v=>"#"+(+v||0).toString(16).padStart(6,"0");
+VE_RIENG.td_mau=it=>{const v=+(layGT(it.k)||0)||it.md;
+ return `<div class="tt"><label>${it.nhan}</label><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${it.bang.map(([n,c])=>`<button title="${n}" onclick="doi('${it.k}',${c},1);veThan()" style="width:26px;height:26px;border-radius:50%;padding:0;background:${hex6(c)};border:${c==v?'2px solid var(--chu,#404545)':'1px solid #0002'}"></button>`).join("")}
+ <input type="color" value="${hex6(v)}" title="Màu tuỳ chọn" onchange="doi('${it.k}',parseInt(this.value.slice(1),16),1);veThan()" style="width:34px;height:28px;border:none;background:none;padding:0"></div></div>`};
+const KIEU_TD={"Tự nhiên":{ma_hong:25,ma_hong_mau:0xF08C84,ma_hong_kieu:0,son:35,son_mau:0xE07A7F,son_bong:10,mat_phan:20,mat_phan_mau:0xA0705C,may_dam:20},
+ "Cô dâu Hàn":{ma_hong:35,ma_hong_mau:0xF2A0B0,ma_hong_kieu:2,son:45,son_mau:0xF06A5E,son_bong:35,mat_phan:25,mat_phan_mau:0xD9B98C,may_dam:25},
+ "Cô dâu cổ điển":{ma_hong:30,ma_hong_mau:0xC9806E,ma_hong_kieu:1,son:60,son_mau:0xB0182C,son_bong:0,mat_phan:35,mat_phan_mau:0x6E5246,may_dam:35},
+ "Tiệc tối":{ma_hong:30,ma_hong_mau:0xC0708A,ma_hong_kieu:1,son:65,son_mau:0x7E1F33,son_bong:-30,mat_phan:50,mat_phan_mau:0x7C4A66,may_dam:40},
+ "Trong trẻo":{ma_hong:30,ma_hong_mau:0xF5A86E,ma_hong_kieu:0,son:40,son_mau:0xC4573A,son_bong:40,mat_phan:20,mat_phan_mau:0xB4683C,may_dam:15},
+ "Bỏ trang điểm":{ma_hong:0,son:0,son_bong:0,mat_phan:0,may_dam:0}};
+VE_RIENG.td_kieu=()=>`<div class="doan luoi3">${Object.keys(KIEU_TD).map(n=>`<button onclick="apKieuTD('${n}')">${n}</button>`).join("")}</div>
+ <div class="ghi">Áp cho nhóm đang chọn ở trên (chọn <b>Cô dâu</b> để chỉ trang điểm cô dâu). Kéo thanh / đổi màu từng mục để tinh chỉnh.</div>`;
+function apKieuTD(n){const v=KIEU_TD[n];if(nhomChon=="tat_ca")Object.assign(ts,v);else datNhom(nhomChon,v);veThan();capNhat();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50);
+ thongBao("Trang điểm “"+n+"” cho "+(nhomChon=="tat_ca"?"tất cả":(TEN_DT[nhomChon]||nhomChon)),3000)}
+/* ---------- Dáng theo đối tượng (tinh tế, áp hàng loạt) ---------- */
+const DANG_DT={co_dau:45,nu:35,nu_lon:22,chu_re:35,nam:30,nam_lon:20,tre_em:0};
+VE_RIENG.dang_doi_tuong=()=>dangXem?`<div class="hang"><button class="chinh" onclick="apDangDT()" title="Mỗi người tự chọn kiểu theo vai (cô dâu / nữ: thon gọn, chú rể / nam: vai rộng gọn), bật bảo vệ nền & người bên cạnh, giảm ép ngang khi người đứng nghiêng">✦ AI dáng theo đối tượng (tinh tế)</button></div>
+ <div class="ghi">Áp hàng loạt: chọn nhiều ảnh trên dải ảnh rồi bấm – mỗi ảnh tự nhận dáng từng người. Hoặc ⌘C ảnh này rồi ⌘V vào ảnh khác.</div>`:"";
+function apDangDT(){const d=demDoiTuong();ts.nhom=ts.nhom||{};const da=[];
+ for(const [g,v] of Object.entries(DANG_DT)){if(!d[g])continue;datNhom(g,{ai_dang:v,ai_kieu:0});da.push(TEN_DT[g])}
+ if(!da.length)ts.ai_dang=30;ts.dang_giu_nen=80;ts.dang_mem=100;veThan();capNhat();clearTimeout(lsHen);lsHen=setTimeout(ghiBuoc,50);
+ thongBao("Dáng theo đối tượng: "+(da.join(", ")||"tất cả"),4000);
+ if(khacChon().length)apChoChon({nhom:ts.nhom,ai_dang:ts.ai_dang,dang_giu_nen:80,dang_mem:100},"Dáng theo đối tượng")}
+/* hài hoà mặt sáng + dọn tóc theo đối tượng */
+Object.entries({co_dau:{hh_mat:60,don_toc:35},nu:{hh_mat:35,don_toc:25},nu_lon:{hh_mat:35},chu_re:{hh_mat:30},nam:{hh_mat:25},nam_lon:{hh_mat:25}})
+ .forEach(([g,v])=>{if(HO_SO_DA[g])Object.assign(HO_SO_DA[g],v)});
 
 /* ---------- Khởi động ---------- */
 bangTrai("cs");taiPC();(async()=>{await taiBo();if(!BO.id){datCheDo("thu_vien")}})();

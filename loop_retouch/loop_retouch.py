@@ -109,11 +109,11 @@ import bo_cuc as bc  # noqa: E402
 for _k, _n, _a, _b, _md in da.THANH:
     ca.MAC_DINH.setdefault(_k, _md)
     # chỉ thông số mặc định 0 mới vào K_MAT: lõi coi "K_MAT khác 0" là có chỉnh mặt (dang_mem mặc định 100 thì không)
-    if _md == 0 and _k not in ca.K_MAT:
+    if _md == 0 and _k not in ca.K_MAT and _k != "dang_giu_nen":
         ca.K_MAT.append(_k)
 ca.KHONG_NHAN_TONG.add("ai_kieu")            # kiểu AI là lựa chọn, không bị thanh "trượt tổng" của nhóm nhân vào
 ca._mau_trung_tinh(ca.MAC_DINH)               # dựng sẵn danh sách "không phải màu" rồi thêm dang_mem vào
-ca._K_KHONG_PHAI_MAU.add("dang_mem")
+ca._K_KHONG_PHAI_MAU.update(("dang_mem", "dang_giu_nen"))
 if "Dáng" not in ca.TAB_MAT:
     ca.TAB_MAT.append("Dáng")
 _TB = {k: (n, a, b, md) for k, n, a, b, md in da.THANH}
@@ -133,8 +133,8 @@ for _tab in ca.GIAO_DIEN:
     if _tab["tab"] == "Dáng" and not any(sec["title"] == "Toàn thân" for sec in _tab["sections"]):
         _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
         _tab["sections"] = [
-            {"title": "Toàn thân", "items": [{"t": "dang_tt"}, _sl("ai_dang"), {"t": "ai_kieu"}, _sl("dang_mem"), _sl("dau"), _sl("lam_thon"),
-                                             _sl("chieu_cao")]},
+            {"title": "Toàn thân", "items": [{"t": "dang_tt"}, {"t": "dang_doi_tuong"}, _sl("ai_dang"), {"t": "ai_kieu"}, _sl("dang_mem"),
+                                             _sl("dang_giu_nen"), _sl("dau"), _sl("lam_thon"), _sl("chieu_cao")]},
             {"title": "Nửa thân trên", "items": [_sl("than_tren"), _lr("co_rong", "Độ rộng cổ"), _sl("co_dai"),
                                                  _lr("thien_nga", "Cổ thiên nga"), _lr("vai", "Vai"), _sl("thon_tay"),
                                                  _sl("nang_nguc"), _lr("eo", "Chiều rộng eo")]},
@@ -160,6 +160,56 @@ for _k, _md in tk.THANH:
         ca.K_MAT.append(_k)
     ca._K_KHONG_PHAI_MAU.add(_k)
 ca.KHONG_NHAN_TONG.update(tk.KHONG_NHAN)
+# ----- Tóc (che chân tóc thưa bản sửa, dọn tóc gãy), thẩm mỹ chân tóc / trán, hài hoà mặt sáng, bộ trang điểm -----
+import toc_ai as tai  # noqa: E402
+import tham_my_mat as tmm  # noqa: E402
+import hai_hoa_mat as hhm  # noqa: E402
+import trang_diem as td  # noqa: E402
+for _mod in (tai, tmm, hhm, td):
+    for _k, _md in _mod.THANH:
+        ca.MAC_DINH.setdefault(_k, _md)
+        if _k not in ca.K_MAT:
+            ca.K_MAT.append(_k)
+        ca._K_KHONG_PHAI_MAU.add(_k)
+ca.KHONG_NHAN_TONG.update(td.KHONG_NHAN)
+if "Trang điểm" not in ca.TAB_MAT:
+    ca.TAB_MAT.append("Trang điểm")
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Da":
+        for _sec in _tab["sections"]:
+            if _sec["title"].startswith("Tóc") and not any(it.get("k") == "don_toc" for it in _sec["items"]):
+                _sec["items"][3:3] = [
+                    {"t": "ghi", "text": "Chỉ phủ chỗ da đầu lộ NẰM TRONG khối tóc (ngôi rẽ, chỗ thưa) – nền sau đầu không bị phủ."},
+                    ca._s("don_toc", "Dọn tóc gãy quanh đầu (tóc con, sợi bay)", 0, 100, 0, lm=True),
+                    ca._s("don_toc_tran", "Dọn sợi tóc trên trán", 0, 100, 0, lm=True)]
+                _sec["items"] = [it for it in _sec["items"] if not (it.get("t") == "ghi" and "Không mọc thêm" in it.get("text", ""))]
+    if _tab["tab"] == "Khuôn mặt" and not any(sec["title"].startswith("Chân tóc") for sec in _tab["sections"]):
+        _tab["sections"].append({"title": "Chân tóc & trán (thẩm mỹ)", "items": [
+            {"t": "ghi", "text": "Chuẩn thẩm mỹ: 3 phần mặt bằng nhau (chân tóc → giữa mày → chân mũi → cằm). Tóc búi cao, "
+                                "chải ngược làm trán dài → mặt to. AI đo chân tóc thật và hạ về đúng tỉ lệ; lông mày, mắt "
+                                "đứng yên."},
+            {"t": "ty_le_mat"},
+            ca._s("ty_le_mat", "AI cân tỉ lệ 3 phần mặt (hạ chân tóc tự động)", 0, 100, 0, lm=True),
+            ca._s("ha_chan_toc", "Hạ chân tóc (thêm tay)", 0, 100, 0, lm=True),
+            ca._s("thu_tran", "Thu gọn trán / thái dương", 0, 100, 0, lm=True)]})
+if not any(t["tab"] == "Trang điểm" for t in ca.GIAO_DIEN):
+    _i = next(i for i, t in enumerate(ca.GIAO_DIEN) if t["tab"] == "Mắt & Răng") + 1
+    ca.GIAO_DIEN.insert(_i, {"tab": "Trang điểm", "sections": [
+        {"title": "Kiểu trang điểm", "items": [{"t": "td_kieu"}]},
+        {"title": "Má hồng", "items": [ca._s("ma_hong", "Má hồng", 0, 100, 0, lm=True),
+                                       {"t": "td_mau", "k": "ma_hong_mau", "nhan": "Màu má", "bang": td.BANG_MAU["ma_hong_mau"],
+                                        "md": td.MAC_DINH_MAU["ma_hong_mau"]},
+                                       {"t": "khoi_kieu", "k": "ma_hong_kieu", "nhan": "Kiểu tán", "chon": td.KIEU_MA, "md": 0}]},
+        {"title": "Son môi", "items": [ca._s("son", "Son môi", 0, 100, 0, lm=True),
+                                       {"t": "td_mau", "k": "son_mau", "nhan": "Màu son", "bang": td.BANG_MAU["son_mau"],
+                                        "md": td.MAC_DINH_MAU["son_mau"]},
+                                       ca._s("son_bong", "Độ bóng (âm = son lì)", -100, 100, 0, lm=True)]},
+        {"title": "Mắt & mày", "items": [ca._s("mat_phan", "Phấn mắt", 0, 100, 0, lm=True),
+                                         {"t": "td_mau", "k": "mat_phan_mau", "nhan": "Màu phấn mắt",
+                                          "bang": td.BANG_MAU["mat_phan_mau"], "md": td.MAC_DINH_MAU["mat_phan_mau"]},
+                                         ca._s("may_dam", "Kẻ mày (lấp chỗ thưa, đậm dáng mày)", 0, 100, 0, lm=True),
+                                         {"t": "ghi", "text": "Mi & viền mắt, màu môi cũ ở thẻ Mắt & Răng. Màu áp mỏng, "
+                                                             "trong như phấn thật – giữ vân da, vân môi."}]}]})
 for _tab in ca.GIAO_DIEN:
     if _tab["tab"] == "Da" and not any(sec["title"] == "Màu da" for sec in _tab["sections"]):
         _cu = {it.get("k"): it for it in _tab["sections"][0]["items"] if it.get("k")}
@@ -185,18 +235,21 @@ for _tab in ca.GIAO_DIEN:
                                     "người, đưa da về mức đẹp theo đối tượng (cô dâu sáng nhất, nam & người lớn tuổi trầm hơn). "
                                     "Nền tối → da sáng hơn nền; nền sảnh trắng → giữ da ở mức đẹp, không đuổi theo nền."},
                 ca._s("da_sang_nen", "AI sáng da theo nền", 0, 100, 0),
+                ca._s("hh_mat", "Hài hoà mặt sáng quá (trang điểm đậm, mặt trắng hơn cổ)", 0, 100, 0, lm=True),
                 {"t": "bat", "k": "ha_nen", "nhan": "Hạ nhẹ nền khi nền sáng hơn da nhiều (tách lớp)", "md": 0}]},
             {"title": "Tạo khối 3D (AI)", "items": [
                 {"t": "ghi", "text": "Dựng lưới mặt 3D theo đúng tư thế từng người, đo hướng đèn thật trên mặt. Khối 3D: "
                                     "thêm chiều sâu theo hướng đèn (kéo âm để dịu bóng). Làm đều: xoá mảng loang sáng tối "
                                     "mà vẫn giữ khối. Highlight / Contour: vùng trang điểm theo kiểu, luôn đúng giải phẫu "
                                     "dù mặt quay. Chỉ chỉnh sáng tối, giữ nguyên vân da."},
+                {"t": "khoi_goi_y"},
                 {"t": "khoi_kieu", "k": "khoi_kieu", "nhan": "Kiểu tạo khối", "chon": tk.KIEU, "md": 0},
                 ca._s("khoi_ai", "Khối 3D theo ánh sáng (Sculpt)", -100, 100, 0, lm=True),
                 ca._s("khoi_deu", "Làm đều sáng tối (Even)", 0, 100, 0, lm=True),
                 ca._s("khoi_sang_ai", "Highlight (trán, sống mũi, gò má, cằm)", 0, 100, 0, lm=True),
                 ca._s("khoi_toi_ai", "Contour (hõm má, viền hàm, thái dương, cánh mũi)", 0, 100, 0, lm=True),
-                ca._s("khoi_huong", "Hướng sáng (0 = tự nhận theo ảnh; âm = trái, dương = phải)", -100, 100, 0, lm=True)]},
+                ca._s("khoi_huong", "Hướng sáng (0 = tự nhận theo ảnh; âm = trái, dương = phải)", -100, 100, 0, lm=True),
+                {"t": "khoi_minh_hoa"}]},
             {"title": "Tạo khối (kiểu cũ)", "items": [_cu["khoi_sang"], _cu["khoi_toi"]]},
             {"title": "Kiểu cũ (giữ cho cài sẵn cũ)", "items": [
                 dict(_cu["dong_bo_da"], nhan="Đồng bộ tông da mặt (cũ)"),
@@ -244,6 +297,11 @@ def _da_mat(mats, W, H):
     return m
 
 
+def nhom_mat_cua(f):
+    """Nhóm của một mặt theo vai đã nhận / gán (giống demDoiTuong ở giao diện)."""
+    return ca.NHOM_CUA_VAI.get(f.get("vai") or "") or f.get("nhom") or "tat_ca"
+
+
 def toc_va_da_mo_rong(out, mats, p):
     """Lõi (tóc, mịn da thân) + điều chỉnh da kiểu Evoto (màu da từng người, đồng bộ nhiều người, kết cấu)."""
     out = _toc_goc(out, mats, p)
@@ -253,6 +311,15 @@ def toc_va_da_mo_rong(out, mats, p):
                         lambda W, H: _nhan_nguoi(mats, W, H))
     except Exception as e:
         da._LOI["da"] = str(e)
+    try:                                                      # mặt sáng quá so với cổ / người khác -> hạ hài hoà
+        out = hhm.ap(out, mats, p, ca.tham_so_mat, lambda W, H: _da_mat(mats, W, H),
+                     lambda W, H: lc._mat_na_nguoi(mats, W, H, (2,)))
+    except Exception as e:
+        da._LOI["hai_hoa"] = str(e)
+    try:                                                      # trang điểm sau cùng (trên nền da đã chỉnh)
+        out = td.ap(out, mats, p, ca.tham_so_mat, lambda W, H: _da_mat(mats, W, H))
+    except Exception as e:
+        da._LOI["trang_diem"] = str(e)
     # làm sáng da (lõi + da_ai) chạy SAU bước màu -> giữ vùng sáng lượt 2, chỉ ở chỗ bước da làm sáng thêm
     truoc = getattr(lc._TL, "truoc_da", None)
     lc._TL.truoc_da = None
@@ -276,6 +343,31 @@ def da_va_mau_mat_mo_rong(out, mats, p):
 
 ca.toc_va_da_than = toc_va_da_mo_rong
 ca.da_va_mau_mat = da_va_mau_mat_mo_rong
+
+
+def che_hoi_mo_rong(out, mats, p):
+    """Thay bản lõi (phủ nhầm nền sau đầu): che chân tóc thưa trong khối tóc + dọn tóc gãy."""
+    try:
+        out = tai.che_hoi(out, mats, p, ca.tham_so_mat, ca._mat_na_phan_vung)
+        return tai.don_toc(out, mats, p, ca.tham_so_mat, ca._mat_na_phan_vung)
+    except Exception as e:
+        da._LOI["toc"] = str(e)
+        return out
+
+
+_tao_hinh_goc = ca.tao_hinh_mat
+
+
+def tao_hinh_mat_mo_rong(out, mats, p):
+    try:
+        out = tmm.ap(out, mats, p, ca.tham_so_mat, ca._mat_na_phan_vung)
+    except Exception as e:
+        da._LOI["chan_toc"] = str(e)
+    return _tao_hinh_goc(out, mats, p)
+
+
+ca.che_hoi = che_hoi_mo_rong
+ca.tao_hinh_mat = tao_hinh_mat_mo_rong
 
 # ----- Cắt & Xoay kiểu Evoto: tỉ lệ khung (4:3, 2:3, 5:7…), khung cắt kéo được, xoay 90°, lật, căn theo người / mắt -----
 TI_LE_CAT = [("Ảnh gốc", 0), ("Tự do", -1), ("1:1", 1), ("4:5", 4 / 5), ("5:4", 5 / 4), ("3:4", 3 / 4), ("4:3", 4 / 3),
@@ -456,7 +548,9 @@ def dang_nguoi_mo_rong(out, mats, p):
         return out
     out = _dang_goc(out, mats, p)
     try:
-        return da.ap_dang(out, mats, p, ca.tham_so_mat, getattr(lc._TL, "goc", None), ca.nhom_cua_mat)
+        anh = getattr(lc._TL, "goc", None)
+        pn = (lambda W, H: lc.ma.nguoi(anh, mats, ca._ghep_mat_na, W, H)) if lc.ma is not None and anh is not None else None
+        return da.ap_dang(out, mats, p, ca.tham_so_mat, anh, ca.nhom_cua_mat, pn)
     except Exception as e:
         da._LOI["ap"] = str(e)
         return out
@@ -546,7 +640,8 @@ def _mau_sac_ung(img, p):
 ca.hoc_tu_mau = hoc_tu_mau_mo_rong
 ca.mau_sac = mau_sac_thich_ung
 
-THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Chi tiết", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Dáng", "Cắt & Xoay"]
+THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Chi tiết", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Trang điểm",
+              "Dáng", "Cắt & Xoay"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 
 
@@ -1665,6 +1760,32 @@ class XuLy(ca.XuLy):
                                       "kieu": {k: {"ten": t, "ts": v} for k, (t, v) in da.AI_KIEU.items()},
                                       "tong_da": dai.TONG_DA, "kieu_da": {k: v[0] for k, v in dai.KIEU.items()},
                                       "loi": da._LOI.get("vision", "")})
+            if u.path == "/khoi/minh_hoa":
+                qq = json.loads(q.get("q", ["{}"])[0] or "{}")
+                img = None
+                if q.get("that", ["0"])[0] == "1":
+                    with TT.khoa:
+                        xem = TT.xem
+                        mx = ca.mats_cho(xem) if xem is not None else []
+                    g = q.get("nhom", [""])[0]
+                    ds = [f for f in mx if f.get("lm") is not None and (not g or g == "tat_ca" or nhom_mat_cua(f) == g)]
+                    if ds:
+                        img = tk.minh_hoa_anh(xem, max(ds, key=lambda f: f["box"][2]), qq, ca.THU_MUC_GOC)
+                if img is None:
+                    img = tk.minh_hoa(qq, ca.THU_MUC_GOC)
+                return self.gui(200, cv2.imencode(".png", img)[1].tobytes(), "image/png")
+            if u.path == "/ty_le_mat":
+                with TT.khoa:
+                    xem = TT.xem
+                    mx = ca.mats_cho(xem) if xem is not None else []
+                ds = []
+                for f in mx:
+                    if f.get("lm") is None:
+                        continue
+                    d = tmm.do_ty_le(xem, f, ca._mat_na_phan_vung)
+                    ds.append({"nhom": nhom_mat_cua(f), "co_toc": d["co_toc"],
+                               "tren": round(d["tren"] / max(d["giua"], 1), 2), "duoi": round(d["duoi"] / max(d["giua"], 1), 2)})
+                return self.gui_json({"ds": ds})
             if u.path == "/xoa/tt":
                 return self.gui_json({"lama": lc.xtm.co_lama(), "loi": lc.xtm._MH["loi"],
                                       "thiet_bi": lc.xtm._MH["dev"] or ""})
@@ -1764,6 +1885,15 @@ class XuLy(ca.XuLy):
             if self.path == "/mau_ai/go":
                 cnm.go_goi(THU_MUC_MAU_TAI, self.doc_d().get("tep", ""))
                 return self.gui_json({"ok": True})
+            if self.path == "/khoi/goi_y":
+                self.doc_d()
+                with TT.khoa:
+                    xem = TT.xem
+                    mx = ca.mats_cho(xem) if xem is not None else []
+                if xem is None or not mx:
+                    return self.gui_json({"ok": False, "loi": "Chưa mở ảnh hoặc chưa nhận được mặt"})
+                return self.gui_json({"ok": True, "nhom": tk.goi_y(xem, mx, lambda W, H: _da_mat(mx, W, H),
+                                                                    ca.THU_MUC_GOC, nhom_mat_cua)})
             if self.path == "/cat/tu_dong":
                 d = self.doc_d()
                 return self.gui_json(tu_dong_cat_i(int(d.get("i", DA.dang_mo)), d.get("tc") or {}, d.get("ts")))

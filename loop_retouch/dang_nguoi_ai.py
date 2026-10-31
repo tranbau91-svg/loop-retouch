@@ -38,6 +38,7 @@ THANH = [
     ("thon_tay", "Thon cánh tay", -100, 100, 0), ("nang_nguc", "Nâng ngực", -100, 100, 0),
     ("eo_t", "Chiều rộng eo – trái", -100, 100, 0), ("eo_p", "Chiều rộng eo – phải", -100, 100, 0),
     ("hong", "Hông", -100, 100, 0), ("thon_dui", "Thon đùi", -100, 100, 0), ("thon_bap", "Thon bắp chân", -100, 100, 0),
+    ("dang_giu_nen", "Bảo vệ nền & người bên cạnh", 0, 100, 0),
 ]
 KHOA = [k for k, *_ in THANH]
 # AI tạo hình: mức của từng bộ phận khi thanh AI = 100. Kiểu 0 = tự chọn theo vai / nhóm của người đó.
@@ -193,11 +194,21 @@ def _ep_doan(X, Y, a, b, r, k, D):
     D[1] -= ey * k * w
 
 
+def huong_nguoi(K):
+    """1 = đứng thẳng mặt máy; nhỏ dần khi người quay nghiêng (vai hẹp so với đầu) – lúc đó ép ngang eo / hông / thân
+    làm méo dáng nhìn nghiêng, nên giảm theo."""
+    return float(np.clip((K["sw"] / max(K["hs"], 1.0) - 1.0) / 0.7, 0.45, 1.0))
+
+
+_NGANG = ("lam_thon", "eo_t", "eo_p", "hong")
+
+
 def _cong_nguoi(D, X, Y, K, p, m, kieu=4):
     hs, sw, cx, ys, yh, yc = K["hs"], K["sw"], K["cx"], K["ys"], K["yh"], K["yc"]
     a = p.get("ai_dang", 0) / 100                                  # AI tạo hình: cộng bộ thông số của kiểu đã chọn
     ai = AI_KIEU.get(kieu, AI_KIEU[4])[1]
-    v = lambda k, _=0.0: max(-1.5, min(1.5, (p.get(k, 0) + a * ai.get(k, 0)) / 100))
+    hn = huong_nguoi(K) if p.get("dang_giu_nen", 0) else 1.0      # chế độ tinh tế: theo hướng đứng của người
+    v = lambda k, _=0.0: max(-1.5, min(1.5, (p.get(k, 0) + a * ai.get(k, 0)) / 100 * (hn if k in _NGANG else 1.0)))
     # đầu: phóng / thu quanh tâm mặt
     k = v("dau")
     if k:
@@ -271,10 +282,35 @@ def _cong_nguoi(D, X, Y, K, p, m, kieu=4):
 
 
 def can_chinh(p):
-    return any(p.get(k, 0) for k in KHOA if k not in ("dang_mem", "ai_kieu"))
+    return any(p.get(k, 0) for k in KHOA if k not in ("dang_mem", "ai_kieu", "dang_giu_nen"))
 
 
-def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None, nhom_cua=None):
+def _bao_ve(D, gw, gh, s, ks, giu, anh, phan_nguoi, chu):
+    """Chế độ tinh tế (giu 0..1): trường dịch của từng người chỉ tác động lên chính người đó + nền sát quanh,
+    không kéo người đứng cạnh; nền xa người và đường thẳng của nền (cột, khung cửa, gạch sàn) giữ thẳng."""
+    try:
+        kq = phan_nguoi(gw, gh) if phan_nguoi else None
+    except Exception as e:
+        _LOI["bao_ve"] = str(e)
+        kq = None
+    if kq is None:
+        return D
+    nhom, nhan = kq
+    hs = float(np.median([K["hs"] for K in ks])) * s if ks else gw * 0.05
+    kc = cv2.distanceTransform((nhom < 0.5).astype(np.uint8), cv2.DIST_L2, 5)     # khoảng cách tới người gần nhất
+    nen = np.clip((kc - 0.05 * hs) / (0.35 * hs), 0, 1)
+    nen = (nen * nen * (3 - 2 * nen)).astype(np.float32)
+    g = cv2.cvtColor(cv2.resize(anh, (gw, gh), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY).astype(np.float32)
+    gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3)
+    jxx, jyy, jxy = [cv2.GaussianBlur(v, (0, 0), 2.0) for v in (gx * gx, gy * gy, gx * gy)]
+    ket = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-3)      # độ "thẳng" của cấu trúc (0..1)
+    duong = np.clip(ket * np.sqrt(jxx + jyy) / 40, 0, 1)
+    duong = cv2.dilate(duong, np.ones((3, 3), np.uint8))
+    w = 1 - giu * nen * (0.85 + 0.15 * duong)
+    return D * w[None]
+
+
+def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None, nhom_cua=None, phan_nguoi=None):
     """Uốn dáng mọi người trong ảnh. tham_so_nguoi(p, f) -> thông số theo nhóm của người đó."""
     ds_p = [tham_so_nguoi(p, f) for f in mats]
     co_cuc_bo = any(can_chinh(dict(q, chieu_cao=0)) for q in ds_p)
@@ -286,18 +322,40 @@ def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None, nhom_cua=None):
     tt = tu_the(anh, mats) or [{} for _ in mats]
     s = min(1.0, LUOI / max(H, W))
     gw, gh = max(8, int(round(W * s))), max(8, int(round(H * s)))
-    X, Y = np.meshgrid(np.arange(gw, dtype=np.float32) / s, np.arange(gh, dtype=np.float32) / s)
+    sx, sy = gw / W, gh / H
+    # toạ độ ảnh của tâm từng ô lưới – khớp đúng cách cv2.resize phóng lưới lên (không lệch nửa ô = cả ảnh dịch ~1.5 px)
+    X, Y = np.meshgrid((np.arange(gw, dtype=np.float32) + 0.5) / sx - 0.5, (np.arange(gh, dtype=np.float32) + 0.5) / sy - 0.5)
+    lx = lambda a: (a + 0.5) * sx - 0.5                          # toạ độ ảnh -> chỉ số lưới
+    ly = lambda a: (a + 0.5) * sy - 0.5
     D = np.zeros((2, gh, gw), np.float32)
     ks = []
-    for f, d, q in zip(mats, tt, ds_p):
+    giu = float(p.get("dang_giu_nen", 0) or 0) / 100
+    nhan = None
+    if giu > 0 and phan_nguoi is not None:
+        try:
+            kq = phan_nguoi(gw, gh)
+            nhan = kq[1] if kq is not None else None
+        except Exception as e:
+            _LOI["bao_ve"] = str(e)
+    for i, (f, d, q) in enumerate(zip(mats, tt, ds_p)):
         K = _khung_nguoi(f, d, W, H)
         ks.append(K)
         if can_chinh(dict(q, chieu_cao=0)):
-            _cong_nguoi(D, X, Y, K, q, 0.6 + 0.6 * q.get("dang_mem", 100) / 100, kieu_ai(q, f, nhom_cua))
+            q = dict(q, dang_giu_nen=p.get("dang_giu_nen", 0))
+            if nhan is None:
+                _cong_nguoi(D, X, Y, K, q, 0.6 + 0.6 * q.get("dang_mem", 100) / 100, kieu_ai(q, f, nhom_cua))
+                continue
+            Di = np.zeros_like(D)
+            _cong_nguoi(Di, X, Y, K, q, 0.6 + 0.6 * q.get("dang_mem", 100) / 100, kieu_ai(q, f, nhom_cua))
+            khac = ((nhan >= 0) & (nhan != i)).astype(np.float32)          # người khác: không bị kéo theo
+            khac = cv2.GaussianBlur(khac, (0, 0), max(1.0, 0.08 * K["hs"] * s))
+            D += Di * (1 - giu * np.clip(khac * 1.6, 0, 1))[None]
+    if giu > 0:
+        D = _bao_ve(D, gw, gh, s, ks, giu, anh, phan_nguoi, None)
     # bản đồ ngược: điểm đích lấy màu từ (điểm - dịch chuyển), một bước lặp để chính xác hơn khi uốn mạnh
     Mx, My = X - D[0], Y - D[1]
-    Mx = X - cv2.remap(D[0], Mx * s, My * s, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    My = Y - cv2.remap(D[1], (X - D[0]) * s, (Y - D[1]) * s, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    Mx = X - cv2.remap(D[0], lx(Mx), ly(My), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    My = Y - cv2.remap(D[1], lx(X - D[0]), ly(Y - D[1]), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     if cao:                                                       # kéo dài chân: kéo dọc chung dưới tầm hông
         y_hong = float(np.median([K["yh"] for K in ks])) if ks else H * 0.55
         ys = np.arange(H, dtype=np.float32)
@@ -306,8 +364,8 @@ def ap_dang(out, mats, p, tham_so_nguoi, anh_goc=None, nhom_cua=None):
         di = np.cumsum(kk) - kk[0]
         nguon = np.interp(ys, di, ys).astype(np.float32)          # hàng đích -> hàng nguồn
         hang = np.interp(Y[:, 0], ys, nguon).astype(np.float32)   # trên lưới
-        Mx = cv2.remap(Mx, X * s, np.repeat(hang[:, None] * s, gw, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        My = cv2.remap(My, X * s, np.repeat(hang[:, None] * s, gw, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        Mx = cv2.remap(Mx, lx(X), np.repeat(ly(hang)[:, None], gw, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        My = cv2.remap(My, lx(X), np.repeat(ly(hang)[:, None], gw, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     mx = cv2.resize(Mx, (W, H), interpolation=cv2.INTER_LINEAR)
     my = cv2.resize(My, (W, H), interpolation=cv2.INTER_LINEAR)
     return cv2.remap(out, mx, my, cv2.INTER_LANCZOS4 if max(H, W) <= 2400 else cv2.INTER_LINEAR,
