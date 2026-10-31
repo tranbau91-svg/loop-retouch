@@ -1382,6 +1382,75 @@ def dat_sao(ds_i, n):
     return n
 
 
+# ===================== AI TỰ CHỈNH TOÀN BỘ (theo tình huống ảnh) =====================
+import tu_dong_ai as tda  # noqa: E402
+
+
+def nen_cai_san(ten):
+    """Thông số nền = mặc định + cài sẵn 'ten' (như bấm chọn cài sẵn ở giao diện); '' = mặc định."""
+    ts = {k: v for k, v in ca.MAC_DINH.items()}
+    if ten:
+        ts.update(doc_json(os.path.join(ca.THU_MUC_CONG_THUC, os.path.basename(ten) + ".json")) or {})
+    return ts
+
+
+def _chinh_nho(img, mats, ts):
+    lc.dat_mats(mats, img)
+    lc._TL.goc = img
+    return ca.chinh(img.copy(), [dict(m) for m in mats], ca.doc_tham_so(ts))
+
+
+def tu_dong_ai_anh(img, mats, base, canh=1000):
+    """Ảnh gốc (BGR) + mặt (theo ảnh gốc) + thông số nền -> (ts, ghi chú, số liệu, chu kỳ cảnh)."""
+    s = min(1.0, canh / max(img.shape[:2]))
+    nho = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else img
+    mx = ca.doi_ty_le(mats, s) if s < 1 else mats
+    hh_pv = (lambda W, H: _da_mat(mx, W, H), lambda W, H: lc._mat_na_nguoi(mx, W, H, (2,)))
+    ts, ghi, so = tda.de_xuat(
+        nho, mx, base, _chinh_nho, nhom_mat_cua,
+        lambda out, ms: tk.goi_y(out, ms, lambda W, H: _da_mat(ms, W, H), ca.THU_MUC_GOC, nhom_mat_cua),
+        hhm, lambda im, f: tmm.do_ty_le(im, f, ca._mat_na_phan_vung), {"hh": hh_pv})
+    return ts, ghi, so, tda.chu_ky_canh(nho)
+
+
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Màu AI" and not any(sec.get("id") == "ai_tu_chinh" for sec in _tab["sections"]):
+        _tab["sections"].insert(0, {"id": "ai_tu_chinh", "title": "AI tự chỉnh toàn bộ (màu, sáng, da, khối, dáng)",
+                                    "items": [{"t": "ai_tu_chinh"}]})
+
+
+class TDAI:
+    khoa = threading.Lock()
+    dang, xong, tong, loi, ghi = False, 0, 0, [], {}
+
+
+def chay_tu_dong_ai(ds, cs, chi_chua_chinh=False):
+    """Chạy nền cho danh sách chỉ số ảnh của dự án: phân tích -> đề xuất -> làm đều theo cảnh -> ghi phiên."""
+    TDAI.dang, TDAI.xong, TDAI.tong, TDAI.loi, TDAI.ghi = True, 0, len(ds), [], {}
+    kq = []
+    try:
+        for i in ds:
+            duong = tep_i(i)
+            try:
+                if not duong or (chi_chua_chinh and da_chinh(doc_phien(duong))):
+                    continue
+                img = doc_anh(duong)
+                mats, _ = phan_tich_co_dem(duong)
+                ts, ghi, so, ck = tu_dong_ai_anh(img, mats, nen_cai_san(cs))
+                kq.append((duong, ck, so.get("dEV", 0.0), ts))
+                TDAI.ghi[os.path.basename(duong)] = ghi
+            except Exception as e:
+                TDAI.loi.append(f"{os.path.basename(duong or '?')}: {e}")
+            finally:
+                TDAI.xong += 1
+        tda.lam_deu_canh(kq)
+        for duong, _, _, ts in kq:
+            luu_phien(duong, ts, cs or None)
+    finally:
+        TDAI.dang = False
+    return len(kq)
+
+
 def tu_dong_mot(i, nhom="tat_ca"):
     """Áp Tự động (ra thông số cụ thể) cho ảnh i theo chính ảnh đó, ghi vào phiên chỉnh của nó."""
     duong = tep_i(i)
@@ -1774,6 +1843,9 @@ class XuLy(ca.XuLy):
                 if img is None:
                     img = tk.minh_hoa(qq, ca.THU_MUC_GOC)
                 return self.gui(200, cv2.imencode(".png", img)[1].tobytes(), "image/png")
+            if u.path == "/tu_dong_ai/tt":
+                return self.gui_json({"dang": TDAI.dang, "xong": TDAI.xong, "tong": TDAI.tong, "loi": TDAI.loi[-5:],
+                                      "ghi": dict(list(TDAI.ghi.items())[-3:])})
             if u.path == "/ty_le_mat":
                 with TT.khoa:
                     xem = TT.xem
@@ -1885,6 +1957,16 @@ class XuLy(ca.XuLy):
             if self.path == "/mau_ai/go":
                 cnm.go_goi(THU_MUC_MAU_TAI, self.doc_d().get("tep", ""))
                 return self.gui_json({"ok": True})
+            if self.path == "/tu_dong_ai":
+                d = self.doc_d()
+                if TDAI.dang:
+                    return self.gui_json({"ok": False, "loi": "Đang chạy AI tự chỉnh"})
+                with DA.khoa:
+                    n = len(DA.tep)
+                ds = [int(i) for i in d.get("ds") or [] if 0 <= int(i) < n] if d.get("ds") != "tat_ca" else list(range(n))
+                threading.Thread(target=chay_tu_dong_ai, args=(ds, d.get("cs") or "", bool(d.get("chi_chua_chinh"))),
+                                 daemon=True).start()
+                return self.gui_json({"ok": True, "tong": len(ds)})
             if self.path == "/khoi/goi_y":
                 self.doc_d()
                 with TT.khoa:

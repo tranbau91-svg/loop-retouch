@@ -93,7 +93,20 @@ def giu(goc, out, s_sang, s_toi, chi_cho_sang_them=False):
         duoi = nen < goi_t
         moi[duoi] = nen[duoi] + 0.25 * s_toi * (goi_t - nen[duoi]) ** 2 / goi_t
     vv = phong(v)
-    lo[..., 0] = np.clip(L * (1 - vv) + (moi + ct) * vv, 0, 100)
+    Lm = np.clip(L * (1 - vv) + (moi + ct) * vv, 0, 100)
+    # vùng cháy hạ xuống mà không còn màu (a*, b* ~ 0) sẽ thành mảng xám: mượn sắc độ của vùng còn màu xung quanh
+    ha = L - Lm
+    if s_sang > 0 and ha.max() > 2:
+        a, b = lo[..., 1], lo[..., 2]
+        sac = np.hypot(a, b)
+        co = (sac > 5).astype(np.float32)
+        sgm = sg * 15
+        wt = cv2.GaussianBlur(co, (0, 0), sgm) + 1e-4
+        am, bm = cv2.GaussianBlur(a * co, (0, 0), sgm) / wt, cv2.GaussianBlur(b * co, (0, 0), sgm) / wt
+        k = np.clip(ha / 8, 0, 1) * np.clip((6 - sac) / 4, 0, 1) * np.clip(wt / 0.08, 0, 1) * 0.8
+        lo[..., 1] = a + (am - a) * k
+        lo[..., 2] = b + (bm - b) * k
+    lo[..., 0] = Lm
     kq = out.copy()
     kq[y0:y1, x0:x1] = (np.clip(cv2.cvtColor(lo, cv2.COLOR_LAB2BGR), 0, 1) * 255 + 0.5).astype(np.uint8)
     return kq

@@ -1399,6 +1399,20 @@ function apDangDT(){const d=demDoiTuong();ts.nhom=ts.nhom||{};const da=[];
 Object.entries({co_dau:{hh_mat:60,don_toc:35},nu:{hh_mat:35,don_toc:25},nu_lon:{hh_mat:35},chu_re:{hh_mat:30},nam:{hh_mat:25},nam_lon:{hh_mat:25}})
  .forEach(([g,v])=>{if(HO_SO_DA[g])Object.assign(HO_SO_DA[g],v)});
 
+/* ---------- AI tự chỉnh toàn bộ: phân tích từng ảnh theo tình huống rồi áp (màu theo cài sẵn nền + da, khối, dáng) ---------- */
+let TDAI={cs:null,dang:false,tt:null};
+VE_RIENG.ai_tu_chinh=()=>{if(TDAI.cs===null)TDAI.cs=(csChon&&csChon.ten)||"";
+ const tt=TDAI.tt;return `<div class="ghi">Máy tự nhận loại ảnh (cận mặt / bán thân / nhóm / không người), đo da sau khi áp màu, ánh sáng (ngược sáng, đèn rọi, sảnh sáng), vùng cháy, nhiễu, vai từng người; rồi đặt sáng, giữ chi tiết, nét, da – khối – thẩm mỹ – dáng theo nhóm. Ảnh cùng cảnh được làm đều phơi sáng.</div>
+ <div class="tt"><label>Màu nền (cài sẵn)</label><select onchange="TDAI.cs=this.value" style="width:100%"><option value="">Không – giữ màu gốc</option>${(CS||[]).map(c=>`<option ${c.ten==TDAI.cs?'selected':''}>${esc(c.ten)}</option>`).join("")}</select></div>
+ <div class="hang"><button class="chinh" onclick="chayTDAI('mot')" ${dangXem&&!TDAI.dang?'':'disabled'}>✦ Ảnh này</button><button onclick="chayTDAI('chon')" ${CHON.size>1&&!TDAI.dang?'':'disabled'}>Ảnh đang chọn (${CHON.size})</button><button onclick="chayTDAI('chua')" ${BO.ds.length&&!TDAI.dang?'':'disabled'}>Ảnh chưa chỉnh</button></div>
+ ${tt?`<div class="ghi">${tt.dang?`⏳ Đang chỉnh ${tt.xong}/${tt.tong}…`:`✓ Xong ${tt.xong}/${tt.tong} ảnh`}${tt.loi&&tt.loi.length?`<br>Lỗi: ${esc(tt.loi.join("; "))}`:""}${Object.entries(tt.ghi||{}).slice(-1).map(([t,g])=>`<br><b>${esc(t)}</b>: ${esc(g.join(" · "))}`).join("")}</div>`:""}`};
+async function chayTDAI(kieu){const ds=kieu=="mot"?[dangI]:kieu=="chon"?[...CHON]:"tat_ca";
+ if(kieu!="mot"&&!confirm(kieu=="chua"?"AI tự chỉnh tất cả ảnh CHƯA chỉnh của dự án? Ảnh đã chỉnh giữ nguyên.":`AI tự chỉnh ${CHON.size} ảnh đang chọn? Chỉnh cũ của các ảnh này sẽ được thay.`))return;
+ clearTimeout(lsHen);if(dangXem)ghiBuoc();
+ const j=await goi("/tu_dong_ai",{ds,cs:TDAI.cs,chi_chua_chinh:kieu=="chua"});if(!j.ok){thongBao(j.loi||"Không chạy được");return}
+ TDAI.dang=true;const hoi=async()=>{TDAI.tt=await goi("/tu_dong_ai/tt");if(tab=="Màu AI")veThan();
+  if(TDAI.tt.dang){setTimeout(hoi,1200);return}TDAI.dang=false;await taiBo();if(dangI>=0)await moI(dangI,true);thongBao(`AI tự chỉnh xong ${TDAI.tt.xong} ảnh`,4000)};hoi()}
+
 /* ---------- Khởi động ---------- */
 bangTrai("cs");taiPC();(async()=>{await taiBo();if(!BO.id){datCheDo("thu_vien")}})();
 </script></body></html>

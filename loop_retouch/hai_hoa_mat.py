@@ -83,9 +83,10 @@ def muc_ha(i, ds, mats, k):
         muc.append(d["Lb"] + 4)
     khac = [x["Lf"] for j, x in enumerate(ds) if j != i and x is not None]
     if len(khac) >= 2:
-        muc.append(float(np.median(khac)) + CONG_VAI.get(loai, 0) + 4)
+        muc.append(float(np.median(khac)) + CONG_VAI.get(loai, 0) + 2)
     tran = L_DEP.get(loai, 69)                      # mức đẹp theo vai là trần: mặt không nên sáng hơn mức này
-    T = max(min(max(muc), tran) if muc else tran, tran - 4)
+    # nhóm có nhiều người: mặt chỉ nên nổi hơn người khác vừa phải (Evoto: cô dâu ~ +2..6) kể cả dưới mức đẹp
+    T = max(min(max(muc), tran) if muc else tran, tran - (8 if len(khac) >= 2 else 4))
     vuot = d["Lf"] - T
     return -float(min(max(vuot, 0) * 0.85, 14) * k) if vuot > 0 else 0.0
 
@@ -116,6 +117,9 @@ def ap(out, mats, p, tham_so_mat, da_mat, da_than):
         nen = cv2.GaussianBlur(L, (0, 0), max(1.0, f["box"][2] * 0.03))
         d = ds[i]
         w_sang = 0.55 + 0.45 * np.clip((nen - (d["Lf"] - 12)) / 18, 0, 1)   # chỗ sáng nhất hạ nhiều hơn
+        # chỗ đã cháy mất chi tiết (gần trắng, không còn màu): hạ xuống chỉ thành mảng xám phẳng -> để yên
+        sac = np.hypot(lab[..., 1], lab[..., 2])
+        w_sang *= 1 - np.clip((nen - 92) / 5, 0, 1) * np.clip((8 - sac) / 6, 0, 1)
         lab[..., 0] = np.clip(L + dL * w_sang * m, 0, 100)
         if d["Lb"] is not None:
             t = min(1.0, -dL / 6) * 0.5 * k

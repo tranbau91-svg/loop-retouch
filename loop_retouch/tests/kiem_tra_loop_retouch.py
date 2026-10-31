@@ -840,6 +840,31 @@ def _():
     assert a.shape == (360, 360, 3) and np.abs(a.astype(int) - b.astype(int)).mean() > 1
 
 
+@kiem("AI tự chỉnh: nhận loại khung, giữ tông sảnh sáng, nâng da tối không cháy mặt, làm đều phơi sáng theo cảnh")
+def _():
+    tda = lr.tda
+    img = np.full((600, 900, 3), 200, np.uint8)
+    assert tda.loai_khung(img, [])[0] == "khong_nguoi"
+    assert tda.loai_khung(img, [{"box": (300, 100, 150, 180)}])[0] == "can_mat"
+    assert tda.loai_khung(img, [{"box": (300 + 40 * i, 100, 30, 36)} for i in range(6)])[0] == "nhom"
+    # ảnh không người: chỉ màu / nét – không có nhóm, không đổi phơi sáng
+    ts, ghi, so = tda.de_xuat(img, [], dict(ca.MAC_DINH), lambda a, m, t: a, lr.nhom_mat_cua, None, lr.hhm, None, {})
+    assert not ts.get("nhom") and ts["phoi_sang"] == 0 and ts["do_sac_net"] > 0
+    # làm đều cảnh: 3 ảnh giống nhau, phơi sáng lệch -> kéo về trung vị một nửa
+    ck = np.zeros(48)
+    kq = [("a", ck, 0.4, {"phoi_sang": 0.4}), ("b", ck + 1, 0.0, {"phoi_sang": 0.0}), ("c", ck, 0.0, {"phoi_sang": 0.0}),
+          ("d", ck + 50, 0.3, {"phoi_sang": 0.3})]
+    canh = tda.lam_deu_canh(kq)
+    assert len(canh) == 2 and kq[0][3]["phoi_sang"] == 0.2 and kq[3][3]["phoi_sang"] == 0.3
+    # vùng cháy hạ xuống không thành mảng xám: sắc độ được mượn từ da xung quanh
+    goc = np.full((200, 200, 3), (150, 175, 225), np.uint8)
+    goc[70:130, 70:130] = 255
+    out = lr.gct.giu(goc, goc.copy(), 1.0, 0)
+    lab = cv2.cvtColor(out.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
+    assert lab[100, 100, 0] < 99 and np.hypot(lab[100, 100, 1], lab[100, 100, 2]) > 3
+    assert any(s.get("id") == "ai_tu_chinh" for t in ca.GIAO_DIEN if t["tab"] == "Màu AI" for s in t["sections"])
+
+
 @kiem("Giao diện: trang ghép đủ JS & CSS của lõi và phần mở rộng")
 def _():
     t = lr.trang()
@@ -848,7 +873,7 @@ def _():
               'id="film"', 'id="tabs"', 'id="khungXem"', 'id="cacBang"', "VE_RIENG", "moBang", "/ong_hut", "veMatNa",
               "batTatNhom", 'id="thoiGianThuc"', "rgb2lab", "chonPham", "ganSao", "veThanhXoa", "veCapLR", "datLaiBang", "nXoaTM", "veTongDa", "veKieuDa", "aiRaThanh", "batHutDa", "apDaDoiTuong", "veCatKhung", 'id="khungCat"', "tuDongBoCuc", "boCucNhieu", 'id="xoayTay"', "veHuongDan", "daoTiLe", 'id="chonCL"', "mucCL", 'id="riHM"', "hienKhungMat", "apCSNhieu", 'id="locSao"', "kiemTraMau", 'id="hopNguon"',
               "moMenuAnh", 'id="menuAnh"', "saoChep", "danVao", "danChonLoc", 'id="hopDan"', "hoiApMau", 'id="hopApMau"',
-              "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat"):
+              "khoiGoiY", "srcMH", "apKieuTD", "VE_RIENG.td_mau", "apDangDT", "VE_RIENG.ty_le_mat", "chayTDAI"):
         assert k in t, k
 
 
