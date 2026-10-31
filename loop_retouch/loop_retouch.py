@@ -1718,7 +1718,7 @@ def xem_mau(kieu, ten, ts):
     return b
 
 
-def goi_y_gan_giong(pid, n=24):
+def goi_y_gan_giong(pid, n=24, theo_dam=False):
     """Thẻ Gần giống: ảnh mẫu của hồ sơ pid giống ảnh đang mở nhất. Lần đầu (hoặc khi hồ sơ có ảnh mẫu mới) lập chỉ
     mục CLIP chạy nền -> trả {"dang": "x/n"} để giao diện hỏi lại."""
     lib = thu_vien_phong_cach()
@@ -1744,7 +1744,12 @@ def goi_y_gan_giong(pid, n=24):
     nho, _ = anh_xem_nho(448)
     if nho is None:
         return {"ok": True, "pid": pid, "ds": [], "nhan_anh": []}
-    nhan, kq = gym.goi_y(DU_LIEU, pid, nho, (getattr(TT, "duong", ""), nho.shape), n)
+    khoa = (getattr(TT, "duong", ""), nho.shape)
+    if theo_dam:                        # mỗi thư mục ảnh mẫu = một đám (bộ ảnh trọn vẹn của một tiệc)
+        dam_cua = {s.id: os.path.basename(os.path.dirname(s.path)) for s in prof.usable_samples()}
+        _, _, nhan = gym._vecto_anh(nho, khoa)
+        return {"ok": True, "pid": pid, "nhan_anh": nhan, "dam": gym.goi_y_dam(DU_LIEU, pid, nho, khoa, dam_cua, max(1, n // 2))}
+    nhan, kq = gym.goi_y(DU_LIEU, pid, nho, khoa, n)
     ten = {s.id: os.path.basename(s.path) for s in prof.samples}
     for x in kq:
         x["ten"] = ten.get(x["sid"], "")
@@ -2299,7 +2304,8 @@ class XuLy(ca.XuLy):
             if u.path == "/chon_thu_muc_mac":
                 return self.gui_json({"duong": chon_thu_muc_mac(q.get("nhac", ["Chọn thư mục"])[0])})
             if u.path == "/ls/goi_y_anh":
-                return self.gui_json(goi_y_gan_giong(q.get("pid", [""])[0], int(q.get("n", ["24"])[0])))
+                return self.gui_json(goi_y_gan_giong(q.get("pid", [""])[0], int(q.get("n", ["24"])[0]),
+                                                     q.get("theo", ["anh"])[0] == "dam"))
             if u.path == "/ls/mau_ds":
                 return self.gui_json(ds_anh_mau(q.get("pid", [""])[0], q.get("loc", [""])[0],
                                                 int(q.get("tu", ["0"])[0]), int(q.get("n", ["60"])[0])))

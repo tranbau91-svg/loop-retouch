@@ -209,6 +209,8 @@ def _():
     q = np.clip(np.zeros((480, 360, 3), np.float32) + np.array([50, 125, 225]), 0, 255).astype(np.uint8)
     _, kq = lr.gym.goi_y(lr.DU_LIEU, pr.id, q, "thu_am", 3)
     assert len(kq) == 3 and all(ten[x["sid"]].startswith("am") for x in kq), [(ten[x["sid"]], x["diem"]) for x in kq]
+    dam = lr.gym.goi_y_dam(lr.DU_LIEU, pr.id, q, "thu_am", {s: ten[s][:2] for s in ten}, 2)   # 2 "đám": am*, la*
+    assert [d["dam"] for d in dam] == ["am", "la"] and dam[0]["so_anh"] == 5 and len(dam[0]["sids"]) == 5, dam
     khoa = lr.gym.khoa_tap_con(lr.DU_LIEU, pr.id, kq[0]["sid"], so_kem=3)
     ds = khoa.split(":")[2].split(",")
     assert khoa.startswith("gan:" + pr.id + ":") and len(ds) == 4 and all(ten[s].startswith("am") for s in ds), khoa

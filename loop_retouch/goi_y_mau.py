@@ -298,6 +298,29 @@ def goi_y(du_lieu, pid, bgr, khoa, n=24):
                 for k in thu_tu if sim[k] > -1]
 
 
+def goi_y_dam(du_lieu, pid, bgr, khoa, dam_cua, n=12):
+    """Gợi ý theo BỘ ẢNH (đám): mỗi đám là một phong cách trọn vẹn người chỉnh giữ đều qua mọi kiểu ảnh (toàn cảnh,
+    cận, chi tiết) – đo trên HayDay: độ phân tán trong 1 đám ~1,74 so với ~2,19 của 10 ảnh ngẫu nhiên.
+    dam_cua: {id ảnh mẫu: tên đám (thư mục)}. Điểm đám = trung bình 3 ảnh giống nhất của đám.
+    Trả [{dam, diem, so_anh, sids (xếp theo độ giống)}]."""
+    cm = nap_chi_muc(du_lieu, pid)
+    if cm is None or not cm["ids"]:
+        return []
+    v, vn, _ = _vecto_anh(bgr, khoa)
+    sim = _diem(cm, v, vn)
+    nhom = {}
+    for k, sid in enumerate(cm["ids"]):
+        if cm["chroma"][k] >= CHROMA_TOI_THIEU and sid in dam_cua:
+            nhom.setdefault(dam_cua[sid], []).append((float(sim[k]), sid))
+    kq = []
+    for dam, ds in nhom.items():
+        ds.sort(reverse=True)
+        diem = float(np.mean([x for x, _ in ds[:3]]))
+        kq.append({"dam": dam, "diem": int(round(100 * max(0.0, diem))), "so_anh": len(ds), "sids": [s for _, s in ds]})
+    kq.sort(key=lambda x: -x["diem"])
+    return kq[:n]
+
+
 def khoa_tap_con(du_lieu, pid, sid, so_kem=SO_KEM):
     """Khoá phong cách 'gan:' = ảnh mẫu sid + so_kem ảnh mẫu giống nó nhất (bỏ ảnh đen trắng)."""
     cm = nap_chi_muc(du_lieu, pid)
