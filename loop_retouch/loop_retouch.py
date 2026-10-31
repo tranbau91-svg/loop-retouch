@@ -1599,6 +1599,8 @@ def _gon_cay():
         ct["sections"] = ([{"title": "Làm nét", "items": net + con}, {"title": "Khử nhiễu", "items": nh}] +
                           [s for s in ct["sections"] if s["title"] not in ("Chi tiết", "Máy in & xuất file")] +
                           ([may_in] if may_in else []))
+    if "Màu AI" in the:                    # thư viện phong cách nằm ở thanh trái (giao diện tự vẽ), không lặp ở bảng phải
+        the["Màu AI"]["sections"] = [s for s in the["Màu AI"]["sections"] if s["title"] != "Thư viện phong cách"]
     for tab, ten in (("Dáng", "Kéo chân & thon (kiểu cũ)"), ("Cắt & Xoay", "Phóng & dịch khung (kiểu cũ)")):
         s = muc(tab, ten) if tab in the else None
         if s:

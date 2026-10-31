@@ -233,6 +233,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
   <nav class="lrail">
     <div class="ri" id="riDA" title="Dự án"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg></div>
     <div class="ri on" id="riCS" title="Cài sẵn"><svg class="i" viewBox="0 0 24 24"><path d="M4 18l5-7 4 5 3-3 4 5z"/><circle cx="16" cy="7" r="2"/></svg></div>
+    <div class="ri" id="riTV" title="Thư viện phong cách (bấm lại để đóng)"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg></div>
     <div class="ri" id="riHM" title="Học màu (bấm lại để đóng)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"/></svg></div>
     <div class="ri" id="riLS" title="Lịch sử chỉnh sửa"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
     <div class="thuGon" id="thuTrai" title="Thu gọn / mở bảng trái ([)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></div>
@@ -252,6 +253,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
     </div></div>
     <div class="bang" id="lichSu"></div>
     <div class="bang" id="bangHM" style="padding:0 12px 12px"></div>
+    <div class="bang" id="bangTV" style="padding:0 12px 12px"></div>
   </aside>
   <div id="hopLuu" class="hopLuu" onclick="if(event.target==this)this.style.display='none'"></div>
 
@@ -385,15 +387,15 @@ $("thuPhai").onclick=()=>thuPhai(!app.classList.contains("thu-phai"));
 
 /* ---------- Bảng trái: Dự án / Cài sẵn / Lịch sử ---------- */
 let bangDang="cs";
-function bangTrai(k){bangDang=k;["DA","CS","LS","HM"].forEach(x=>$("ri"+x).classList.toggle("on",x.toLowerCase()==k));
- $("bangDA").classList.toggle("mo",k=="da");$("trai").classList.toggle("mo",k=="cs");$("lichSu").classList.toggle("mo",k=="ls");$("bangHM").classList.toggle("mo",k=="hm");
- $("phTieuDe").textContent={da:"Tất cả dự án",cs:"Cài sẵn",ls:"Lịch sử chỉnh sửa",hm:"Học màu"}[k];if(k=="hm"&&GD.length)veThan();
+function bangTrai(k){bangDang=k;["DA","CS","LS","HM","TV"].forEach(x=>$("ri"+x).classList.toggle("on",x.toLowerCase()==k));
+ $("bangDA").classList.toggle("mo",k=="da");$("trai").classList.toggle("mo",k=="cs");$("lichSu").classList.toggle("mo",k=="ls");$("bangHM").classList.toggle("mo",k=="hm");$("bangTV").classList.toggle("mo",k=="tv");
+ $("phTieuDe").textContent={da:"Tất cả dự án",cs:"Cài sẵn",ls:"Lịch sử chỉnh sửa",hm:"Học màu",tv:"Thư viện phong cách"}[k];if(k=="tv")veTVTrai();if(k=="hm"&&GD.length)veThan();
  $("phNut").innerHTML=k=="da"?`<button class="tb" title="Sắp xếp" onclick="doiSapXep()"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h4M17 5v14M14 16l3 3 3-3"/></svg></button><button class="tb" title="Tạo dự án mới" onclick="taoDA()"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>`
   :k=="cs"?`<button class="chinh" style="padding:4px 10px;font-size:12px" onclick="moLuu()">＋ Lưu</button>`:"";
  if(app.classList.contains("thu-trai"))thuTrai(false);if(k=="da")taiDA()}
 /* bấm biểu tượng đang mở thì thu gọn bảng trái, bấm lại thì mở */
 const bamTrai=k=>{if(bangDang==k&&!app.classList.contains("thu-trai")){thuTrai(true);return}bangTrai(k)};
-$("riDA").onclick=()=>bamTrai("da");$("riCS").onclick=()=>bamTrai("cs");$("riLS").onclick=()=>bamTrai("ls");$("riHM").onclick=()=>bamTrai("hm");
+$("riDA").onclick=()=>bamTrai("da");$("riCS").onclick=()=>bamTrai("cs");$("riLS").onclick=()=>bamTrai("ls");$("riHM").onclick=()=>bamTrai("hm");$("riTV").onclick=()=>bamTrai("tv");
 
 /* ---------- Thư viện dự án ---------- */
 let DS_DA=[],sapXep=localStorage.getItem("lr_sx")||"cap_nhat",nhomDong=new Set();
@@ -780,7 +782,7 @@ veThan=function(){if(!GD.length)return;
    if(sp){const lai=sp.querySelector("[data-l=lai]");if(lai)lai.remove();sp.classList.add("trongDau");s.querySelector("header").insertBefore(sp,s.querySelector("header button"))}}});
  tab=BANG_HD;c.querySelectorAll(".bangP").forEach(s=>{const n=s.querySelector(".noiP");if(n&&cuon[s.dataset.tab])n.scrollTop=cuon[s.dataset.tab]});
  if(bangDang=="hm"){const h=$("bangHM");h.id="than";tab="Học màu";try{_veThanLoi()}finally{h.id="bangHM";tab=BANG_HD}}
- veTabs();capNutCu();taiAnhMau();veKhungCat();kiemCL();if(daVua)setTimeout(vuaKhung,220)};
+ veTVTrai();veTabs();capNutCu();taiAnhMau();veKhungCat();kiemCL();if(daVua)setTimeout(vuaKhung,220)};
 $("bangHM").addEventListener("pointerdown",()=>{tab="Học màu"},true);
 ["mauGoc","mauChinh"].forEach(id=>$(id).addEventListener("change",()=>{if(bangDang=="hm")setTimeout(veThan,0)}));
 
@@ -950,7 +952,7 @@ function veThuVienPC(){const the=TVPC.the;
  const dung=x=>x.kieu=="pc"?ts.ls_phong_cach==x.ten:x.kieu=="cs"?!!(csChon&&csChon.ten==x.ten):false;
  return `<div class="doan">${[["goi_y","Đề xuất"],["cs","Cài sẵn của tôi"],["pc","Đã học"]].map(([k,n])=>`<button class="${the==k?'chon':''}" onclick="TVPC.the='${k}';veThan()">${n}</button>`).join("")}</div>
  ${the=="goi_y"?'<div class="ghi">Mẫu đề xuất là các bộ thông số trong các <b>gói mẫu</b> – bấm để áp lên ảnh rồi chỉnh tiếp. Gói mới đến từ nguồn cập nhật bên dưới.</div>'+veNguonMau():''}
- ${the=="pc"?`<div class="hang"><button onclick="moBang('Học màu')">＋ Huấn luyện mẫu phong cách của bạn</button></div>${ts.ls_phong_cach?`<div class="hang"><button onclick="ts.ls_phong_cach='';veThan();capNhat()">Bỏ phong cách đang áp</button></div>`:''}`:''}
+ ${the=="pc"?`<div class="hang"><button onclick="bangTrai('hm')">＋ Huấn luyện mẫu phong cách của bạn</button></div>${ts.ls_phong_cach?`<div class="hang"><button onclick="ts.ls_phong_cach='';veThan();capNhat()">Bỏ phong cách đang áp</button></div>`:''}`:''}
  ${!dangXem?'<div class="ghi">Mở một ảnh để xem trước các mẫu.</div>':''}
  <div class="luoiPC">${TVPC.ds.map((x,i)=>{const k=dangI+"|"+x.kieu+"|"+x.ten;return `<div class="thePC ${dung(x)?'on':''}" onclick="apMauPC(${i})" oncontextmenu="moMenuMau(event,${i})" title="${esc(x.nhan)} – chuột phải: áp cho ảnh / xoá">
   <img data-k="${x.kieu}" data-t="${esc(x.ten)}" ${ANH_MAU[k]?`src="${ANH_MAU[k]}"`:''} alt=""><span>${esc(x.nhan)}</span><small>${esc(x.phu||'')}</small></div>`}).join("")||'<div class="ghi">Chưa có mẫu nào.</div>'}</div>`}
@@ -962,7 +964,8 @@ async function apMauPC(i){const x=TVPC.ds[i];if(!x||!dangXem)return;
  if(x.kieu=="goi_y"){const j=await goi("/goi_y_ts?id="+encodeURIComponent(x.ten));Object.assign(ts,j.ts);veThan();capNhat();thongBao("Đã áp mẫu “"+x.nhan+"” – chỉnh tiếp ở bảng Màu sắc")}
  else if(x.kieu=="cs"){const n=CS.findIndex(c=>c.ten==x.ten);if(n>=0){await chonCS(n);veThan()}}
  else{ts.ls_phong_cach=x.ten;veThan();capNhat();thongBao("Đã áp phong cách “"+x.nhan+"” – chỉnh cường độ ở bảng Học màu")}}
-moSec["Màu AI|Thư viện phong cách"]??=true;
+/* thư viện phong cách ở thanh trái: vẽ lại cùng lúc với các bảng (đổi ảnh, áp mẫu, đổi thẻ Đề xuất / Cài sẵn / Đã học) */
+function veTVTrai(){const b=$("bangTV");if(!b||bangDang!="tv")return;const c=b.scrollTop;b.innerHTML=veThuVienPC();b.scrollTop=c;taiAnhMau()}
 /* ---------- Xoá & phục hồi thông minh (cọ, như Remove Tool của Photoshop) ---------- */
 let coXR=+(localStorage.getItem("lr_xoa_r")||2),XTM={};goi("/xoa/tt").then(j=>XTM=j);
 function batXoaTM(){if(!dangXem)return;datCu("xoa");veThanhXoa();if(cuDang=="xoa")thongBao("Tô lên vật cần xoá – thả chuột là máy tự lấp vùng đó · Esc / J để thôi",3000)}
