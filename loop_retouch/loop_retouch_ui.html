@@ -129,8 +129,6 @@ details{border-color:var(--vien)}summary{font-size:13.5px!important}.tt label{fo
 .bangP{flex:none;width:var(--cot);display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--vien)}
 .bangP:last-child{border-right:0}
 .bangP .noiP{flex:1;overflow-y:auto;min-height:0}
-.bangP.thu{width:38px}.bangP.thu>header{flex-direction:column;height:100%;padding:8px 0;gap:8px}
-.bangP.thu>header .tieu{writing-mode:vertical-rl;flex:none}.bangP.thu>header .thuTu{display:none}
 .bangP>header .thuTu{font-size:10.5px;font-weight:600;color:var(--muc);background:var(--nhan);border-radius:9px;padding:1px 6px}
 .bangP>header{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:2px;padding:7px 8px 7px 12px;background:var(--the);border-bottom:1px solid var(--vien);font-weight:700;font-size:13.5px}
 .bangP.hd>header{box-shadow:inset 3px 0 0 var(--nhan)}
@@ -138,7 +136,7 @@ details{border-color:var(--vien)}summary{font-size:13.5px!important}.tt label{fo
 .bangP header kbd{font:600 10px/1 -apple-system,sans-serif;color:var(--phu);border:1px solid var(--vien);border-radius:4px;padding:2px 4px}
 .bangP header button{border:0;background:none;color:var(--phu);width:26px;height:24px;border-radius:6px;cursor:pointer;font-size:15px;padding:0}
 .bangP header button:hover{background:var(--the3);color:var(--chu)}
-.bangP .car{font-size:9px;transition:.15s;color:var(--phu)}.bangP.thu .car{transform:rotate(-90deg)}.bangP.thu .noiP{display:none}
+.bangP .car{font-size:9px;transition:.15s;color:var(--phu)}
 .noiP{padding:0 14px 12px}
 summary{position:relative;padding-right:58px}
 .nutNhom{position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;gap:1px}
@@ -757,7 +755,7 @@ async function khoiPhucCS(m){await goi("/cs_khoi_phuc",{muc:m});await dsCT();moT
 /* ================= Nhiều bảng mở CẠNH NHAU (mỗi bảng một cột) ================= */
 /* Thứ tự trái -> phải = thứ tự xử lý: chỉnh tổng thể (Màu sắc) áp trước và được ghi nhớ, Mặt nạ (cột bên phải) áp tiếp lên kết quả đó. */
 const docLS=(k,md)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??md}catch(e){return md}};
-let MO_BANG=docLS("lr_bang",["Màu sắc"]),THU_BANG=new Set(docLS("lr_bang_thu",[])),BANG_HD=MO_BANG[0]||"Màu sắc",lanDau=true;
+let MO_BANG=docLS("lr_bang",["Màu sắc"]),THU_BANG=new Set(),BANG_HD=MO_BANG[0]||"Màu sắc",lanDau=true;
 function luuBang(){try{localStorage.setItem("lr_bang",JSON.stringify(MO_BANG));localStorage.setItem("lr_bang_thu",JSON.stringify([...THU_BANG]))}catch(e){}}
 function moBang(t,e){if(t=="Học màu"){bangTrai("hm");if(app.classList.contains("thu-trai"))thuTrai(false);return}const them=e&&(e.metaKey||e.ctrlKey);
  if(them){if(MO_BANG.includes(t)&&MO_BANG.length>1&&!app.classList.contains("thu-phai")){dongBang(t);return}if(!MO_BANG.includes(t))MO_BANG.push(t)}
@@ -767,7 +765,8 @@ function moBang(t,e){if(t=="Học màu"){bangTrai("hm");if(app.classList.contain
  setTimeout(()=>{const s=document.querySelector(`.bangP[data-tab="${t}"]`);if(s)s.scrollIntoView({inline:"nearest",block:"nearest"})},20)}
 function dongBang(t){MO_BANG=MO_BANG.filter(x=>x!=t);if(!MO_BANG.length)MO_BANG=["Màu sắc"];if(BANG_HD==t)BANG_HD=MO_BANG[MO_BANG.length-1];
  if(t=="Mặt nạ"&&cuDang=="co")datCu("co");luuBang();chonTab(BANG_HD);capLopDo()}
-function thuBang(t){THU_BANG.has(t)?THU_BANG.delete(t):THU_BANG.add(t);luuBang();veThan()}
+/* bấm tiêu đề bảng = đóng bảng (không còn kiểu co thành dải dọc); mở lại bằng biểu tượng ở thanh phải */
+function thuBang(t){if(MO_BANG.length>1)dongBang(t);else thuPhai(true)}
 function datBangHD(t){if(t==BANG_HD)return;BANG_HD=t;tab=t;document.querySelectorAll(".bangP").forEach(s=>s.classList.toggle("hd",s.dataset.tab==t));veKhungCat();kiemCL();
  veTabs();veKhung();$("luoi").style.display=(t=="Cắt & Xoay"&&dangXem)?"block":"none";capLopDo()}
 $("cacBang").addEventListener("pointerdown",e=>{const s=e.target.closest(".bangP");if(s)datBangHD(s.dataset.tab)},true);
@@ -798,7 +797,7 @@ veThan=function(){if(!GD.length)return;
  const rong=Math.max(1,mo)*300+(MO_BANG.length-mo)*38+Math.max(0,mo-1);app.style.setProperty("--rongPhai",rong+"px");
  if(!app.classList.contains("thu-trai")&&!app.classList.contains("thu-phai")&&innerWidth-(44+290+rong+54)<560){thuTrai(true);thongBao("Đã thu gọn bảng trái để khung ảnh đủ rộng ( [ để mở lại )",3000)}
  c.innerHTML=MO_BANG.map((t,i)=>{const p=PHIM_BANG[t];return `<section class="bangP ${t==BANG_HD?'hd':''} ${THU_BANG.has(t)?'thu':''}" data-tab="${esc(t)}">
-  <header>${MO_BANG.length>1?`<span class="thuTu" title="Thứ tự áp: bảng bên trái áp trước và được giữ nguyên, bảng bên phải chỉnh tiếp lên kết quả đó">${i+1}</span>`:''}<span class="tieu" onclick="thuBang('${t}')" title="Thu gọn / mở cột này"><span class="car">▼</span>${esc(t)}${p?` <kbd>${p}</kbd>`:''}</span>
+  <header>${MO_BANG.length>1?`<span class="thuTu" title="Thứ tự áp: bảng bên trái áp trước và được giữ nguyên, bảng bên phải chỉnh tiếp lên kết quả đó">${i+1}</span>`:''}<span class="tieu" onclick="thuBang('${t}')" title="Bấm để đóng bảng này – mở lại bằng biểu tượng ở thanh bên phải"><span class="car">▼</span>${esc(t)}${p?` <kbd>${p}</kbd>`:''}</span>
   ${t=="Màu AI"?'':`<button title="Đặt lại bảng này" onclick="datLaiBang('${t}')">↺</button>`}${MO_BANG.length>1?`<button title="Đóng bảng" onclick="dongBang('${t}')">×</button>`:''}</header><div class="noiP"></div></section>`}).join("");
  c.querySelectorAll(".bangP").forEach(s=>{const t=s.dataset.tab;if(THU_BANG.has(t))return;const noi=s.querySelector(".noiP");
   const tg=GD.find(g=>g.tab==t),du=tg&&tg.sections;if(du)tg.sections=du.filter(x=>!x.cu||dungMucCu(x));
