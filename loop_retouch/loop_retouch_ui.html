@@ -720,7 +720,10 @@ function vePhongCach(){const chon=PC.ds.find(h=>h.id==ts.ls_phong_cach),gan=(ts.
    <div class="hang"><button onclick="themMauPC(false)" title="Thêm các ảnh đang chọn ở dải ảnh">＋ Ảnh đang chọn</button><button onclick="themMauPC(true)">＋ Thư mục mẫu…</button></div>
    <div class="hang"><button class="chinh" onclick="phanTichPC()">Phân tích &amp; cập nhật</button><button onclick="xoaPC()">Xoá hồ sơ</button></div></div>`:''}
  <div class="hang"><button onclick="taoPC()">＋ Tạo hồ sơ phong cách mới</button></div><div class="ghichu">${PC.dang||''}</div>`}
-const _ve1=ve1;ve1=function(it){if(it.t=="phong_cach")return vePhongCach();if(VE_RIENG[it.t])return VE_RIENG[it.t](it);return _ve1(it)};
+const _ve1=ve1;ve1=function(it){if(it.t=="phong_cach")return vePhongCach();if(VE_RIENG[it.t])return VE_RIENG[it.t](it);
+ const h=_ve1(it);return it.id=="mauInfo"&&typeof h=="string"?h.replace("chọn một cài sẵn có 🎨 ở cột trái","chọn một cài sẵn học màu ở cột trái"):h};
+/* bỏ biểu tượng 🎨 lõi gắn sau tên cài sẵn học từ ảnh mẫu (giữ ★ = đang dùng để in tự động) */
+const _veCSLoi=veCS;veCS=function(){_veCSLoi.apply(this,arguments);document.querySelectorAll("#dsCS .csten i").forEach(e=>{if(e.textContent.includes("🎨"))e.textContent=e.textContent.replace(/\s*🎨/g,"")})};
 async function goiPC(duong,obj,ghi){PC.dang=ghi;if(tab=="Học màu"||bangDang=="hm")veThan();const j=await goi(duong,obj);PC.dang=j.ok?"":"Lỗi: "+j.loi;await taiPC();return j}
 async function taoPC(){const t=prompt("Tên hồ sơ phong cách (vd: Loop Wedding Natural):");if(!t)return;
  const j=await goiPC("/ls/tao",{ten:t},"Đang tạo…");if(j.ok){ts.ls_phong_cach=j.id;veThan();thongBao("Đã tạo. Thêm ảnh mẫu rồi bấm Phân tích.")}}
@@ -1014,10 +1017,10 @@ async function apGan(k){const x=GAN.ds[k];if(!x||!dangXem)return;const j=await g
 function veHocMau(){const g=mauDaChon.goc,c=mauDaChon.chinh;
  const anhC=c&&c.nguon=="mau"?`<img src="/ls/anh_mau?pid=${encodeURIComponent(c.pid)}&sid=${encodeURIComponent(c.sid)}" style="width:100%;border-radius:6px;margin-top:6px" alt="">`:'';
  const anhG=g&&g.nguon=="anh"?`<img src="/anh_nho?i=${g.i}&k=${(BO.ds[g.i]||{}).k||BO.id}" style="width:100%;border-radius:6px;margin-top:6px" alt="">`:'';
- return `<div class="ghi">Chỉnh 1 tấm cho thật ưng (Evoto, Lightroom...), rồi đưa cả <b>ảnh gốc</b> và <b>ảnh đã chỉnh</b> vào đây. Máy học cách chỉnh rồi lưu thành một <b>cài sẵn 🎨</b> ở đầu danh sách cột trái. Sau đó bạn vẫn chỉnh tiếp tay ở các thẻ khác và bấm <b>＋ Lưu</b> để lưu bản đã chỉnh thêm.</div>
+ return `<div class="ghi">Chỉnh 1 tấm cho thật ưng (Evoto, Lightroom...), rồi đưa cả <b>ảnh gốc</b> và <b>ảnh đã chỉnh</b> vào đây. Máy học cách chỉnh rồi lưu thành một <b>cài sẵn</b> ở đầu danh sách cột trái. Sau đó bạn vẫn chỉnh tiếp tay ở các thẻ khác và bấm <b>＋ Lưu</b> để lưu bản đã chỉnh thêm.</div>
  <div class="nho">① Ảnh gốc</div><div class="hang"><button onclick="chonGocDangChon()" title="Ảnh đang mở / đang chọn ở dải ảnh bên dưới">Ảnh đang chọn ở dải ảnh</button><button onclick="$('mauGoc').click()">Chọn tệp (RW2 / JPG)…</button></div>
  ${g?`<div class="ghichu">✓ ${esc(g.name)}${g.nguon?' · từ dải ảnh':''}</div>${anhG}`:''}
- <div class="nho">② Ảnh đã chỉnh</div><div class="ghichu">Cùng tấm với ① → học bảng màu chính xác thành cài sẵn 🎨. Khác tấm (vd ảnh HayDay) → máy tự học <b>tone</b> của ảnh này và áp lên ảnh đang mở.</div><div class="hang"><button onclick="moChonMau()">Chọn trong Thư viện phong cách…</button><button onclick="$('mauChinh').click()">Chọn tệp (JPG)…</button></div>
+ <div class="nho">② Ảnh đã chỉnh</div><div class="ghichu">Cùng tấm với ① → học bảng màu chính xác thành cài sẵn. Khác tấm (vd ảnh HayDay) → máy tự học <b>tone</b> của ảnh này và áp lên ảnh đang mở.</div><div class="hang"><button onclick="moChonMau()">Chọn trong Thư viện phong cách…</button><button onclick="$('mauChinh').click()">Chọn tệp (JPG)…</button></div>
  ${c?`<div class="ghichu">✓ ${esc(c.name)}${c.nguon?' · từ thư viện phong cách':''}</div>${anhC}`:''}
  <div class="nho">③ Tên màu</div><div class="hang"><input type="text" id="tenMau" placeholder="để trống = Mẫu 1, Mẫu 2… (không ghi đè mẫu cũ)" value="${$('tenMau')?$('tenMau').value:''}"></div>
  <div class="hang" style="margin-top:12px"><button class="chinh" onclick="hocMau()" ${dangHoc?'disabled':''}>${dangHoc?'Đang học…':'④ Bắt đầu học'}</button></div>
