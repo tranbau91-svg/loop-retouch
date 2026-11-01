@@ -104,7 +104,6 @@ import lop_chinh as lc  # noqa: E402
 import dang_nguoi_ai as da  # noqa: E402
 import da_ai as dai  # noqa: E402
 import nhan_nguoi as nn  # noqa: E402
-import goi_y_mau as gym  # noqa: E402
 import bo_cuc as bc  # noqa: E402
 
 # ----- Dáng toàn thân kiểu Evoto: thông số mới (mặc định tắt), chỉnh được theo NHÓM người như thẻ Da / Khuôn mặt -----
@@ -589,35 +588,8 @@ _hoc_goc = ca.hoc_tu_mau
 _mau_sac_lop = ca.mau_sac
 
 
-KHOP_TOI_THIEU = 100      # điểm khớp hình học tối thiểu (cùng tấm: > 2000; khác tấm: < 10 – đo 31/10/2026)
-
-
-def so_diem_khop(goc, mau, canh=1400):
-    """Số điểm SIFT khớp đúng hình học (RANSAC) giữa ảnh gốc và ảnh đã chỉnh – đo xem có phải cùng một tấm."""
-    a, b = ca.thu_nho(goc, canh), ca.thu_nho(mau, canh)
-    sift, cl = cv2.SIFT_create(4000), cv2.createCLAHE(2.0, (8, 8))
-    k1, d1 = sift.detectAndCompute(cl.apply(cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)), None)
-    k2, d2 = sift.detectAndCompute(cl.apply(cv2.cvtColor(b, cv2.COLOR_BGR2GRAY)), None)
-    if d1 is None or d2 is None or len(d1) < 2 or len(d2) < 2:
-        return 0
-    tot = [x for x, y in (m for m in cv2.BFMatcher().knnMatch(d1, d2, k=2) if len(m) == 2) if x.distance < 0.75 * y.distance]
-    if len(tot) < 8:
-        return len(tot)
-    _, mk = cv2.findHomography(np.float32([k1[x.queryIdx].pt for x in tot]), np.float32([k2[x.trainIdx].pt for x in tot]),
-                               cv2.RANSAC, 3.0)
-    return int(mk.sum()) if mk is not None else 0
-
-
 def hoc_tu_mau_mo_rong(goc, mau, ten, thu_muc, ghi=print):
-    """Lõi học bảng màu + chi tiết; thêm đích da, màu trung tính, độ sáng nền, vùng màu (hoc_thich_ung).
-    Chặn trước cặp ảnh KHÁC tấm: lõi chỉ đếm điểm giống nên có khi vẫn "học" ra cài sẵn sai (vd ảnh gốc của mình +
-    một ảnh mẫu HayDay khác cảnh)."""
-    ghi("Đang kiểm tra 2 ảnh có phải cùng một tấm...")
-    n = so_diem_khop(goc, mau)
-    if n < KHOP_TOI_THIEU:
-        raise RuntimeError(f"Ảnh đã chỉnh không phải cùng tấm với ảnh gốc (chỉ khớp {n} điểm). Học màu cần đúng cặp "
-                           "ảnh gốc + bản đã chỉnh của chính tấm đó. Ảnh mẫu không có ảnh gốc (vd HayDay) – dùng thẻ "
-                           "Gần giống ở Thư viện phong cách để áp tone.")
+    """Lõi học bảng màu + chi tiết; thêm đích da, màu trung tính, độ sáng nền, vùng màu (hoc_thich_ung)."""
     bc_ = _hoc_goc(goc, mau, ten, thu_muc, ghi)
     try:
         ghi("Đang học đích da từng người và ánh sáng của ảnh gốc...")
@@ -712,7 +684,7 @@ def ap_phong_cach(bgr, pid, muc, goc=None):
         return bgr
     from loop_style.engine import PreparedInput
     from loop_style.image_io import resize_max
-    prof = gym.ho_so(lib, pid)          # id hồ sơ, hoặc "gan:…" = tập ảnh mẫu gần giống (thẻ Gần giống)
+    prof = lib.get(pid)
     eng = _LS["eng"]
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
     small = resize_max(rgb, 1600)
@@ -1718,132 +1690,6 @@ def xem_mau(kieu, ten, ts):
     return b
 
 
-def goi_y_gan_giong(pid, n=24, theo_dam=False):
-    """Thẻ Gần giống: ảnh mẫu của hồ sơ pid giống ảnh đang mở nhất. Lần đầu (hoặc khi hồ sơ có ảnh mẫu mới) lập chỉ
-    mục CLIP chạy nền -> trả {"dang": "x/n"} để giao diện hỏi lại."""
-    lib = thu_vien_phong_cach()
-    if lib is None:
-        return {"ok": False, "loi": _LS["loi"]}
-    if not gym.co_mo_hinh():
-        return {"ok": False, "loi": "Thiếu mô hình CLIP (loop_retouch/CLIP/open_clip_pytorch_model.bin)"}
-    if not pid:                         # mặc định: hồ sơ nhiều ảnh mẫu nhất (vd "HayDay Media")
-        ds = [(h["samples"], h["id"]) for h in lib.list_profiles() if h.get("status") == "ready"]
-        pid = max(ds)[1] if ds else ""
-    if not pid:
-        return {"ok": False, "loi": "Chưa có hồ sơ phong cách nào"}
-    prof = lib.get(pid)
-    tt = gym.trang_thai(pid)
-    if tt["dang"]:
-        return {"ok": True, "pid": pid, "dang": tt["dang"]}
-    if gym.can_lap(DU_LIEU, prof):
-        if tt["loi"] and gym.nap_chi_muc(DU_LIEU, pid) is None:
-            return {"ok": False, "pid": pid, "loi": tt["loi"]}
-        tt.update(dang="0/…", loi="")
-        threading.Thread(target=gym.lap_chi_muc, args=(DU_LIEU, prof), daemon=True).start()
-        return {"ok": True, "pid": pid, "dang": "0/…"}
-    nho, _ = anh_xem_nho(448)
-    if nho is None:
-        return {"ok": True, "pid": pid, "ds": [], "nhan_anh": []}
-    khoa = (getattr(TT, "duong", ""), nho.shape)
-    if theo_dam:                        # mỗi thư mục ảnh mẫu = một đám (bộ ảnh trọn vẹn của một tiệc)
-        dam_cua = {s.id: os.path.basename(os.path.dirname(s.path)) for s in prof.usable_samples()}
-        _, _, nhan = gym._vecto_anh(nho, khoa)
-        return {"ok": True, "pid": pid, "nhan_anh": nhan, "dam": gym.goi_y_dam(DU_LIEU, pid, nho, khoa, dam_cua, max(1, n // 2))}
-    nhan, kq = gym.goi_y(DU_LIEU, pid, nho, khoa, n)
-    ten = {s.id: os.path.basename(s.path) for s in prof.samples}
-    for x in kq:
-        x["ten"] = ten.get(x["sid"], "")
-    return {"ok": True, "pid": pid, "nhan_anh": nhan, "ds": kq}
-
-
-def ds_anh_mau(pid, loc="", tu=0, n=60):
-    """Danh sách ảnh mẫu của hồ sơ (để chọn ảnh đã chỉnh cho Học màu); loc lọc theo tên thư mục / tệp."""
-    lib = thu_vien_phong_cach()
-    if lib is None or not pid:
-        return {"ok": False, "loi": _LS["loi"] or "Chưa chọn hồ sơ", "ds": [], "tong": 0}
-    loc = unicodedata.normalize("NFC", loc or "").strip().lower()
-    ds = []
-    for s in lib.get(pid).samples:
-        ten = f"{os.path.basename(os.path.dirname(s.path))}/{os.path.basename(s.path)}"
-        if not loc or loc in unicodedata.normalize("NFC", ten).lower():
-            ds.append({"sid": s.id, "ten": ten})
-    return {"ok": True, "ds": ds[tu:tu + n], "tong": len(ds)}
-
-
-def nap_mau_nguon(d):
-    """Đặt ảnh gốc / ảnh đã chỉnh cho Học màu từ ảnh trong dự án (i) hoặc ảnh mẫu của thư viện (pid, sid)."""
-    loai = "goc" if d.get("loai") == "goc" else "chinh"
-    if d.get("sid"):
-        lib = thu_vien_phong_cach()
-        s = next((s for s in lib.get(d.get("pid", "")).samples if s.id == d["sid"]), None) if lib else None
-        duong = s.path if s else ""
-    else:
-        i = int(d.get("i", -1))
-        duong = DA.tep[i] if 0 <= i < len(DA.tep) else ""
-    if not duong or not os.path.isfile(duong):
-        return {"ok": False, "loi": "Không tìm thấy ảnh trên ổ đĩa"}
-    img = doc_anh(duong).copy()
-    setattr(TT, "mau_goc" if loai == "goc" else "mau_chinh", img)
-    return {"ok": True, "ten": os.path.basename(duong), "kich_thuoc": [img.shape[1], img.shape[0]]}
-
-
-HO_SO_MAU_LE = "Ảnh mẫu lẻ (Học màu)"
-
-
-def hoc_tone_khac_tam(d):
-    """Ảnh đã chỉnh KHÁC tấm với ảnh gốc (vd ảnh HayDay): không học được bảng màu theo từng điểm ảnh, nên học
-    TONE của riêng ảnh đó bằng engine phong cách -> khoá "gan:<hồ sơ>:<ảnh mẫu>" để áp lên ảnh đang mở.
-    Ảnh mẫu trong thư viện: dùng luôn (đã phân tích). Ảnh chọn từ tệp: lưu vào DU_LIEU/mau_phong_cach/<HO_SO_MAU_LE>,
-    thêm vào hồ sơ đó rồi phân tích."""
-    lib = thu_vien_phong_cach()
-    if lib is None:
-        return {"ok": False, "loi": _LS["loi"]}
-    if d.get("sid"):
-        pid, sid = d.get("pid", ""), d["sid"]
-        s = next((s for s in lib.get(pid).samples if s.id == sid), None)
-        if s is None or not s.usable:
-            return {"ok": False, "loi": "Ảnh mẫu chưa được phân tích trong hồ sơ"}
-        return {"ok": True, "khoa": f"{gym.TIEN_TO}{pid}:{sid}", "ten": os.path.basename(s.path)}
-    if TT.mau_chinh is None:
-        return {"ok": False, "loi": "Chưa có ảnh đã chỉnh"}
-    tm = os.path.join(DU_LIEU, "mau_phong_cach", HO_SO_MAU_LE)
-    os.makedirs(tm, exist_ok=True)
-    goc = os.path.splitext(os.path.basename(str(d.get("ten") or "mau")))[0]
-    tep = os.path.join(tm, ca.ten_an_toan(goc) + ".jpg")
-    k = 2
-    while os.path.exists(tep):
-        tep = os.path.join(tm, f"{ca.ten_an_toan(goc)}_{k}.jpg")
-        k += 1
-    cv2.imwrite(tep, TT.mau_chinh, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    pr = lib.store.find_by_name(HO_SO_MAU_LE) or lib.create_profile(HO_SO_MAU_LE, "Ảnh đã chỉnh dùng ở Học màu (khác tấm)")
-    rep = lib.add_samples(pr.id, [tep])
-    pr = lib.analyze_profile(pr.id)
-    ap = os.path.normcase(os.path.abspath(tep))
-    s = next((s for s in pr.samples if os.path.normcase(s.path) == ap), None)
-    if s is None and rep["duplicates"]:      # đã học ảnh này trước đó -> dùng ảnh mẫu cũ, bỏ bản vừa ghi
-        from loop_style.image_io import file_fingerprint
-        fp = file_fingerprint(tep)
-        s = next((s for s in pr.samples if s.fingerprint == fp), None)
-        os.remove(tep)
-    if s is None or not s.usable:
-        return {"ok": False, "loi": "; ".join(rep["errors"][:2]) or (s.error if s else "Không phân tích được ảnh mẫu")}
-    return {"ok": True, "khoa": f"{gym.TIEN_TO}{pr.id}:{s.id}", "ten": os.path.basename(tep)}
-
-
-def anh_mau_nho(pid, sid):
-    """Ảnh thu nhỏ của một ảnh mẫu (thumbnail thư viện phong cách đã tạo khi thêm ảnh)."""
-    lib = thu_vien_phong_cach()
-    if lib is None or not pid:
-        return None
-    s = next((s for s in lib.get(pid).samples if s.id == sid), None)
-    for f in (s.thumb, s.path) if s else ():
-        if f and os.path.isfile(f):
-            im = cv2.imread(f, cv2.IMREAD_REDUCED_COLOR_2 if f == s.path else cv2.IMREAD_COLOR)
-            if im is not None:
-                return ca.jpg(ca.thu_nho(im, 320), 85)
-    return None
-
-
 # ===================== cài sẵn: xoá vào thùng rác, khôi phục được =====================
 THUNG_RAC_CS = os.path.join(ca.THU_MUC_CONG_THUC, "_da_xoa")
 
@@ -2303,15 +2149,6 @@ class XuLy(ca.XuLy):
                                       "hau_to": c.get("hau_to", ""), "canh_dai": c.get("canh_dai", 0)})
             if u.path == "/chon_thu_muc_mac":
                 return self.gui_json({"duong": chon_thu_muc_mac(q.get("nhac", ["Chọn thư mục"])[0])})
-            if u.path == "/ls/goi_y_anh":
-                return self.gui_json(goi_y_gan_giong(q.get("pid", [""])[0], int(q.get("n", ["24"])[0]),
-                                                     q.get("theo", ["anh"])[0] == "dam"))
-            if u.path == "/ls/mau_ds":
-                return self.gui_json(ds_anh_mau(q.get("pid", [""])[0], q.get("loc", [""])[0],
-                                                int(q.get("tu", ["0"])[0]), int(q.get("n", ["60"])[0])))
-            if u.path == "/ls/anh_mau":
-                b = anh_mau_nho(q.get("pid", [""])[0], q.get("sid", [""])[0])
-                return self.gui(200, b, "image/jpeg") if b else self.gui(404, b"", "text/plain")
             if u.path == "/ls/ho_so":
                 lib = thu_vien_phong_cach()
                 if lib is None:
@@ -2333,10 +2170,6 @@ class XuLy(ca.XuLy):
         n = int(self.headers.get("Content-Length") or 0)
         self._than = self.rfile.read(n) if n else b""
         try:
-            if self.path == "/hoc_tone":          # Học màu khác tấm: học TONE của ảnh đã chỉnh (engine phong cách)
-                return self.gui_json(hoc_tone_khac_tam(self.doc_d()))
-            if self.path == "/mau_nguon":         # Học màu: ảnh mẫu lấy từ dải ảnh / thư viện phong cách (đọc thẳng trên ổ)
-                return self.gui_json(nap_mau_nguon(self.doc_d()))
             if self.path == "/hoc_mau":           # lõi học rồi ghi đè nếu trùng tên -> đặt tên không trùng trước
                 self._than = json.dumps({"ten": ten_hoc_moi(self.doc_d().get("ten", ""))}).encode()
             if self.path == "/xem":
@@ -2552,8 +2385,6 @@ class XuLy(ca.XuLy):
                     pr = lib.analyze_profile(d["id"], force=bool(d.get("lai")))
                     return self.gui_json({"ok": True, "trang_thai": pr.status, "tin_cay": (pr.confidence or {}).get("level"),
                                           "canh_bao": pr.warnings})
-                if self.path == "/ls/ap_gan":
-                    return self.gui_json({"ok": True, "khoa": gym.khoa_tap_con(DU_LIEU, d["pid"], d["sid"])})
                 if self.path == "/ls/xoa":
                     lib.delete_profile(d["id"])
                     return self.gui_json({"ok": True})
