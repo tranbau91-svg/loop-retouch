@@ -53,10 +53,6 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 #khungXem.keo{cursor:grab}#khungXem.dangKeo{cursor:grabbing}#khungXem.quet{cursor:crosshair}
 #vo{position:absolute;left:0;top:0;line-height:0;display:none;transform-origin:0 0;box-shadow:0 6px 30px #000a}
 #hinh{display:block;max-width:none!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;cursor:inherit!important}
-#hinhGoc{position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none}
-#tach{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--nhan);display:none;cursor:ew-resize;z-index:3}
-#tach{--k:1;width:calc(2px * var(--k))}#tach.ngang{top:50%;bottom:auto;left:0;right:0;width:auto;height:calc(2px * var(--k));cursor:ns-resize}
-#tach::before{content:"";position:absolute;inset:calc(-8px * var(--k))}#tach.ngang::after{content:"B / A"}
 #khungTruoc{position:absolute;overflow:hidden;display:none;background:#111313;cursor:grab}
 #vo2{position:absolute;left:0;top:0;line-height:0;transform-origin:0 0;box-shadow:0 6px 30px #000a}#vo2 img{display:block;max-width:none}
 .stage.ss-ngang #khungXem{left:50%;border-left:2px solid var(--nhan)}.stage.ss-ngang #khungTruoc{display:block;left:0;top:0;bottom:0;width:50%}
@@ -64,7 +60,6 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 .nhanSS{position:absolute;top:10px;left:10px;padding:3px 8px;border-radius:5px;background:#000a;color:#fff;font-size:11px;font-weight:600;z-index:6;pointer-events:none;display:none}
 .stage.ss-ngang .nhanSS,.stage.ss-doc .nhanSS{display:block}.stage.ss-ngang #nhanSau{left:calc(50% + 12px)}.stage.ss-doc #nhanSau{top:calc(50% + 12px)}
 #menuTach div.on{color:var(--nhan)}
-#tach::after{content:"B | A";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--k,1));padding:3px 7px;border-radius:5px;background:var(--nhan);color:var(--muc);font-size:10px;font-weight:700;white-space:nowrap;line-height:1.2}
 .mep{position:absolute;top:50%;transform:translateY(-50%);width:16px;height:64px;background:var(--the2);border:1px solid var(--vien);display:grid;place-items:center;color:var(--phu);cursor:pointer;z-index:8;font-size:11px}
 .mep:hover{background:var(--the3);color:var(--chu)}
 .mep.trai{left:0;border-left:0;border-radius:0 8px 8px 0}.mep.phai{right:0;border-right:0;border-radius:8px 0 0 8px}
@@ -232,7 +227,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
     <button class="tb" id="nXoaTM" data-cu="xoa" title="Xoá & phục hồi thông minh – tô lên vật cần xoá (J)"><svg class="i" viewBox="0 0 24 24"><path d="M7.5 20.5l-4-4a2 2 0 0 1 0-2.8L13.7 3.5a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L10.3 20.5a2 2 0 0 1-2.8 0z"/><path d="M8.5 8.5l7 7"/></svg> Xoá</button>
     <div class="cheDo"><button id="cdThuVien">Thư viện ảnh</button><button id="cdTinhChinh" class="on">Tinh chỉnh</button></div>
     <div class="grow"></div>
-    <button class="tb" id="nTach" title="So sánh trước / sau (B) · ⇧B đổi kiểu xem"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></button><button class="tb" id="nTachKieu" title="Kiểu so sánh trước / sau" style="min-width:16px;padding:0 3px;margin-left:-4px">▾</button>
+    <button class="tb" id="nTach" title="So sánh trước / sau – hai ảnh kề nhau (B) · ⇧B đổi trái–phải / trên–dưới"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></button><button class="tb" id="nTachKieu" title="Kiểu so sánh trước / sau" style="min-width:16px;padding:0 3px;margin-left:-4px">▾</button>
     <button class="tb" id="nutGoc" style="display:none">Gốc</button>
     <button class="tb" id="nVeGoc" title="Về ảnh gốc: bỏ mọi chỉnh sửa của ảnh đang mở (và các ảnh đang chọn) – ⌘Z để lấy lại"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg> Về gốc</button>
     <div class="vsep"></div>
@@ -268,7 +263,7 @@ details.tatNhom>summary{color:var(--phu);font-style:italic}details.tatNhom>summa
 
   <main class="stage anh">
     <div id="trong">Mở <b>Thư viện ảnh</b> để tạo hoặc mở một dự án.<br>Lăn chuột để phóng to · kéo chuột để di chuyển ảnh · giữ <b>Space</b> xem ảnh gốc · <b>Z</b> quét vùng phóng to · ⌘Z hoàn tác · ← → chuyển ảnh</div>
-    <div id="khungXem"><div id="vo"><img id="hinh"><img id="hinhGoc"><canvas id="phu"></canvas><img id="lopDo" alt=""><canvas id="coVe"></canvas><div id="khungCat"><div class="lc"></div><b id="xoayTay" title="Kéo để xoay ảnh">⟳</b><span id="gocXoay"></span><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div><div id="luoi"></div><div id="khung"></div><div id="tach"></div></div><div id="vungQuet"></div><div id="vongCo"></div></div>
+    <div id="khungXem"><div id="vo"><img id="hinh"><canvas id="phu"></canvas><img id="lopDo" alt=""><canvas id="coVe"></canvas><div id="khungCat"><div class="lc"></div><b id="xoayTay" title="Kéo để xoay ảnh">⟳</b><span id="gocXoay"></span><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div><div id="luoi"></div><div id="khung"></div></div><div id="vungQuet"></div><div id="vongCo"></div></div>
     <div class="mep trai" id="mepTrai" title="Thu gọn / mở bảng trái ([)">‹</div><div class="mep phai" id="mepPhai" title="Thu gọn / mở bảng phải (])">›</div>
     <div id="khungTruoc"><div id="vo2"><img id="hinhTruoc" alt=""></div></div><span class="nhanSS" id="nhanTruoc">Trước</span><span class="nhanSS" id="nhanSau">Sau</span>
     <div class="nhan-goc" id="nhanGoc">ẢNH GỐC</div><div class="dang" id="dang"></div>
@@ -584,7 +579,7 @@ let keo=null,space=false;
 function datCu(c){cuDang=cuDang==c?"":c;$("cuTay").classList.toggle("on",cuDang=="tay");$("cuQuet").classList.toggle("on",cuDang=="quet");capConTro()}
 function capConTro(){KX.classList.toggle("keo",cuDang=="tay"||(!cuDang&&!daVua));KX.classList.toggle("quet",cuDang=="quet")}
 $("cuTay").onclick=()=>datCu("tay");$("cuQuet").onclick=()=>datCu("quet");
-KX.addEventListener("mousedown",e=>{if(!baseW||e.target.id=="tach")return;const r=KX.getBoundingClientRect();
+KX.addEventListener("mousedown",e=>{if(!baseW)return;const r=KX.getBoundingClientRect();
  if(cuDang=="tay"||e.button==1||(!cuDang&&!daVua&&e.button==0)){keo={x:e.clientX,y:e.clientY,dx,dy,di:0};KX.classList.add("dangKeo");e.preventDefault();return}
  if(cuDang=="quet"){keo={q:1,x0:e.clientX-r.left,y0:e.clientY-r.top};const v=$("vungQuet");v.style.display="block";v.style.left=keo.x0+"px";v.style.top=keo.y0+"px";v.style.width=v.style.height="0";e.preventDefault()}});
 document.addEventListener("mousemove",e=>{if(!keo)return;const r=KX.getBoundingClientRect();
@@ -618,19 +613,14 @@ taiXem=async function(){zoom=null;soDay++;HINH.dataset.lon="0";if(!dangXem)retur
    HINH.src=URL.createObjectURL(b)}}finally{if(so===soXem)$("dang").textContent=""}
  if(tachBat)taiGoc();if(tl>1.05)canLon()};
 
-/* ---------- So sánh trước / sau: kéo chia đôi (trái|phải, trên/dưới) hoặc hai ảnh kề nhau (trái–phải, trên–dưới) ---------- */
-const KIEU_TACH=[["keo_doc","Kéo so sánh trái | phải"],["keo_ngang","Kéo so sánh trên / dưới"],["ke_ngang","Hai ảnh kề nhau trái – phải"],["ke_doc","Hai ảnh kề nhau trên – dưới"]];
-let tachBat=false,tachX=.5,kieuTach="keo_doc";try{kieuTach=localStorage.getItem("lr_kieu_tach")||"keo_doc"}catch(e){}
-if(!KIEU_TACH.some(k=>k[0]==kieuTach))kieuTach="keo_doc";
-const laKe=()=>kieuTach=="ke_ngang"||kieuTach=="ke_doc";
-async function taiGoc(){if(!dangXem)return;const r=await fetch("/goc",{method:"POST",body:JSON.stringify({zoom:null})});const u=URL.createObjectURL(await r.blob());$("hinhGoc").src=u;$("hinhTruoc").src=u}
-function batTach(b){tachBat=b;$("nTach").classList.toggle("on",b);const ke=b&&laKe(),keo=b&&!laKe(),st=KX.parentElement;
- $("tach").style.display=keo?"block":"none";$("tach").classList.toggle("ngang",kieuTach=="keo_ngang");$("hinhGoc").style.display=keo?"block":"none";
- st.classList.toggle("ss-ngang",ke&&kieuTach=="ke_ngang");st.classList.toggle("ss-doc",ke&&kieuTach=="ke_doc");
- if(b){taiGoc();if(keo)datTach(tachX)}if(baseW)vuaKhung();dongBoTruoc()}
-function datTach(f){tachX=Math.min(1,Math.max(0,f));const ng=kieuTach=="keo_ngang";
- $("tach").style.left=ng?"0":tachX*100+"%";$("tach").style.top=ng?tachX*100+"%":"0";
- $("hinhGoc").style.clipPath=ng?`inset(0 0 ${(1-tachX)*100}% 0)`:`inset(0 ${(1-tachX)*100}% 0 0)`}
+/* ---------- So sánh trước / sau: hai ảnh kề nhau (trái – phải hoặc trên – dưới) ---------- */
+const KIEU_TACH=[["ke_ngang","Hai ảnh kề nhau trái – phải"],["ke_doc","Hai ảnh kề nhau trên – dưới"]];
+let tachBat=false,kieuTach="ke_ngang";try{kieuTach=localStorage.getItem("lr_kieu_tach")||"ke_ngang"}catch(e){}
+if(!KIEU_TACH.some(k=>k[0]==kieuTach))kieuTach="ke_ngang";      // kiểu kéo chia đôi cũ đã bỏ
+async function taiGoc(){if(!dangXem)return;const r=await fetch("/goc",{method:"POST",body:JSON.stringify({zoom:null})});$("hinhTruoc").src=URL.createObjectURL(await r.blob())}
+function batTach(b){tachBat=b;$("nTach").classList.toggle("on",b);const st=KX.parentElement;
+ st.classList.toggle("ss-ngang",b&&kieuTach=="ke_ngang");st.classList.toggle("ss-doc",b&&kieuTach=="ke_doc");
+ if(b)taiGoc();if(baseW)vuaKhung();dongBoTruoc()}
 function doiKieuTach(k){kieuTach=k;try{localStorage.setItem("lr_kieu_tach",k)}catch(e){}$("menuTach").style.display="none";batTach(true);
  thongBao("So sánh: "+KIEU_TACH.find(x=>x[0]==k)[1]+" (B bật / tắt · ⇧B đổi kiểu)")}
 function kieuTachTiep(){const i=KIEU_TACH.findIndex(x=>x[0]==kieuTach);doiKieuTach(KIEU_TACH[(i+1)%KIEU_TACH.length][0])}
@@ -638,20 +628,16 @@ $("nTach").onclick=()=>batTach(!tachBat);
 $("nTachKieu").onclick=e=>{const m=$("menuTach");m.innerHTML=KIEU_TACH.map(([k,n])=>`<div class="${tachBat&&k==kieuTach?'on':''}" onclick="doiKieuTach('${k}')">${n}</div>`).join("")+(tachBat?`<div onclick="$('menuTach').style.display='none';batTach(false)">Tắt so sánh</div>`:"");
  const r=e.currentTarget.getBoundingClientRect();m.style.left=Math.max(8,r.right-220)+"px";m.style.top=(r.bottom+4)+"px";m.style.display="block";e.stopPropagation()};
 document.addEventListener("mousedown",e=>{const m=$("menuTach");if(m.style.display=="block"&&!m.contains(e.target)&&e.target.id!="nTachKieu")m.style.display="none"});
-/* ảnh "Trước" ở kiểu kề nhau: cùng phóng to / vị trí với ảnh "Sau"; lăn chuột, kéo trên ảnh Trước điều khiển cả hai */
+/* ảnh "Trước": cùng phóng to / vị trí với ảnh "Sau"; lăn chuột, kéo trên ảnh Trước điều khiển cả hai */
 const VO2=$("vo2"),KT=$("khungTruoc");
-function dongBoTruoc(){if(!(tachBat&&laKe())||!baseW)return;VO2.style.width=VO.style.width;VO2.style.height=VO.style.height;
+function dongBoTruoc(){if(!tachBat||!baseW)return;VO2.style.width=VO.style.width;VO2.style.height=VO.style.height;
  $("hinhTruoc").style.width=baseW+"px";$("hinhTruoc").style.height=baseH+"px";VO2.style.transform=VO.style.transform}
-const _apBienDoiSS=apBienDoi;apBienDoi=function(){_apBienDoiSS.apply(this,arguments);dongBoTruoc();
- $("tach").style.setProperty("--k",String(1/Math.max(tl,1e-3)))};     // đường chia & nhãn B | A giữ cỡ cố định dù ảnh phóng bao nhiêu
+const _apBienDoiSS=apBienDoi;apBienDoi=function(){_apBienDoiSS.apply(this,arguments);dongBoTruoc()};
 function chuyenSuKien(e,Loai){const a=KX.getBoundingClientRect(),b=KT.getBoundingClientRect();
  return new Loai(e.type,{bubbles:true,cancelable:true,clientX:e.clientX+a.left-b.left,clientY:e.clientY+a.top-b.top,button:e.button,buttons:e.buttons,
   deltaX:e.deltaX,deltaY:e.deltaY,deltaMode:e.deltaMode,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey})}
 KT.addEventListener("wheel",e=>{e.preventDefault();KX.dispatchEvent(chuyenSuKien(e,WheelEvent))},{passive:false});
 KT.addEventListener("mousedown",e=>{KX.dispatchEvent(chuyenSuKien(e,MouseEvent));e.preventDefault()});
-let keoTach=false;$("tach").onmousedown=e=>{keoTach=true;e.stopPropagation()};
-document.addEventListener("mousemove",e=>{if(!keoTach)return;const r=HINH.getBoundingClientRect();datTach(kieuTach=="keo_ngang"?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width)});
-document.addEventListener("mouseup",()=>keoTach=false);
 
 /* ---------- Phím tắt ---------- */
 document.onkeydown=null;document.onkeyup=null;
