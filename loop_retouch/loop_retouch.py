@@ -175,6 +175,10 @@ for _mod in (tai, tmm, hhm, td):
 ca.KHONG_NHAN_TONG.update(td.KHONG_NHAN)
 if "Trang điểm" not in ca.TAB_MAT:
     ca.TAB_MAT.append("Trang điểm")
+# ----- Mặt nạ chi tiết: phân vùng khuôn mặt 19 lớp (mat_na_ai) cho da, răng, môi, kẻ mày, son – mặc định TẮT -----
+import mat_na_ai as mna  # noqa: E402
+ca.MAC_DINH.setdefault("mat_na_chi_tiet", 0)
+ca._K_KHONG_PHAI_MAU.add("mat_na_chi_tiet")
 for _tab in ca.GIAO_DIEN:
     if _tab["tab"] == "Da":
         for _sec in _tab["sections"]:
@@ -256,6 +260,15 @@ for _tab in ca.GIAO_DIEN:
                 dict(_cu["dong_bo_da"], nhan="Đồng bộ tông da mặt (cũ)"),
                 {"t": "ghi", "text": "Thanh này trùng việc với “AI đồng bộ màu da nhiều người” ở trên (bản mới chính xác hơn, "
                                     "chỉnh cả da thân). Không nên bật cả hai cùng lúc."}]}]
+# công tắc Mặt nạ chi tiết: đầu mục "Làm mịn & xoá khuyết điểm" (đặt SAU khi thẻ Da được sắp xếp lại ở trên)
+for _tab in ca.GIAO_DIEN:
+    for _sec in _tab["sections"] if _tab["tab"] == "Da" else []:
+        if _sec["title"] == "Làm mịn & xoá khuyết điểm" and not any(it.get("k") == "mat_na_chi_tiet" for it in _sec["items"]):
+            _sec["items"][0:0] = [
+                {"t": "bat", "k": "mat_na_chi_tiet", "md": 0,
+                 "nhan": "Mặt nạ chi tiết (AI tách da, mày, môi, răng, tóc, kính)"},
+                {"t": "ghi", "text": "Mịn da không lan lên tóc rủ, gọng kính, lông mày; trắng răng và son chỉ đúng răng, "
+                                    "môi. Áp cho thẻ Da, Mắt & Răng và Trang điểm."}]
 
 _toc_goc = ca.toc_va_da_than
 
@@ -318,7 +331,8 @@ def toc_va_da_mo_rong(out, mats, p):
     except Exception as e:
         da._LOI["hai_hoa"] = str(e)
     try:                                                      # trang điểm sau cùng (trên nền da đã chỉnh)
-        out = td.ap(out, mats, p, ca.tham_so_mat, lambda W, H: _da_mat(mats, W, H))
+        out = td.ap(out, mats, p, ca.tham_so_mat, lambda W, H: _da_mat(mats, W, H),
+                    ca._vung_chi_tiet if p.get("mat_na_chi_tiet") else None)
     except Exception as e:
         da._LOI["trang_diem"] = str(e)
     # làm sáng da (lõi + da_ai) chạy SAU bước màu -> giữ vùng sáng lượt 2, chỉ ở chỗ bước da làm sáng thêm
@@ -671,7 +685,57 @@ def _mau_sac_ung(img, p):
 ca.hoc_tu_mau = hoc_tu_mau_mo_rong
 ca.mau_sac = mau_sac_thich_ung
 
-THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Chi tiết", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Trang điểm",
+# ===================== Phông nền (nen_ai): làm sạch nền, thay nền màu trơn, giữ bóng – mặc định TẮT =====================
+import nen_ai as nen  # noqa: E402
+for _k, _md in nen.THANH:
+    ca.MAC_DINH.setdefault(_k, _md)
+ca._K_KHONG_PHAI_MAU.update(nen.KHOA)
+if not any(t["tab"] == "Phông nền" for t in ca.GIAO_DIEN):
+    ca.GIAO_DIEN.append({"tab": "Phông nền", "sections": [
+        {"title": "Làm sạch nền", "items": [
+            {"t": "ghi", "text": "Xoá nếp nhăn, vết loang, mảng sáng tối lốm đốm trên phông. Giữ ánh đèn chuyển dần và "
+                                "vân vải nhỏ. Người (tách bằng Apple Vision) giữ nguyên."},
+            ca._s("nen_sach", "Làm sạch nền", 0, 100, 0)]},
+        {"title": "Thay nền", "items": [
+            ca._s("nen_thay", "Thay nền (độ phủ)", 0, 100, 0),
+            {"t": "td_mau", "k": "nen_mau", "nhan": "Màu nền", "bang": nen.BANG_MAU, "md": nen.MAU_MAC_DINH},
+            ca._s("nen_bong", "Giữ bóng đổ của người", 0, 100, 60),
+            {"t": "ghi", "text": "Hợp với ảnh chụp phông trơn (studio, ảnh thẻ). Ảnh sảnh tiệc nhiều chi tiết: nên dùng "
+                                "Làm sạch nền hoặc Mặt nạ → Phông nền để chỉnh màu."}]}]})
+_NEN_NGUOI = OrderedDict()     # dấu vân tay ảnh gốc -> mặt nạ người (đã làm sắc viền)
+
+
+def _nguoi_cho_nen(img):
+    """Mặt nạ người của ảnh gốc đang chỉnh (mặt nạ AI tính trên ảnh gốc, giống Mặt nạ cục bộ)."""
+    goc = getattr(lc._TL, "goc", None)
+    goc = img if goc is None or goc.shape[:2] != img.shape[:2] else goc
+    k = (_van_tay(goc), len(getattr(lc._TL, "mats", None) or []))
+    if k not in _NEN_NGUOI:
+        _NEN_NGUOI[k] = nen.mat_na_nguoi(goc, getattr(lc._TL, "mats", None) or [],
+                                         lambda m, W, H: lc._mat_na_nguoi(m, W, H, lc.PHAM_VI["ca"]),
+                                         lc.ma.tien_canh if lc.ma else None, lc.ma.lam_sac_vien if lc.ma else None)
+        while len(_NEN_NGUOI) > 12:
+            _NEN_NGUOI.popitem(last=False)
+    m = _NEN_NGUOI[k]
+    return None if m is None else (m if m.shape == img.shape[:2] else
+                                   cv2.resize(m, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_LINEAR))
+
+
+def mau_sac_va_nen(img, p):
+    """Bước màu + phông nền. Phông nền chỉ chạy trong lần dựng ảnh thật (chinh_mo_rong), không chạy trong các phép
+    đo / dò thông số khác cũng gọi bước màu (Tự động = Áp dụng, phối màu…)."""
+    out, tt = mau_sac_thich_ung(img, p)
+    if getattr(lc._TL, "dung_nen", False) and nen.can_chinh(p):
+        try:
+            out = nen.ap(out, _nguoi_cho_nen(img), p)
+        except Exception as e:
+            tt = (tt + f" | Lỗi phông nền: {e}").strip(" |")
+    return out, tt
+
+
+ca.mau_sac = mau_sac_va_nen
+
+THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Phông nền", "Chi tiết", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Trang điểm",
               "Dáng", "Cắt & Xoay"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 
@@ -712,7 +776,11 @@ def chinh_mo_rong(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
     if p.get("xoa"):                # xoá thông minh chạy trước mọi chỉnh sửa khác
         img = lc.xtm.ap_xoa(img, p["xoa"])
     lc.dat_mats(mats, img)         # mặt nạ cục bộ (người / phông nền) tính trên đúng ảnh gốc này
-    r = _chinh_goc(img, mats, p, goc_nghieng, tra_tom_tat)
+    lc._TL.dung_nen = True         # cho phép bước Phông nền chạy trong lần dựng này
+    try:
+        r = _chinh_goc(img, mats, p, goc_nghieng, tra_tom_tat)
+    finally:
+        lc._TL.dung_nen = False
     pid, muc = p.get("ls_phong_cach") or "", float(p.get("ls_muc") or 0)
     if not pid or muc <= 0:
         return r
@@ -1041,6 +1109,7 @@ def phan_tich(img):
         mats = ca.nhan_dien_vai(tim, ca.tim_mat(tim, ca.THU_MUC_GOC), ca.THU_MUC_GOC)
         mats = ca.phan_vung_nguoi(tim, mats, ca.THU_MUC_GOC)
         mats = ca.phan_vung_than(tim, mats, ca.THU_MUC_GOC)
+        mats = mna.phan_vung_mat_chi_tiet(tim, mats)          # da / mày / môi / răng… (dùng khi bật Mặt nạ chi tiết)
         # tự nhận nam / nữ / trẻ em / lớn tuổi / cô dâu / chú rể (CLIP) – vai đã đăng ký & nhóm gán tay luôn được ưu tiên
         for f, d in zip(mats, nn.nhan_dien(tim, mats)):
             if not d:

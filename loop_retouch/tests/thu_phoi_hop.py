@@ -50,6 +50,8 @@ for n in range(N):
     if R.random()<0.3: ts["nhom"]={"co_dau":{"tong":R.randint(30,150),"rieng":{"min_da":50,"eo_t":60,"da_tong":80,"da_tong_L":77}}}
     if R.random()<0.15: ts["xem_goc_hinh"]=1
     if R.random()<0.15: ts["cat_bo_qua"]=1
+    if R.random()<0.4: ts["mat_na_chi_tiet"]=1
+    if R.random()<0.3: ts.update(nen_sach=R.choice([0,50,100]),nen_thay=R.choice([0,60,100]),nen_mau=R.choice([0,0x3D7CC9,0x141414]),nen_bong=R.randint(0,100))
     m=[dict(f) for f in mats]
     if R.random()<0.5: m[0]["vai"]="co_dau"
     p=ca.doc_tham_so(ts)

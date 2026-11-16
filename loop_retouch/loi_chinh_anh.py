@@ -384,9 +384,9 @@ def tim_mat(img, thu_muc):
 def doi_ty_le(mats, s):
     kq = []
     for f in mats:
-        g = {k: v for k, v in f.items() if k not in ("box", "lm", "seg", "seg_than")}  # giữ vai, nhóm, đặc trưng mặt
+        g = {k: v for k, v in f.items() if k not in ("box", "lm", "seg", "seg_than", "fp")}  # giữ vai, nhóm, đặc trưng mặt
         g.update(box=[v * s for v in f["box"]], lm=None if f["lm"] is None else f["lm"] * s)
-        for kk in ("seg", "seg_than"):
+        for kk in ("seg", "seg_than", "fp"):     # fp = phân vùng khuôn mặt chi tiết (mat_na_ai)
             if f.get(kk) is not None:
                 x0, y0, x1, y1, m = f[kk]
                 g[kk] = (x0 * s, y0 * s, x1 * s, y1 * s, m)
@@ -643,12 +643,46 @@ def _bo_phan_vung(thu_muc):
         opt = vision.ImageSegmenterOptions(base_options=mpp.BaseOptions(model_asset_path=duong),
                                            running_mode=vision.RunningMode.IMAGE,
                                            output_category_mask=True, output_confidence_masks=False)
-        _SEG.update(ok=True, mp=mp, seg=vision.ImageSegmenter.create_from_options(opt))
+        _SEG.update(ok=True, mp=mp, seg=vision.ImageSegmenter.create_from_options(opt), opt=opt, vision=vision)
         return _SEG["mp"], _SEG["seg"]
     except Exception as e:
         _SEG.update(ok=False, loi=f"{type(e).__name__}: {e}")
         print("Không bật được phân vùng tóc/da:", _SEG["loi"])
         return None
+
+
+SO_LUONG_PHAN_VUNG = 4     # ảnh nhóm 17 người: 4 luồng nhanh gấp ~3 lần, mặt nạ ra y hệt chạy lần lượt
+
+
+def _phan_vung_song_song(mp, cac_anh):
+    """Phân vùng nhiều ô ảnh cùng lúc. Mỗi luồng giữ bộ phân vùng riêng (một bộ không dùng chung được giữa
+    các luồng). Trả về danh sách mặt nạ loại (uint8), hoặc Exception ở ô bị lỗi."""
+    import queue
+    from concurrent.futures import ThreadPoolExecutor
+    if not cac_anh:
+        return []
+    so = min(SO_LUONG_PHAN_VUNG, len(cac_anh))
+    kho = _SEG.setdefault("kho", [_SEG["seg"]])
+    while len(kho) < so:
+        kho.append(_SEG["vision"].ImageSegmenter.create_from_options(_SEG["opt"]))
+    cho = queue.Queue()
+    for s in kho[:so]:
+        cho.put(s)
+
+    def mot(crop):
+        s = cho.get()
+        try:
+            r = s.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(crop)))
+            return r.category_mask.numpy_view().copy().astype(np.uint8)
+        except Exception as e:
+            return e
+        finally:
+            cho.put(s)
+
+    if so == 1:
+        return [mot(c) for c in cac_anh]
+    with ThreadPoolExecutor(so) as ex:
+        return list(ex.map(mot, cac_anh))
 
 
 def phan_vung_nguoi(img, mats, thu_muc):
@@ -659,6 +693,7 @@ def phan_vung_nguoi(img, mats, thu_muc):
     mp, seg = bo
     H, W = img.shape[:2]
     rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    viec = []                  # (mặt, khung, ô ảnh)
     for f in mats:
         try:
             x, y, w, h = f["box"]
@@ -672,11 +707,14 @@ def phan_vung_nguoi(img, mats, thu_muc):
             s = 512 / max(crop.shape[:2])
             if s > 1:          # mặt nhỏ trong ảnh nhóm: phóng to trước cho mô hình nhìn rõ
                 crop = cv2.resize(crop, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
-            r = seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(crop)))
-            m = r.category_mask.numpy_view().copy().astype(np.uint8)
-            f["seg"] = (x0, y0, x1, y1, m)
+            viec.append((f, (x0, y0, x1, y1), crop))
         except Exception as e:
             print("Lỗi phân vùng 1 người:", e)
+    for (f, khung, _), m in zip(viec, _phan_vung_song_song(mp, [v[2] for v in viec])):
+        if isinstance(m, Exception):
+            print("Lỗi phân vùng 1 người:", m)
+        else:
+            f["seg"] = (*khung, m)
     return mats
 
 
@@ -751,6 +789,7 @@ def phan_vung_than(img, mats, thu_muc):
     mp, seg = bo
     H, W = img.shape[:2]
     rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    viec = []                  # (mặt, khung, ô ảnh)
     for f in mats:
         try:
             x, y, w, h = f["box"]
@@ -763,10 +802,14 @@ def phan_vung_than(img, mats, thu_muc):
             crop = rgb[y0:y1, x0:x1]
             s = 768 / max(crop.shape[:2])
             crop = cv2.resize(crop, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
-            r = seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(crop)))
-            f["seg_than"] = (x0, y0, x1, y1, r.category_mask.numpy_view().copy().astype(np.uint8))
+            viec.append((f, (x0, y0, x1, y1), crop))
         except Exception as e:
             print("Lỗi phân vùng thân:", e)
+    for (f, khung, _), m in zip(viec, _phan_vung_song_song(mp, [v[2] for v in viec])):
+        if isinstance(m, Exception):
+            print("Lỗi phân vùng thân:", m)
+        else:
+            f["seg_than"] = (*khung, m)
     return mats
 
 
@@ -891,10 +934,17 @@ def _bo_gfpgan(thu_muc):
         return None
     try:
         import onnxruntime as ort
-        cos = [x for x in ("CoreMLExecutionProvider", "CPUExecutionProvider") if x in ort.get_available_providers()]
-        try:
-            sess = ort.InferenceSession(duong, providers=cos)
-        except Exception:
+        sess = None
+        if "CoreMLExecutionProvider" in ort.get_available_providers():
+            # MLProgram chạy trên GPU / Neural Engine: nhanh gấp ~3 lần CPU (M1 Pro: 0,47 s so với 1,3 s một mặt)
+            # và ra kết quả trùng CPU. Định dạng mặc định (NeuralNetwork) vừa không nhanh hơn CPU vừa lệch kết quả.
+            coreml = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL", "RequireStaticInputShapes": "1"}
+            try:
+                sess = ort.InferenceSession(duong, providers=[("CoreMLExecutionProvider", coreml),
+                                                              "CPUExecutionProvider"])
+            except Exception:
+                sess = None
+        if sess is None:
             sess = ort.InferenceSession(duong, providers=["CPUExecutionProvider"])
         _GFP.update(ok=True, sess=sess, loi="")
         return sess
@@ -1573,8 +1623,26 @@ def _vung_mat(f, W, H):
     return x0, y0, x1, y1
 
 
-def mat_na_da_mat(f, roi_bgr, x0, y0):
-    """Mặt nạ vùng da mặt (0..1) trong ROI."""
+def _vung_chi_tiet(f, X0, Y0, X1, Y1, loai):
+    """Mặt nạ 0..1 của các lớp phân vùng khuôn mặt chi tiết (f['fp'], xem mat_na_ai) trong vùng ảnh, hoặc None."""
+    if f.get("fp") is None:
+        return None
+    return _mat_na_phan_vung({"seg": f["fp"]}, X0, Y0, X1, Y1, loai)
+
+
+def mat_na_da_mat(f, roi_bgr, x0, y0, chi_tiet=False):
+    """Mặt nạ vùng da mặt (0..1) trong ROI. chi_tiet: cắt thêm theo phân vùng khuôn mặt 19 lớp (bỏ tóc rủ, kính,
+    mày, mắt, môi, nền lọt vào) – chỉ khi người dùng bật 'Mặt nạ chi tiết' và đã có kết quả phân vùng."""
+    mk = _mat_na_da_mat_cu(f, roi_bgr, x0, y0)
+    if chi_tiet:
+        h, w = roi_bgr.shape[:2]
+        da = _vung_chi_tiet(f, x0, y0, x0 + w, y0 + h, (1, 10, 14))      # da mặt, mũi, cổ
+        if da is not None and da.sum() > 20:
+            mk = mk * cv2.GaussianBlur(da, (0, 0), max(0.8, f["box"][2] * 0.012))
+    return mk
+
+
+def _mat_na_da_mat_cu(f, roi_bgr, x0, y0):
     h, w = roi_bgr.shape[:2]
     bx, by, bw, bh = f["box"]
     mk = np.zeros((h, w), np.float32)
@@ -1612,13 +1680,14 @@ def da_va_mau_mat(out_bgr, mats, p_chung):
         return out_bgr
     H, W = out_bgr.shape[:2]
     lab = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+    ct = bool(p_chung.get("mat_na_chi_tiet"))
     ds = []
     for f in mats:
         x0, y0, x1, y1 = _vung_mat(f, W, H)
         if x1 - x0 < 10 or y1 - y0 < 10:
             ds.append(None)
             continue
-        mk = mat_na_da_mat(f, out_bgr[y0:y1, x0:x1], x0, y0)
+        mk = mat_na_da_mat(f, out_bgr[y0:y1, x0:x1], x0, y0, ct)
         r = mk > 0.5
         ds.append((x0, y0, x1, y1, mk, lab[y0:y1, x0:x1][r].mean(0) if r.sum() > 20 else None))
     tk = [d[5] for d in ds if d is not None and d[5] is not None]
@@ -1736,6 +1805,9 @@ def da_va_mau_mat(out_bgr, mats, p_chung):
             if p["trang_rang"]:
                 mr = np.zeros((h, w), np.float32)
                 _poly(mr, lm[MOI_TRONG])
+                mieng = _vung_chi_tiet(f, x0, y0, x1, y1, (11,)) if ct else None     # khoang miệng thật
+                if mieng is not None and (mr * mieng > 0).sum() > 8:
+                    mr = mr * mieng
                 if (mr > 0).sum() > 8:
                     Lm = l[..., 0][mr > 0].mean()
                     rang = np.clip((l[..., 0] - Lm) / 15 + 0.5, 0, 1) * np.clip(1 - (l[..., 1] - 142) / 10, 0, 1)
@@ -1751,6 +1823,11 @@ def da_va_mau_mat(out_bgr, mats, p_chung):
                 trong = np.zeros((h, w), np.float32)
                 _poly(trong, lm[MOI_TRONG])
                 mm = np.clip(mm - cv2.dilate(trong, np.ones((3, 3), np.uint8)), 0, 1)
+                moi = _vung_chi_tiet(f, x0, y0, x1, y1, (12, 13)) if ct else None     # môi thật, trong vùng điểm mốc nới rộng
+                if moi is not None:
+                    gan = cv2.dilate((mm > 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+                    if (moi * gan > 0).sum() > 8:
+                        mm = moi * gan
                 mmb = cv2.GaussianBlur(mm, (0, 0), max(0.6, fw * 0.012))
                 if p.get("mau_moi"):
                     k = 1 + p["mau_moi"] / 100 * 0.6

@@ -688,7 +688,7 @@ def _():
     lab1 = htu._lab(out)
     assert abs(lab1[0, 0, 2]) < abs(lab0[0, 0, 2]) - 2 and lab1[0, 0, 0] > lab0[0, 0, 0] + 3 and muc == 1.0, (ghi, lab1[0, 0])
     # cài sẵn cũ (không có hoc_thich_ung / da_hoc): mau_sac đi đường cũ
-    assert ca.mau_sac is lr.mau_sac_thich_ung
+    assert ca.mau_sac is lr.mau_sac_va_nen          # bước màu thích ứng + phông nền (phông nền tắt: y như cũ)
     q = ca.doc_tham_so({"phoi_sang": 0.3})
     assert np.array_equal(ca.mau_sac(img, q)[0], lr._mau_sac_lop(img, q)[0])
     assert not dai.can_chinh({"da_hoc_L": 66, "da_keo_L": 0.3, "da_hoc_khop": 1})
@@ -956,6 +956,75 @@ def _():
         lr._vao_thung_rac = goc
     assert r["so_anh"] == 1 and r["loi"] == 1 and lr.DA.tep == [f[2], f[3]]
     lr.xoa_du_an(d["id"])
+
+
+@kiem("Mặt nạ chi tiết (phân vùng mặt 19 lớp): tắt thì y nguyên; bật thì son nằm trên môi thật, chỉ đổi trong vùng mặt")
+def _():
+    if not lr.mna.co_vung_mat():
+        return                                         # chưa có mô hình: phần mềm dùng mặt nạ cũ
+    duong = os.path.join(GOC, "ANH CHINH THU", "P1064540_074030_KHACH.jpg")
+    if not os.path.exists(duong):
+        return
+    goc = lr.doc_anh(duong)
+    m0, ng = lr.phan_tich(goc)
+    assert sum(f.get("fp") is not None for f in m0) >= len(m0) - 2    # gần như mọi mặt đều có phân vùng
+    xem = ca.thu_nho(goc, 1800)
+    mats = ca.doi_ty_le(m0, 1800 / max(goc.shape[:2]))
+    for f in mats:                                     # khung phân vùng đổi cỡ cùng khung mặt
+        if f.get("fp") is not None:
+            assert f["fp"][0] <= f["box"][0] and f["fp"][2] >= f["box"][0] + f["box"][2]
+    lr.lc.dat_mats(mats, xem)
+    ts = {"min_da": 80, "son": 80, "trang_rang": 80, "mau_moi": 60}
+    tat = ca.chinh(xem.copy(), [dict(m) for m in mats], ca.doc_tham_so(ts), ng)
+    assert np.array_equal(tat, ca.chinh(xem.copy(), [dict(m) for m in mats],
+                                        ca.doc_tham_so(dict(ts, mat_na_chi_tiet=0)), ng))
+    bat = ca.chinh(xem.copy(), [dict(m) for m in mats], ca.doc_tham_so(dict(ts, mat_na_chi_tiet=1)), ng)
+    H, W = xem.shape[:2]
+    trong_mat = np.zeros((H, W), bool)
+    for f in mats:
+        x0, y0, x1, y1 = ca._vung_mat(f, W, H)
+        trong_mat[y0:y1, x0:x1] = True
+    khac = np.abs(bat.astype(int) - tat.astype(int)).max(2) > 0
+    assert khac.any() and not (khac & ~trong_mat).any()
+    f = max(mats, key=lambda g: g["box"][2])           # mặt lớn nhất: son phải đổi màu đúng trên môi thật
+    x0, y0, x1, y1 = ca._vung_mat(f, W, H)
+    moi = ca._vung_chi_tiet(f, x0, y0, x1, y1, (12, 13)) > 0.5
+    assert moi.sum() > 30
+    lab = lambda a: cv2.cvtColor(a[y0:y1, x0:x1], cv2.COLOR_BGR2LAB).astype(float)
+    d_bat = (lab(bat)[..., 1] - lab(xem)[..., 1])[moi].mean()
+    d_tat = (lab(tat)[..., 1] - lab(xem)[..., 1])[moi].mean()
+    assert d_bat > d_tat and d_bat > 3
+
+
+@kiem("Phông nền: tắt thì y nguyên; làm sạch xoá nếp nhăn mờ, giữ hoa văn rõ; thay nền đúng màu, người giữ nguyên, giữ bóng")
+def _():
+    nen = lr.nen
+    H, W = 600, 800
+    Y, X = np.mgrid[0:H, 0:W].astype(np.float32)
+    nep = 6 * np.sin(X / 23.0) * np.sin(Y / 31.0)                       # nếp nhăn mờ trên phông
+    L = 170 + nep
+    img = np.dstack([L, L, L]).clip(0, 255).astype(np.uint8)
+    cv2.circle(img, (650, 120), 18, (40, 40, 200), -1)                  # hoa văn tương phản cao: phải giữ
+    nguoi = np.zeros((H, W), np.float32)
+    cv2.ellipse(nguoi, (400, 360), (90, 200), 0, 0, 360, 1, -1)
+    img[nguoi > 0] = (60, 90, 140)
+    bong = (np.abs(Y - 578) < 8) & (np.abs(X - 400) < 40)                # bóng ngay dưới chân người
+    img[bong] = (img[bong] * 0.6).astype(np.uint8)
+    assert nen.ap(img, nguoi, ca.doc_tham_so({})) is img and not nen.can_chinh(ca.doc_tham_so({}))
+    nen_vung = (cv2.dilate(nguoi, np.ones((61, 61), np.uint8)) == 0) & ~bong
+    nen_vung[80:160, 610:690] = False
+    sach = nen.ap(img, nguoi, ca.doc_tham_so({"nen_sach": 100}))
+    assert sach[..., 0][nen_vung].std() < 0.5 * img[..., 0][nen_vung].std()          # nếp nhăn giảm rõ
+    assert abs(int(sach[120, 650, 2]) - int(img[120, 650, 2])) < 25                   # hoa văn đỏ còn nguyên
+    assert np.array_equal(sach[nguoi > 0.999], img[nguoi > 0.999])                    # người không đổi
+    thay = nen.ap(img, nguoi, ca.doc_tham_so({"nen_thay": 100, "nen_mau": 0x3D7CC9, "nen_bong": 80}))
+    assert np.abs(thay[nen_vung].mean(0) - [0xC9, 0x7C, 0x3D]).max() < 6               # BGR của 0x3D7CC9
+    assert np.array_equal(thay[nguoi > 0.999], img[nguoi > 0.999])
+    Lab = lambda a: cv2.cvtColor(a, cv2.COLOR_BGR2LAB)[..., 0].astype(float)
+    assert Lab(thay)[bong].mean() < Lab(thay)[nen_vung].mean() - 8                    # bóng dưới chân còn
+    khong_bong = nen.ap(img, nguoi, ca.doc_tham_so({"nen_thay": 100, "nen_mau": 0x3D7CC9, "nen_bong": 0}))
+    assert abs(Lab(khong_bong)[bong].mean() - Lab(khong_bong)[nen_vung].mean()) < 2
+    assert any(t["tab"] == "Phông nền" for t in ca.GIAO_DIEN) and "Phông nền" in lr.THU_TU_THE
 
 
 shutil.rmtree(TAM, ignore_errors=True)

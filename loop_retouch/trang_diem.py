@@ -103,8 +103,22 @@ def _vung_mat_phan(o, h, w, fw):
     return m * (1 - cv2.GaussianBlur(cv2.dilate(bo, np.ones((k, k), np.uint8)), (0, 0), max(0.6, fw * 0.004)))
 
 
-def ap(out, mats, p, tham_so_mat, da_mat):
-    """out BGR uint8. da_mat(W, H): mặt nạ da mặt (đã trừ mắt, mày, môi) – dùng cho má hồng."""
+def _theo_vung(m, f, vung, x0, y0, x1, y1, loai, nong):
+    """Cắt mặt nạ điểm mốc theo phân vùng khuôn mặt chi tiết (nếu có): giữ phần thật sự là mày / môi, trong vùng
+    điểm mốc nới rộng 'nong' px. Không có phân vùng / kết quả rỗng -> trả nguyên mặt nạ cũ."""
+    if vung is None:
+        return m
+    v = vung(f, x0, y0, x1, y1, loai)
+    if v is None:
+        return m
+    gan = cv2.dilate((m > 0.05).astype(np.uint8), np.ones((nong, nong), np.uint8)).astype(np.float32)
+    moi = v * gan
+    return moi if (moi > 0.5).sum() > 8 else m
+
+
+def ap(out, mats, p, tham_so_mat, da_mat, vung=None):
+    """out BGR uint8. da_mat(W, H): mặt nạ da mặt (đã trừ mắt, mày, môi) – dùng cho má hồng.
+    vung(f, X0, Y0, X1, Y1, lớp): mặt nạ phân vùng khuôn mặt chi tiết (khi bật 'Mặt nạ chi tiết'), hoặc None."""
     qs = [tham_so_mat(p, f) for f in mats]
     viec = [(f, q) for f, q in zip(mats, qs) if f.get("lm") is not None and can_chinh(q)]
     if not viec:
@@ -152,6 +166,7 @@ def ap(out, mats, p, tham_so_mat, da_mat):
             m = np.zeros((h, w), np.float32)
             for ds in (MAY_T, MAY_P):
                 _poly(m, o[ds])
+            m = _theo_vung(m, f, vung, x0, y0, x1, y1, (2, 3), max(3, int(fw * 0.03)) | 1)
             m = cv2.GaussianBlur(m, (0, 0), max(0.8, fw * 0.008))
             L = lab[..., 0]
             vung = m > 0.3
@@ -169,6 +184,7 @@ def ap(out, mats, p, tham_so_mat, da_mat):
             _poly(trong, o[MOI_TRONG])
             mw = float(np.linalg.norm(o[291] - o[61])) + 1e-6
             moi = np.clip(moi - cv2.dilate(trong, np.ones((3, 3), np.uint8)), 0, 1)
+            moi = _theo_vung(moi, f, vung, x0, y0, x1, y1, (12, 13), 5)
             moi = cv2.GaussianBlur(moi, (0, 0), max(0.7, mw * 0.025))
             L = lab[..., 0]
             vung = moi > 0.5

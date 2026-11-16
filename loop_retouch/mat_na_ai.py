@@ -318,3 +318,79 @@ def nguoi(anh, mats, ghep_mat_na, W, H):
         while len(_NGUOI) > 12:
             _NGUOI.popitem(last=False)
     return kq
+
+
+# ===================== PHÂN VÙNG KHUÔN MẶT CHI TIẾT (19 vùng) =====================
+# Mô hình BiSeNet face-parsing (resnet18, bản ONNX của github.com/yakhyo/face-parsing, mã nguồn MIT; trọng số huấn
+# luyện trên CelebAMask-HQ). Chạy CPU ~0,1 s một mặt. Kết quả f["fp"] = (x0, y0, x1, y1, nhãn 512x512) cùng dạng
+# f["seg"] của lõi -> doi_ty_le đổi cỡ được và ca._mat_na_phan_vung lấy được mặt nạ từng lớp.
+TEP_VUNG_MAT = "face_parsing_resnet18.onnx"
+DA = (1, 10)              # da mặt, mũi
+DA_CO = (1, 10, 14)       # + cổ
+MAY = (2, 3)
+MAT = (4, 5)
+KINH = (6,)
+MIENG = (11,)             # khoang miệng (răng, lưỡi)
+MOI = (12, 13)
+TOC = (17,)
+_FP = {"sess": None, "loi": ""}
+_FP_KHOA = threading.Lock()
+_FP_MEAN = np.float32([0.485, 0.456, 0.406])
+_FP_STD = np.float32([0.229, 0.224, 0.225])
+CANH_MAT_NHO = 20         # mặt nhỏ hơn (px, ảnh phân tích) thì bỏ qua: quá ít điểm ảnh để tách vùng
+
+
+def _duong_vung_mat():
+    import os
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), TEP_VUNG_MAT)
+
+
+def co_vung_mat():
+    import os
+    d = _duong_vung_mat()
+    return os.path.isfile(d) and os.path.getsize(d) > 10_000_000
+
+
+def _bo_vung_mat():
+    with _FP_KHOA:
+        if _FP["sess"] is None and not _FP["loi"]:
+            if not co_vung_mat():
+                _FP["loi"] = "chưa có mô hình " + TEP_VUNG_MAT
+            else:
+                try:
+                    import onnxruntime as ort
+                    _FP["sess"] = ort.InferenceSession(_duong_vung_mat(), providers=["CPUExecutionProvider"])
+                except Exception as e:
+                    _FP["loi"] = f"{type(e).__name__}: {e}"
+        return _FP["sess"]
+
+
+def khung_vung_mat(box, W, H):
+    """Ô vuông quanh khuôn mặt (1,9 lần cạnh khung mặt, nhích lên một chút để lấy cả tóc và cằm)."""
+    x, y, w, h = box
+    c = 1.9 * max(w, h)
+    cx, cy = x + w / 2, y + h / 2 - 0.05 * h
+    return (int(max(0, cx - c / 2)), int(max(0, cy - c / 2)), int(min(W, cx + c / 2)), int(min(H, cy + c / 2)))
+
+
+def phan_vung_mat_chi_tiet(img, mats):
+    """Gắn f["fp"] cho từng khuôn mặt đủ lớn. Không có mô hình -> giữ nguyên mats (phần mềm dùng mặt nạ cũ)."""
+    sess = _bo_vung_mat() if mats else None
+    if sess is None:
+        return mats
+    H, W = img.shape[:2]
+    ten = sess.get_inputs()[0].name
+    for f in mats:
+        try:
+            if max(f["box"][2], f["box"][3]) < CANH_MAT_NHO:
+                continue
+            x0, y0, x1, y1 = khung_vung_mat(f["box"], W, H)
+            if x1 - x0 < 16 or y1 - y0 < 16:
+                continue
+            o = cv2.resize(cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2RGB), (512, 512), interpolation=cv2.INTER_LINEAR)
+            x = ((o.astype(np.float32) / 255 - _FP_MEAN) / _FP_STD).transpose(2, 0, 1)[None]
+            nhan = sess.run(None, {ten: np.ascontiguousarray(x)})[0][0].argmax(0).astype(np.uint8)
+            f["fp"] = (x0, y0, x1, y1, nhan)
+        except Exception as e:
+            print("Lỗi phân vùng khuôn mặt chi tiết:", e)
+    return mats
