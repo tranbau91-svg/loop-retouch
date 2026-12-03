@@ -146,7 +146,9 @@ def don_toc(out, mats, p_chung, tham_so_mat, phan_vung):
         chinh = cv2.morphologyEx(chinh, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks * 2 + 1,) * 2))
         vung = np.zeros((h, w), np.float32)
         if v:
-            ngoai = cv2.dilate(chinh, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(fw * 0.5) | 1,) * 2))
+            # = giãn khối tóc bán kính fw/4 (nhân elip ~fw/2). Mặt lớn (cận mặt 1700 px) nhân ~850 px làm phép giãn mất
+            # 13 giây; khoảng cách tới khối tóc (distance transform) cho cùng kết quả trong vài chục mili-giây
+            ngoai = (cv2.distanceTransform((1 - chinh).astype(np.uint8), cv2.DIST_L2, 5) <= (int(fw * 0.5) | 1) / 2).astype(np.uint8)
             sat = cv2.dilate(chinh, np.ones((3, 3), np.uint8))
             mat = np.zeros((h, w), np.uint8)
             _poly(mat, o[_OVAL])

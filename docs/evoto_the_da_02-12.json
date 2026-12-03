@@ -1,0 +1,275 @@
+{
+ "luc": "2026-12-02 17:11",
+ "thanh": [
+  {
+   "nhan": "Xoá tàn nhang và mụn trứng cá",
+   "gia_tri": 100.0,
+   "y": -3338
+  },
+  {
+   "nhan": "Xoá tàn nhang",
+   "gia_tri": 100.0,
+   "y": -3286
+  },
+  {
+   "nhan": "Xoá mụn",
+   "gia_tri": 100.0,
+   "y": -3234
+  },
+  {
+   "nhan": "Giảm Độ Bóng Khuôn Mặt",
+   "gia_tri": 0.0,
+   "y": -3138
+  },
+  {
+   "nhan": "Xoá quầng thâm",
+   "gia_tri": 70.0,
+   "y": -3086
+  },
+  {
+   "nhan": "Loại bỏ Bọng mắt",
+   "gia_tri": 0.0,
+   "y": -3034
+  },
+  {
+   "nhan": "Phản quang mắt kính",
+   "gia_tri": 0.0,
+   "y": -2982
+  },
+  {
+   "nhan": "Làm sạch lỗ mũi",
+   "gia_tri": 0.0,
+   "y": -2930
+  },
+  {
+   "nhan": "Nếp nhăn môi",
+   "gia_tri": 0.0,
+   "y": -2878
+  },
+  {
+   "nhan": "Râu đổ bóng 5 giờ & Râu ngắn",
+   "gia_tri": 0.0,
+   "y": -2826
+  },
+  {
+   "nhan": "Xoá nọng cằm",
+   "gia_tri": 73.0,
+   "y": -2774
+  },
+  {
+   "nhan": "Cường độ",
+   "gia_tri": 90.0,
+   "y": -2722
+  },
+  {
+   "nhan": "Bóng",
+   "gia_tri": 80.0,
+   "y": -2670
+  },
+  {
+   "nhan": "Đường viền hàm",
+   "gia_tri": 0.0,
+   "y": -2610
+  },
+  {
+   "nhan": "Xoá nếp nhăn trên trán",
+   "gia_tri": 0.0,
+   "y": -2381
+  },
+  {
+   "nhan": "Nếp nhăn giữa lông mày",
+   "gia_tri": 0.0,
+   "y": -2329
+  },
+  {
+   "nhan": "Xóa nếp nhăn vùng mắt",
+   "gia_tri": 0.0,
+   "y": -2277
+  },
+  {
+   "nhan": "Nếp nhăn sống mũi",
+   "gia_tri": 0.0,
+   "y": -2225
+  },
+  {
+   "nhan": "Trái",
+   "gia_tri": 30.0,
+   "y": -2159
+  },
+  {
+   "nhan": "Trái",
+   "gia_tri": 30.0,
+   "y": -2159
+  },
+  {
+   "nhan": "Nếp nhăn má",
+   "gia_tri": 0.0,
+   "y": -2111
+  },
+  {
+   "nhan": "Đường rãnh môi hàm dưới",
+   "gia_tri": 0.0,
+   "y": -2059
+  },
+  {
+   "nhan": "Nếp nhăn quanh miệng",
+   "gia_tri": 0.0,
+   "y": -2007
+  },
+  {
+   "nhan": "Xoá khuyết điểm cơ thể",
+   "gia_tri": 0.0,
+   "y": -1794
+  },
+  {
+   "nhan": "Xoá nếp nhăn cổ",
+   "gia_tri": 46.0,
+   "y": -1742
+  },
+  {
+   "nhan": "Loại bỏ mỡ nách",
+   "gia_tri": 0.0,
+   "y": -1690
+  },
+  {
+   "nhan": "Xoá vết rạn da",
+   "gia_tri": 0.0,
+   "y": -1638
+  },
+  {
+   "nhan": "Xoá đường rạn da",
+   "gia_tri": 100.0,
+   "y": -1586
+  },
+  {
+   "nhan": "Vết rạn da",
+   "gia_tri": 0.0,
+   "y": -1526
+  },
+  {
+   "nhan": "Làm mịn da với Dodge & Burn",
+   "gia_tri": 18.0,
+   "y": -1347
+  },
+  {
+   "nhan": "Tạo khối với Dodge & Burn",
+   "gia_tri": 0.0,
+   "y": -1295
+  },
+  {
+   "nhan": "Ngũ quan",
+   "gia_tri": 65.0,
+   "y": -1243
+  },
+  {
+   "nhan": "Đường nét",
+   "gia_tri": 65.0,
+   "y": -1191
+  },
+  {
+   "nhan": "Làm mịn da có kết cấu",
+   "gia_tri": 61.0,
+   "y": -1131
+  },
+  {
+   "nhan": "Tách tần số",
+   "gia_tri": 0.0,
+   "y": -1079
+  },
+  {
+   "nhan": "Da mịn ẩm",
+   "gia_tri": 30.0,
+   "y": -1027
+  },
+  {
+   "nhan": "Toàn bộ khuôn mặt",
+   "gia_tri": 0.0,
+   "y": -918
+  },
+  {
+   "nhan": "Tách tần số",
+   "gia_tri": 0.0,
+   "y": -638
+  },
+  {
+   "nhan": "Da mịn ẩm",
+   "gia_tri": 30.0,
+   "y": -586
+  },
+  {
+   "nhan": "Tăng đường nét xương quai xanh",
+   "gia_tri": 0.0,
+   "y": -534
+  },
+  {
+   "nhan": "Độ bóng",
+   "gia_tri": 20.0,
+   "y": -337
+  },
+  {
+   "nhan": "Kết cấu vân",
+   "gia_tri": 55.0,
+   "y": -285
+  },
+  {
+   "nhan": "Độ nét",
+   "gia_tri": 5.0,
+   "y": -233
+  },
+  {
+   "nhan": "AI Đồng Bộ Màu Da Nhiều Người",
+   "gia_tri": 20.0,
+   "y": -124
+  },
+  {
+   "nhan": "AI đồng nhất màu da mặt",
+   "gia_tri": 39.0,
+   "y": -72
+  },
+  {
+   "nhan": "AI đồng nhất màu da cơ thể",
+   "gia_tri": 34.0,
+   "y": -20
+  },
+  {
+   "nhan": "Đều màu da cơ thể",
+   "gia_tri": 50.0,
+   "y": 32
+  },
+  {
+   "nhan": null,
+   "gia_tri": 30.0,
+   "y": 179
+  },
+  {
+   "nhan": "Thanh trượt tổng",
+   "gia_tri": 100.0,
+   "y": 218
+  },
+  {
+   "nhan": "Độ ấm màu da",
+   "gia_tri": 0.0,
+   "y": 266
+  },
+  {
+   "nhan": "Tông màu da",
+   "gia_tri": 0.0,
+   "y": 318
+  },
+  {
+   "nhan": "Làm sáng da",
+   "gia_tri": 0.0,
+   "y": 370
+  },
+  {
+   "nhan": "Màu da hồng hào",
+   "gia_tri": 5.0,
+   "y": 422
+  },
+  {
+   "nhan": "Gân chân",
+   "gia_tri": 0.0,
+   "y": 931
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 # Cập nhật mẫu Màu AI từ bên ngoài (liên kết với Claude)
 
 ## Nguồn đang dùng (đặt 30/10/2026)
-`/Volumes/SAMSUNG DO/PHAN MEM/Claude/MAU AI` – thư mục trên ổ SAMSUNG DO (có `DOC TRUOC.txt`, `muc_luc.json`).
+`/Volumes/SAMSUNG DO/4 TAI NGUYEN/MAU MAU/MAU AI` – thư mục trên ổ SAMSUNG DO (có `DOC TRUOC.txt`, `muc_luc.json`).
 Loop Retouch tự kiểm tra mỗi ngày khi mở; ổ không cắm thì bỏ qua, phần mềm vẫn chạy với các gói đã cài.
 
 ## Cách hoạt động

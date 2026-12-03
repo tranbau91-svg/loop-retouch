@@ -29,8 +29,12 @@ CAU = {
     "tuoi": [["a photo of a young child", "a photo of a little kid", "a photo of a baby"],
              ["a photo of a young adult", "a photo of an adult person in their thirties", "a photo of a teenager"],
              ["a photo of an elderly person", "a photo of an old person with wrinkles and grey hair", "a photo of a senior citizen"]],
-    "vai": [["a bride wearing a white wedding dress and veil", "a bride in a wedding gown", "a bride with a bridal veil and bouquet"],
-            ["a groom in a wedding suit with a boutonniere", "a bridegroom in a white suit", "a groom wearing a tuxedo"],
+    # đám cưới Việt: cô dâu áo dài đỏ + khăn voan / váy trắng; chú rể áo dài khăn đóng / vest cài hoa (kiểm thử S52:
+    # cô dâu áo dài đỏ chỉ được 0–2 % "cô dâu" khi chỉ có câu váy trắng)
+    "vai": [["a bride wearing a white wedding dress and veil", "a bride in a wedding gown", "a bride with a bridal veil and bouquet",
+             "a Vietnamese bride wearing a red ao dai and a red bridal veil", "a bride in a traditional red Vietnamese wedding dress with gold jewelry"],
+            ["a groom in a wedding suit with a boutonniere", "a bridegroom in a white suit", "a groom wearing a tuxedo",
+             "a Vietnamese groom wearing a red ao dai and a khan dong headband", "a groom in a dark suit with a red boutonniere"],
             ["a wedding guest", "a person at a wedding party", "a guest in ordinary clothes"]],
 }
 
@@ -110,15 +114,35 @@ def nhan_dien(img, mats):
             tuoi = ["tre", "lon", "gia"][int(np.argmax(pt[j]))]
             if tuoi == "gia" and pt[j, 2] < 0.55:            # chưa chắc là người lớn tuổi -> người lớn
                 tuoi = "lon"
+            if tuoi == "tre" and pt[j, 0] < 0.8:             # cô dâu trang điểm đậm, mặt trẻ hay bị nhận nhầm trẻ em
+                tuoi = "lon"                                  # (S52 P1410188: 0.64) -> chỉ nhận trẻ em khi thật chắc
             kq[i] = {"gioi": gioi, "tuoi": tuoi, "p_nu": round(float(pg[j, 1]), 3), "p_tuoi": [round(float(v), 3) for v in pt[j]],
                      "p_co_dau": round(float(pv[j, 0]), 3), "p_chu_re": round(float(pv[j, 1]), 3), "vai": ""}
-        # mỗi ảnh tối đa 1 cô dâu (nữ, điểm váy cưới cao nhất) và 1 chú rể (nam)
-        for vai, gioi, cot in (("co_dau", "nu", 0), ("chu_re", "nam", 1)):
-            ung = [(pv[j, cot], i) for j, i in enumerate(chon) if kq[i]["gioi"] == gioi and kq[i]["tuoi"] != "tre"]
-            if ung:
-                d, i = max(ung)
-                if d > 0.5:
-                    kq[i]["vai"] = vai
+        # mỗi ảnh tối đa 1 cô dâu (nữ, điểm váy cưới cao nhất) và 1 chú rể (nam). Chú rể: ưu tiên người nam ĐỨNG GẦN cô
+        # dâu, mặt lớn (S52 P1453105: ông khách vest đen ở mép ảnh điểm "chú rể" 0.96 cao hơn chú rể thật đang rót rượu)
+        cdj = [(pv[j, 0], j, i) for j, i in enumerate(chon) if kq[i]["gioi"] == "nu" and kq[i]["tuoi"] != "tre"]
+        i_cd = None
+        if cdj:
+            d, j, i = max(cdj)
+            if d > 0.5:
+                kq[i]["vai"] = "co_dau"
+                i_cd = i
+        to_nhat = max(mats[i]["box"][2] for i in chon)
+        nam = [(j, i) for j, i in enumerate(chon) if kq[i]["gioi"] == "nam" and kq[i]["tuoi"] != "tre"]
+        gan = []
+        if i_cd is not None:
+            bx, by, bw, bh = mats[i_cd]["box"]
+            for j, i in nam:
+                x, y, w, h = mats[i]["box"]
+                kc = np.hypot((x + w / 2) - (bx + bw / 2), (y + h / 2) - (by + bh / 2)) / max(bw, w)
+                if kc <= 2.2 and w >= 0.6 * bw and x >= 0 and x + w <= img.shape[1]:
+                    gan.append((float(pv[j, 1]) + 0.3 * w / to_nhat, i))
+        if gan:                                        # người nam đứng sát cô dâu, mặt cỡ tương đương: chú rể
+            kq[max(gan)[1]]["vai"] = "chu_re"
+        elif nam:
+            d, i = max((float(pv[j, 1]), i) for j, i in nam)
+            if d > 0.5:
+                kq[i]["vai"] = "chu_re"
         # đã có cô dâu mà chưa có chú rể: người nam điểm "chú rể" cao nhất đứng sát cô dâu (trong ~3 bề ngang mặt)
         cd = [i for i in chon if kq[i].get("vai") == "co_dau"]
         if cd and not any(kq[i].get("vai") == "chu_re" for i in chon):

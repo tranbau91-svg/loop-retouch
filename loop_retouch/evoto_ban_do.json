@@ -1,0 +1,285 @@
+{
+  "_ghi_chu": "Bảng đổi thông số Evoto (đọc qua Trợ năng) -> thanh trượt Loop Retouch. 'evoto': phần CUỐI của khoá Evoto (Mục/Nhóm/[Thanh mẹ/]Tên); nhiều khoá thì gộp theo 'gop' (max | tb | tong). Giá trị Loop = gộp × he_so + cong, nhân thêm Thanh trượt tổng / 100, rồi kẹp trong giới hạn thanh trượt Loop. KHÔNG đổi các thanh màu da của Evoto: màu đã học trực tiếp từ ảnh. he_so của da được hiệu chuẩn bằng cách đo da ở 1:1 (hướng B).",
+  "phien_ban": 3,
+  "quy_tac": [
+    {
+      "loop": "xoa_mun",
+      "evoto": [
+        "Xoá tàn nhang và mụn trứng cá/Xoá mụn",
+        "Xoá tàn nhang và mụn trứng cá/Xoá tàn nhang"
+      ],
+      "gop": "max",
+      "nhan_me": "Xoá tàn nhang và mụn trứng cá",
+      "he_so": 1.0
+    },
+    {
+      "loop": "quang_tham",
+      "evoto": [
+        "Xoá quầng thâm"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "bong_mat",
+      "evoto": [
+        "Loại bỏ Bọng mắt"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "bong_dau",
+      "evoto": [
+        "Giảm Độ Bóng Khuôn Mặt"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "xoa_nhan_da",
+      "evoto": [
+        "Nếp nhăn mặt/Xoá nếp nhăn trên trán",
+        "Nếp nhăn mặt/Nếp nhăn giữa lông mày",
+        "Nếp nhăn mặt/Xóa nếp nhăn vùng mắt",
+        "Nếp nhăn mặt/Nếp nhăn sống mũi",
+        "Nếp nhăn mặt/Xoá rãnh cười",
+        "Nếp nhăn mặt/Nếp nhăn má",
+        "Nếp nhăn mặt/Nếp nhăn quanh miệng"
+      ],
+      "gop": "max",
+      "he_so": 1.0
+    },
+    {
+      "loop": "da_evoto",
+      "evoto": [
+        "Da mặt/Làm mịn da có kết cấu"
+      ],
+      "he_so": 1.65
+    },
+    {
+      "loop": "min_da",
+      "evoto": [
+        "Da mặt/Da mịn ẩm",
+        "Da mặt/Làm mịn da với Dodge & Burn"
+      ],
+      "gop": "max",
+      "he_so": 1.0
+    },
+    {
+      "loop": "da_than",
+      "evoto": [
+        "Da cơ thể/Da mịn ẩm"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "do_bong",
+      "evoto": [
+        "Kết cấu da/Độ bóng"
+      ],
+      "he_so": 0.0,
+      "_ghi": "chưa hiệu chuẩn: Độ bóng +20 của Loop làm da sần hơn hẳn Evoto -> tạm bỏ"
+    },
+    {
+      "loop": "ket_cau_van",
+      "evoto": [
+        "Kết cấu da/Kết cấu vân"
+      ],
+      "he_so": 0.8,
+      "cong": -80,
+      "_ghi": "Evoto 'Kết cấu vân' = mức GIỮ vân (100 = giữ hết); Loop dương = TĂNG vân -> đổi (v-100)×0.8"
+    },
+    {
+      "loop": "do_net_da",
+      "evoto": [
+        "Kết cấu da/Độ nét"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "thon_mat",
+      "evoto": [
+        "Hình dạng khuôn mặt/Làm thon mặt",
+        [
+          "Hình dạng khuôn mặt/Kích thước khuôn mặt",
+          -1
+        ],
+        [
+          "Hình dạng khuôn mặt/Bề rộng mặt",
+          -1
+        ]
+      ],
+      "he_so": 1.0,
+      "gop": "tong",
+      "_ghi": "Evoto: Làm thon mặt −15 + Kích thước −10 + Bề rộng −5 đo ra mặt gần như không đổi -> thon = thon − kích thước − bề rộng"
+    },
+    {
+      "loop": "v_line",
+      "evoto": [
+        "Hình dạng khuôn mặt/Mặt V-line"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "dai_cam",
+      "evoto": [
+        "Hình dạng khuôn mặt/Độ dài cằm"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "mat_sang",
+      "evoto": [
+        "Mắt/Độ sáng mắt"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "trang_mat",
+      "evoto": [
+        "Mắt/Lòng trắng mắt",
+        "Tăng cường mắt trắng/Làm sạch lòng trắng mắt"
+      ],
+      "gop": "max",
+      "he_so": 1.0
+    },
+    {
+      "loop": "trong_den",
+      "evoto": [
+        "Mắt/Mống mắt"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "trang_rang",
+      "evoto": [
+        "Răng/Trắng răng"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "toc_muot",
+      "evoto": [
+        "Hoàn thiện tóc/Làm mượt tóc"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "toc_dam",
+      "evoto": [
+        "Hoàn thiện tóc/Tăng độ bóng cho tóc"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "don_toc",
+      "evoto": [
+        "Hoàn thiện tóc/Loại bỏ tóc gãy"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "che_hoi",
+      "evoto": [
+        "Chỉnh sửa hình dáng tóc/Làm đầy điểm hói"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "ai_dang",
+      "evoto": [
+        "Toàn thân/AI tạo hình"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "dang_mem",
+      "evoto": [
+        "AI tạo hình/Dáng người mềm mại",
+        "Toàn thân/Dáng người mềm mại"
+      ],
+      "gop": "max",
+      "he_so": 1.0
+    },
+    {
+      "loop": "dau",
+      "evoto": [
+        "Toàn thân/Đầu"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "lam_thon",
+      "evoto": [
+        "Toàn thân/Làm thon"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "chieu_cao",
+      "evoto": [
+        "Toàn thân/Chiều cao"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "than_tren",
+      "evoto": [
+        "Nửa thân trên/Chiều dài thân trên"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "co_dai",
+      "evoto": [
+        "Nửa thân trên/Chiều dài cổ"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "thon_tay",
+      "evoto": [
+        "Nửa thân trên/Thon cánh tay"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "nang_nguc",
+      "evoto": [
+        "Nửa thân trên/Nâng ngực"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "hong",
+      "evoto": [
+        "Nửa thân trên/Đầy mông"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "thon_dui",
+      "evoto": [
+        "Thon chân/Đùi"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "thon_bap",
+      "evoto": [
+        "Thon chân/Bắp chân"
+      ],
+      "he_so": 1.0
+    },
+    {
+      "loop": "keo_chan",
+      "evoto": [
+        "Thon chân/Kéo dài chân"
+      ],
+      "he_so": 0.12
+    }
+  ],
+  "hieu_chuan": {
+    "luc": "2026-12-02",
+    "anh": "P1410147",
+    "cach": "đo chi tiết da ở 1:1 (lỗ chân lông / mụn / sần) Evoto so RAW = 0.40 / 0.50 / 0.94; dò lưới thanh trượt Loop; tốt nhất da_evoto 100, min_da 30-100, ket_cau_van -35 -> 0.62 / 0.49 / 0.76"
+  }
+}

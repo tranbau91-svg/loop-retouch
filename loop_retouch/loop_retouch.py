@@ -63,6 +63,7 @@ def thu_vien_phong_cach():
 ca.MAC_DINH.setdefault("ls_phong_cach", "")
 ca.MAC_DINH.setdefault("ls_muc", 80)
 ca.MAC_DINH.setdefault("gfp_bat", 0)       # AI phục hồi mặt (GFPGAN) mặc định TẮT – rất chậm, chỉ bật khi cần
+ca.MAC_DINH.setdefault("gfp_toi_da", 0)    # số mặt tối đa đưa qua GFPGAN (0 = tất cả); AI tự chỉnh đặt 8 cho ảnh nhóm
 for _tab in ca.GIAO_DIEN:
     for _sec in _tab["sections"]:
         if any(it.get("t") == "ai_gfpgan" for it in _sec["items"]) and not any(it.get("k") == "gfp_bat" for it in _sec["items"]):
@@ -72,6 +73,10 @@ for _tab in ca.GIAO_DIEN:
     if _tab["tab"] == "Học màu" and not any(sec.get("id") == "ls" for sec in _tab["sections"]):
         _tab["sections"].insert(0, {"id": "ls", "title": "Học phong cách từ nhiều ảnh mẫu", "items": [{"t": "phong_cach"}]})
         _tab["sections"][1]["title"] = "Học từ cặp ảnh (gốc + đã chỉnh cùng tấm)"
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Học màu" and not any(sec.get("id") == "evoto" for sec in _tab["sections"]):
+        _tab["sections"].insert(0, {"id": "evoto", "title": "Học từ Evoto (màu + chân dung, một lần bấm)",
+                                    "items": [{"t": "lay_evoto"}]})
 
 
 _MN_PC = OrderedDict()        # ảnh gốc (dấu vân tay nhỏ) -> mặt nạ vùng (khuôn mặt, da…) của engine phong cách
@@ -92,7 +97,7 @@ for _tab in ca.GIAO_DIEN:
     _tab["sections"][_i:_i + 1] = [
         {"title": "Cân bằng trắng", "items": [{"t": "chon_td", "k": "che_do"}, {"t": "wb"}, _it["nhiet_do_k"], _it["sac_thai"]]},
         {"title": "Tông màu", "items": [{"t": "dua_tong"}] + [_it[k] for k in ("phoi_sang", "tuong_phan", "do_choi", "vung_sang",
-                                                                                "vung_toi", "mau_trang", "mau_den")]}]
+                                                                                "vung_toi", "mau_trang", "mau_den", "hdr_ai")]}]
 if not any(t["tab"] == "Màu AI" for t in ca.GIAO_DIEN):
     ca.GIAO_DIEN.append({"tab": "Màu AI", "sections": [
         {"title": "Công cụ màu sắc", "items": [{"t": "mau_ai_td"}]},
@@ -221,7 +226,7 @@ for _tab in ca.GIAO_DIEN:
         _ds = lambda k, nhan, a=-100, b=100, nen=None: ca._s(k, nhan, a, b, 0, 1, "", False, nen)
         _tab["sections"][0:1] = [
             {"title": "AI theo đối tượng", "items": [{"t": "da_doi_tuong"}]},
-            {"title": "Làm mịn & xoá khuyết điểm", "items": [_cu[k] for k in ("xoa_mun", "min_da", "van_da", "quang_tham",
+            {"title": "Làm mịn & xoá khuyết điểm", "items": [_cu[k] for k in ("da_evoto", "xoa_mun", "min_da", "xoa_nhan_da", "van_da", "quang_tham",
                                                                                 "bong_mat", "da_than")]},
             {"title": "Kết cấu da", "items": [{"t": "da_kieu"}, _ds("do_bong", "Độ bóng"), _ds("ket_cau_van", "Kết cấu vân"),
                                               _ds("do_net_da", "Độ nét", 0), _ds("da_mem", "Mềm mượt (toả sáng nhẹ)", 0),
@@ -358,6 +363,190 @@ def da_va_mau_mat_mo_rong(out, mats, p):
 
 ca.toc_va_da_than = toc_va_da_mo_rong
 ca.da_va_mau_mat = da_va_mau_mat_mo_rong
+
+# ---- GIỮ KHỐI MẶT (học từ Evoto): làm mịn / làm sáng da xoá luôn sáng tối CỠ VỪA (sống mũi, gò má, hõm má, viền
+# hàm) -> mặt phẳng như mặt nạ, trông như biến dạng (mũi "mất", mặt to ra). Evoto giữ dải này (đo: ~0.94 so với RAW).
+# Sau bước da: trả lại dải sáng tối cỡ vừa của ảnh trước bước da, chỉ ở chỗ bước da đã đổi. Chi tiết nhỏ (đã mịn) và
+# độ sáng tổng (đã làm sáng) giữ nguyên.
+ca.MAC_DINH.setdefault("giu_khoi_mat", 85)
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Da":
+        _s0 = _tab["sections"][0]
+        if not any(it.get("k") == "giu_khoi_mat" for it in _s0["items"]):
+            _s0["items"].insert(0, ca._s("giu_khoi_mat", "Giữ khối mặt khi làm mịn (sống mũi, gò má, viền hàm)", 0, 100, 85))
+_da_va_mau_mat_truoc = ca.da_va_mau_mat
+
+
+def _dai_vua(L, fw):
+    return cv2.GaussianBlur(L, (0, 0), max(1.0, fw / 40)) - cv2.GaussianBlur(L, (0, 0), max(2.0, fw / 8))
+
+
+def da_va_mau_mat_giu_khoi(out, mats, p):
+    moi = _da_va_mau_mat_truoc(out, mats, p)
+    k = float(p.get("giu_khoi_mat", 85) or 0) / 100
+    if k <= 0 or moi is out:
+        return moi
+    H, W = out.shape[:2]
+    kq = None
+    for f in mats:
+        bx, by, bw, bh = f["box"]
+        fw = max(bw, bh)
+        if fw < 40:
+            continue
+        x0, y0 = int(max(0, bx - fw * 0.6)), int(max(0, by - fw * 0.6))
+        x1, y1 = int(min(W, bx + bw + fw * 0.6)), int(min(H, by + bh + fw * 0.8))
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            continue
+        a = cv2.cvtColor(out[y0:y1, x0:x1][..., ::-1].astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+        src = moi if kq is None else kq
+        b = cv2.cvtColor(src[y0:y1, x0:x1][..., ::-1].astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+        doi = cv2.GaussianBlur(np.abs(b[..., 0] - a[..., 0]) + 0.5 * np.abs(b[..., 1:] - a[..., 1:]).sum(-1),
+                               (0, 0), max(1.0, fw / 30))
+        m = np.clip(doi / 2.0, 0, 1)                          # chỉ nơi bước da đã thay đổi
+        b[..., 0] += (_dai_vua(a[..., 0], fw) - _dai_vua(b[..., 0], fw)) * m * k
+        if kq is None:
+            kq = moi.copy()
+        rgb = cv2.cvtColor(b, cv2.COLOR_LAB2RGB)
+        kq[y0:y1, x0:x1] = (np.clip(rgb, 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8)
+    return moi if kq is None else kq
+
+
+ca.da_va_mau_mat = da_va_mau_mat_giu_khoi
+
+# ===================== DA MỚI (học từ ảnh Evoto xuất – da_moi.py, 02/12/2026) =====================
+# Một đường da duy nhất: bật "Da mới" (> 0) thì các bước da cũ (mịn da, xoá mụn, da kiểu Evoto, kéo màu da theo
+# nhóm…) KHÔNG chạy; da mới làm vân / mụn / nhăn (mô hình da nhỏ) + đều màu + tông da (mặt, cổ, da thân liền kề).
+# Mắt, môi, răng, tóc, trang điểm, tạo khối vẫn như cũ. Tắt (0, mặc định) -> ảnh y hệt trước.
+import da_moi as dmoi  # noqa: E402
+
+for _k, _v in dmoi.MAC_DINH.items():
+    ca.MAC_DINH.setdefault(_k, _v)
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Da" and not any(sec.get("title") == "Da mới (học từ Evoto)" for sec in _tab["sections"]):
+        _tab["sections"].insert(0, {"title": "Da mới (học từ Evoto)",
+                                    "items": [ca._s(k, nhan, lo, hi, md) for k, nhan, lo, hi, md in dmoi.THANH]
+                                    + [{"t": "ap_da_moi"}]})
+DA_CU = ("da_evoto", "xoa_mun", "min_da", "xoa_nhan_da", "dong_bo_da", "sang_da", "hong_da")
+DA_CU_AI = tuple(k for k, _ in dai.THANH)
+
+
+def _bo_da_cu(p, khoa):
+    q = dict(p)
+    for k in khoa:
+        if k in q:
+            q[k] = 0
+    nhom = q.get("nhom")
+    if isinstance(nhom, dict):                     # thông số riêng theo nhóm người cũng bỏ phần da cũ
+        q["nhom"] = {g: dict(c, rieng={k: v for k, v in (c.get("rieng") or {}).items() if k not in khoa})
+                     for g, c in nhom.items() if isinstance(c, dict)}
+    return q
+
+
+_da_va_mau_mat_cu = ca.da_va_mau_mat
+_toc_va_da_cu = ca.toc_va_da_than
+
+
+# ===================== CHÂN DUNG HỌC TỪ EVOTO, TỪNG ẢNH (chan_dung_hoc.py) =====================
+# Bóp hình (mặt, mũi, miệng, dáng người) + sáng tối chân dung (da, cổ, mắt, răng, môi, tóc) học từ bản xem trước
+# Evoto của CHÍNH ảnh đó. Có dữ liệu (cd_tep) thì: phần TÔNG của Da mới & các bước da cũ tắt (bản đồ đã có, tránh cộng
+# hai lần); Da mới chỉ còn lo vân da, độ nét, mượt tóc, nhiễu màu.
+import chan_dung_hoc as cdh  # noqa: E402
+
+for _k, _n, _lo, _hi, _md in cdh.THANH:
+    ca.MAC_DINH.setdefault(_k, _md)
+ca.MAC_DINH.setdefault("cd_tep", "")
+for _tab in ca.GIAO_DIEN:
+    if _tab["tab"] == "Học màu" and not any(sec.get("id") == "chan_dung" for sec in _tab["sections"]):
+        _tab["sections"].insert(1, {"id": "chan_dung", "title": "Chân dung học từ Evoto (từng ảnh)",
+                                    "items": [ca._s(k, n, lo, hi, md) for k, n, lo, hi, md in cdh.THANH]})
+DM_TONG = ("dm_sang", "dm_deu", "dm_than", "dm_mat")
+
+
+def _cd_tep(p):
+    t = str(p.get("cd_tep") or "")
+    if not t or (float(p.get("cd_dang", 100) or 0) <= 0 and float(p.get("cd_tong", 100) or 0) <= 0):
+        return ""
+    d = os.path.join(ca.THU_MUC_CONG_THUC, t)
+    return d if os.path.isfile(d) else ""
+
+
+def _cd_co_tong(p):
+    """Lớp sáng tối chân dung có được áp không (khi có thì Da mới tắt phần tông da). Bản đồ chắp vá (điểm chấm sẵn >=
+    ngưỡng) bị bỏ lớp sáng tối -> Da mới phải lo tông da như khi kéo thanh về 0."""
+    d = _cd_tep(p)
+    if not d or float(p.get("cd_tong", 100) or 0) <= 0:
+        return False
+    try:
+        return not cdh.bo_sang_toi(cdh.doc(d))
+    except Exception:                              # noqa: BLE001
+        return True
+
+
+_chi_tiet_khu_nhieu_cu = ca.chi_tiet_khu_nhieu
+
+
+def chi_tiet_khu_nhieu_chan_dung(out, p):
+    """Sau mọi bước da / mặt / dáng, trước cắt xoay: bóp hình + sáng tối chân dung học từ Evoto (cả ảnh)."""
+    cdh.THONG_KE.clear()
+    t = str(p.get("cd_tep") or "")
+    if t:
+        cdh.THONG_KE.update(bat=True, da_ap=False)
+        d = _cd_tep(p)
+        if not d:
+            cdh.THONG_KE["ly_do"] = "thiếu tệp dữ liệu chân dung" if float(p.get("cd_dang", 100) or 0) > 0 or \
+                float(p.get("cd_tong", 100) or 0) > 0 else "đang tắt"
+        else:
+            try:
+                du = cdh.doc(d)
+                if not cdh.khop_anh(du, out):
+                    cdh.THONG_KE["ly_do"] = "dữ liệu chân dung của ảnh khác (bị chép nhầm) – không áp"
+                else:
+                    out = cdh.ap(out, du, float(p.get("cd_dang", 100) or 0) / 100, float(p.get("cd_tong", 100) or 0) / 100)
+                    cdh.THONG_KE["da_ap"] = True
+            except Exception as e:                 # noqa: BLE001
+                import traceback
+                da._LOI["chan_dung"] = str(e)
+                print("Lỗi chân dung học từ Evoto:", e, file=sys.stderr)
+                traceback.print_exc()
+    return _chi_tiet_khu_nhieu_cu(out, p)
+
+
+ca.chi_tiet_khu_nhieu = chi_tiet_khu_nhieu_chan_dung
+
+
+def trang_thai_dung():
+    """Lần dựng gần nhất: lỗi từng bước + Da mới đã áp bao nhiêu khuôn mặt (giao diện hiện dấu "✓ Đã áp đủ")."""
+    return {"ok": True, "loi": {k: str(v) for k, v in da._LOI.items() if k != "vision" and v},
+            "da_moi": dict(dmoi.THONG_KE), "chan_dung": dict(cdh.THONG_KE)}
+
+
+def da_va_mau_mat_da_moi(out, mats, p):
+    cd = _cd_co_tong(p)
+    if not float(p.get("da_moi", 0) or 0) and not cd:
+        return _da_va_mau_mat_cu(out, mats, p)
+    out = _da_va_mau_mat_cu(out, mats, _bo_da_cu(p, DA_CU))
+    if not float(p.get("da_moi", 0) or 0):
+        return out
+    q = dict(p, **{k: 0 for k in DM_TONG}) if cd else p     # có bản đồ chân dung -> Da mới chỉ lo vân / nét
+    try:
+        return dmoi.ap(out, mats, q, phan_vung=mna.phan_vung_mat_chi_tiet,
+                       da_than=lambda W, H: lc._mat_na_nguoi(mats, W, H, (2,)))
+    except Exception as e:                         # noqa: BLE001
+        import traceback
+        da._LOI["da_moi"] = str(e)
+        print("Lỗi Da mới:", e, file=sys.stderr)      # ghi nhật ký – lỗi không được im lặng bỏ qua bước da
+        traceback.print_exc()
+        return out
+
+
+def toc_va_da_da_moi(out, mats, p):
+    if not float(p.get("da_moi", 0) or 0) and not _cd_co_tong(p):
+        return _toc_va_da_cu(out, mats, p)
+    return _toc_va_da_cu(out, mats, _bo_da_cu(p, DA_CU_AI))
+
+
+ca.da_va_mau_mat = da_va_mau_mat_da_moi
+ca.toc_va_da_than = toc_va_da_da_moi
 
 
 def che_hoi_mo_rong(out, mats, p):
@@ -605,6 +794,7 @@ _mau_sac_lop = ca.mau_sac
 def hoc_tu_mau_mo_rong(goc, mau, ten, thu_muc, ghi=print):
     """Lõi học bảng màu + chi tiết; thêm đích da, màu trung tính, độ sáng nền, vùng màu (hoc_thich_ung)."""
     bc_ = _hoc_goc(goc, mau, ten, thu_muc, ghi)
+    mau = ca.xoa_diem_la(ca.thu_nho(mau, 2600))        # bỏ chữ logo / chữ đè trước khi học đích da, ánh sáng
     try:
         ghi("Đang học đích da từng người và ánh sáng của ảnh gốc...")
         def tim(img, co):
@@ -735,8 +925,49 @@ def mau_sac_va_nen(img, p):
 
 ca.mau_sac = mau_sac_va_nen
 
-THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Phông nền", "Chi tiết", "Nhận diện", "Da", "Khuôn mặt", "Mắt & Răng", "Trang điểm",
-              "Dáng", "Cắt & Xoay"]
+# ===================== SÁNG TỐI & VÙNG CHUYỂN THEO ẢNH EVOTO (bản đồ chỉnh sửa thấp tần, học từng ảnh) =====================
+import hoc_da_anh as hda  # noqa: E402
+
+ca.MAC_DINH.setdefault("hoc_ban_do", 0)
+for _tab in ca.GIAO_DIEN:
+    for _sec in _tab["sections"]:
+        if _sec.get("title") == "Màu mẫu" and not any(it.get("k") == "hoc_ban_do" for it in _sec["items"]):
+            _sec["items"].append(ca._s("hoc_ban_do", "Sáng tối & vùng chuyển theo ảnh Evoto (mặt → cổ, mũi, mắt, chân tóc)",
+                                        0, 150, 0))
+_xoa_nhan_ao_goc = ca.xoa_nhan_ao
+
+
+def xoa_nhan_ao_va_ban_do(out, mats, p):
+    """Sau bước da / tóc / quần áo, TRƯỚC tạo hình mặt, dáng, cắt xoay: cộng bản đồ chỉnh sửa học từ ảnh Evoto."""
+    out = _xoa_nhan_ao_goc(out, mats, p)
+    muc = float(p.get("hoc_ban_do") or 0) / 100
+    if muc > 0 and p.get("lut"):
+        goc_bd = os.path.join(ca.THU_MUC_CONG_THUC, p["lut"][:-5] + ".ban_do")
+        bd = hda.doc_ban_do(goc_bd + ".npy")
+        # bản đồ học khi Loop còn cắt khung sửa méo (không có tệp đánh dấu .khung) -> đổi sang khung đang dùng
+        khung_bd = "khong_sua" if os.path.exists(goc_bd + ".khung") else "sua"
+        khung_nay = "sua" if (ca.RAW_SUA_ONG_KINH or not ca.RAW_MAC) else "khong_sua"
+        ti_le = 1.0
+        if khung_bd == "sua" and khung_nay == "khong_sua":
+            ti_le = ca.TI_LE_KHUNG_SUA
+        elif khung_bd == "khong_sua" and khung_nay == "sua":
+            ti_le = 1 / ca.TI_LE_KHUNG_SUA
+        out = hda.ap_ban_do(out, bd, muc, ti_le=ti_le)
+    return out
+
+
+ca.xoa_nhan_ao = xoa_nhan_ao_va_ban_do
+
+# ===================== BẢNG "CHÂN DUNG" GIỐNG EVOTO (cùng tên & thang số; tắt mặc định) =====================
+import chan_dung_evoto as cde  # noqa: E402
+
+for _k, _v in cde.MAC_DINH.items():
+    ca.MAC_DINH.setdefault(_k, _v)
+if not any(t["tab"] == "Chân dung" for t in ca.GIAO_DIEN):
+    ca.GIAO_DIEN.append(cde.giao_dien(ca._s))
+
+THU_TU_THE = ["Màu AI", "Học màu", "Màu sắc", "Mặt nạ", "Phông nền", "Chi tiết", "Nhận diện", "Chân dung", "Da", "Khuôn mặt",
+              "Mắt & Răng", "Trang điểm", "Dáng", "Cắt & Xoay"]
 ca.GIAO_DIEN.sort(key=lambda t: THU_TU_THE.index(t["tab"]) if t["tab"] in THU_TU_THE else 99)   # chỉ đổi thứ tự hiển thị
 
 
@@ -771,10 +1002,15 @@ _chinh_goc = ca.chinh
 
 def chinh_mo_rong(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
     """ca.chinh + bước phong cách đã học (chỉ khi người dùng chọn hồ sơ). GFPGAN chỉ chạy khi bật công tắc."""
+    if p.get("ev_bat"):            # bảng Chân dung kiểu Evoto: đổi thang Evoto -> thanh xử lý của Loop (thay thanh cũ)
+        p = dict(p)
+        p.update(cde.sang_loop(p))
     if not p.get("gfp_bat") and p.get("phuc_hoi"):
         p = dict(p, phuc_hoi=0)
     if p.get("xoa"):                # xoá thông minh chạy trước mọi chỉnh sửa khác
         img = lc.xtm.ap_xoa(img, p["xoa"])
+    for _k in [k for k in da._LOI if k != "vision"]:   # lỗi các bước của LẦN DỰNG NÀY (dấu "đã áp đủ" ở giao diện)
+        da._LOI.pop(_k, None)
     lc.dat_mats(mats, img)         # mặt nạ cục bộ (người / phông nền) tính trên đúng ảnh gốc này
     lc._TL.dung_nen = True         # cho phép bước Phông nền chạy trong lần dựng này
     try:
@@ -821,6 +1057,31 @@ def ghi_json(duong, d):
     with open(tam, "w", encoding="utf-8") as fh:
         json.dump(d, fh, ensure_ascii=False, indent=1)
     os.replace(tam, duong)
+
+
+BANG_MAU_EVOTO = os.path.join(THU_MUC_GOC, "mau_raw", "evoto_s5m2.cube")
+CHE_DO_RAW = ("evoto", "mac", "jpeg")
+
+
+def dat_che_do_raw(che_do=None):
+    """Cách hiện ảnh RAW: "evoto" = giải mã macOS + bảng màu học từ EVOTO (mặc định), "mac" = giải mã như macOS,
+    "jpeg" = ảnh JPEG máy ảnh nhúng trong RAW (như bản cũ)."""
+    if che_do is None:
+        ch = doc_cau_hinh()
+        che_do = ch.get("raw_che_do") or ("evoto" if ch.get("raw_mac", True) else "jpeg")
+    che_do = che_do if che_do in CHE_DO_RAW else "evoto"
+    bang = BANG_MAU_EVOTO if che_do == "evoto" else None
+    sua = che_do != "evoto"                       # "như EVOTO": khung không cắt sửa méo (như Evoto – không bị phóng 1,2 %)
+    doi = (che_do != "jpeg") != ca.RAW_MAC or bang != ca.RAW_BANG_MAU or sua != ca.RAW_SUA_ONG_KINH
+    ca.RAW_MAC, ca.RAW_BANG_MAU, ca.RAW_SUA_ONG_KINH = che_do != "jpeg", bang, sua
+    if doi:
+        with _ANH_KHOA:
+            _ANH.clear()
+        with _PT_KHOA:
+            _PT.clear()
+        _NGUON.clear()
+        _LON.update(khoa=None, du_lieu=None)
+    return che_do
 
 
 def doc_cau_hinh():
@@ -886,6 +1147,8 @@ def tao_du_an(ten, duong=None, nhom=None):
     d = {"id": pid, "ten": ten, "nhom": nhom or NHOM_MAC_DINH, "tao": bay, "cap_nhat": bay,
          "nguon": [duong] if duong else [], "anh": anh}
     ghi_json(tep_du_an(pid), d)
+    if duong and anh:
+        d["culling"] = ap_culling_thu_muc(pid, duong, anh)      # thư mục ảnh xuất từ Loop AI Culling
     return d
 
 
@@ -913,6 +1176,8 @@ def them_vao_du_an(pid, duong):
     if duong not in nguon:
         nguon.append(duong)
     sua_du_an(pid, anh=d.get("anh", []) + them, nguon=nguon)
+    if them and os.path.isdir(duong):
+        ap_culling_thu_muc(pid, duong, them)
     return len(them)
 
 
@@ -1191,6 +1456,18 @@ def luu_phien(duong, ts, cs=None):
                                 "luc": time.strftime("%Y-%m-%d %H:%M:%S")})
 
 
+MUON_GIONG_THAP = 40          # % giống ảnh nhỏ: dưới mức này màu mượn dễ sai cảnh -> dấu ⇄ đỏ "cần xem"
+
+
+def _dau_muon(ph):
+    """Ảnh có màu MƯỢN từ ảnh kế bên: 1 = giống, 2 = ít giống (cần xem); 0 = không mượn."""
+    ts = (ph or {}).get("ts")
+    if not isinstance(ts, dict) or not lme.la_mau_muon(ts):
+        return 0
+    d = lme.doc_json_an_toan(os.path.join(ca.THU_MUC_CONG_THUC, ts["lut"][:-5] + ".json")) or {}
+    return 2 if (d.get("nguon_hoc") or {}).get("giong", 100) < MUON_GIONG_THAP else 1
+
+
 def da_chinh(ph):
     if not ph or not isinstance(ph.get("ts"), dict):
         return False
@@ -1371,7 +1648,7 @@ def exif_dang_mo():
         _EXIF[duong] = kq
         while len(_EXIF) > 200:
             _EXIF.popitem(last=False)
-    return _EXIF[duong]
+    return dict(_EXIF[duong], culling=culling_cua(duong))
 
 
 def anh_mat(k):
@@ -1543,6 +1820,157 @@ def dat_sao(ds_i, n):
     return n
 
 
+# ===================== nhập từ Loop AI Culling (phần mềm chọn ảnh) =====================
+# Loop AI Culling ghi file *.loopcull.json khi xuất ảnh: danh sách ảnh đã chọn + sao + loại cảnh (lễ / khách / bàn),
+# nhóm khách, sự kiện, cảnh báo cần xem (mắt nhắm, mặt mờ). Ở đây: tạo dự án đúng bộ ảnh đó, gắn sẵn sao, và lưu
+# thông tin từng ảnh (hiện ở dòng thông số chụp khi mở ảnh). Ảnh gốc không bị đụng tới.
+DUOI_CULLING = ".loopcull.json"
+
+
+def tep_culling(pid):
+    return os.path.join(THU_MUC_DU_AN, pid, "culling.json")
+
+
+def doc_tep_culling(duong):
+    d = doc_json(duong)
+    if not isinstance(d, dict) or d.get("format") != "loop-culling-handoff" or not isinstance(d.get("images"), list):
+        raise ValueError("File không phải file thông tin của Loop AI Culling (.loopcull.json)")
+    return d
+
+
+def _tim_culling_trong(thu_muc):
+    """File .loopcull.json mới nhất trong thư mục (xuất nhiều lần thì lấy lần gần nhất)."""
+    try:
+        ds = [os.path.join(thu_muc, f) for f in os.listdir(thu_muc)
+              if f.endswith(DUOI_CULLING) and not f.startswith(".")]
+    except OSError:
+        return None
+    return max(ds, key=os.path.getmtime) if ds else None
+
+
+def _duong_that(a, thu_muc_tep):
+    """Ảnh nằm ở đâu: bản đã xuất -> cùng tên cạnh file thông tin -> ảnh gốc."""
+    for f in (a.get("exported"), os.path.join(thu_muc_tep, a.get("file") or ""), a.get("path")):
+        if f and os.path.isfile(f):
+            return f
+    return None
+
+
+def _uu_tien_jpg(ds):
+    """RAW + JPG cùng lần chụp chỉ lấy JPG (giống khi tạo dự án từ thư mục)."""
+    theo = OrderedDict()
+    for f in ds:
+        k, duoi = os.path.splitext(f)
+        if k in theo and duoi.lower() not in (".jpg", ".jpeg"):
+            continue
+        theo[k] = f
+    return list(theo.values())
+
+
+def _ghi_culling_du_an(pid, anh_tt, ghi_de_sao):
+    """anh_tt: [(đường dẫn ảnh, thông tin culling)]. Gắn sao (không đè sao đã chấm trừ khi ghi_de_sao) + lưu thông tin."""
+    tsao = os.path.join(THU_MUC_DU_AN, pid, "danh_gia.json")
+    sao, tt = doc_json(tsao) or {}, doc_json(tep_culling(pid)) or {}
+    n_sao = 0
+    for f, a in anh_tt:
+        tt[f] = {k: a.get(k) for k in ("file", "path", "stars", "stars_by", "export", "kind", "kind_name", "seq",
+                                       "kieu", "guest_group", "event", "labels", "faces", "eye", "warnings",
+                                       "reason", "time")}
+        n = a.get("stars")
+        if isinstance(n, int) and 1 <= n <= 5:
+            try:
+                k = khoa_anh(f)
+            except OSError:
+                continue
+            if ghi_de_sao or k not in sao:
+                sao[k] = n
+                n_sao += 1
+    ghi_json(tsao, sao)
+    ghi_json(tep_culling(pid), tt)
+    _TT_CULLING.clear()
+    return n_sao
+
+
+def nhap_culling(duong_tep, ten=None, nhom=None):
+    """Tạo dự án mới từ file .loopcull.json. Trả thống kê để báo cho người dùng."""
+    d = doc_tep_culling(duong_tep)
+    goc = os.path.dirname(os.path.abspath(duong_tep))
+    co, thieu = [], []
+    for a in d["images"]:
+        f = _duong_that(a, goc)
+        (co if f else thieu).append((f, a) if f else a.get("file") or a.get("path"))
+    tt_cua = {f: a for f, a in co}
+    anh = [f for f in _uu_tien_jpg([f for f, _ in co]) if os.path.splitext(f)[1].lower() in DUOI_ANH]
+    if not anh:
+        raise ValueError("Không tìm thấy ảnh nào của file này trên ổ (ổ chứa ảnh chưa cắm, hoặc ảnh đã bị di chuyển).")
+    bay = time.strftime("%Y-%m-%d %H:%M:%S")
+    pid = time.strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    ten = (ten or "").strip() or d.get("project") or os.path.basename(goc)
+    nguon = sorted({os.path.dirname(f) for f in anh})
+    da_ = {"id": pid, "ten": ten, "nhom": nhom or NHOM_MAC_DINH, "tao": bay, "cap_nhat": bay, "nguon": nguon,
+           "anh": anh, "culling": {"tep": os.path.abspath(duong_tep), "tao": d.get("created"), "so_anh": len(d["images"])}}
+    ghi_json(tep_du_an(pid), da_)
+    n_sao = _ghi_culling_du_an(pid, [(f, tt_cua[f]) for f in anh], True)
+    return {"id": pid, "ten": ten, "so_anh": len(anh), "sao": n_sao, "thieu": len(thieu), "vi_du_thieu": thieu[:5]}
+
+
+def ap_culling_thu_muc(pid, thu_muc, ds_anh):
+    """Tạo dự án / thêm thư mục ảnh mà trong đó có file .loopcull.json: tự gắn sao + thông tin cho ảnh trùng tên."""
+    tep = _tim_culling_trong(thu_muc) if thu_muc and os.path.isdir(thu_muc) else None
+    if not tep:
+        return 0
+    try:
+        d = doc_tep_culling(tep)
+    except ValueError:
+        return 0
+    theo_ten = {}
+    for a in d["images"]:
+        theo_ten.setdefault(a.get("file"), a)
+        if a.get("exported"):
+            theo_ten.setdefault(os.path.basename(a["exported"]), a)
+    cap = [(f, theo_ten[os.path.basename(f)]) for f in ds_anh if os.path.basename(f) in theo_ten]
+    if not cap:
+        return 0
+    _ghi_culling_du_an(pid, cap, False)
+    return len(cap)
+
+
+_TT_CULLING = {}
+
+
+def culling_cua(duong):
+    """Thông tin Loop AI Culling của ảnh đang mở (nếu dự án được nhập từ Loop AI Culling)."""
+    pid = DA.id
+    if not pid:
+        return None
+    if pid not in _TT_CULLING:
+        _TT_CULLING.clear()
+        _TT_CULLING[pid] = doc_json(tep_culling(pid)) or {}
+    return _TT_CULLING[pid].get(duong)
+
+
+def hien_trong_finder(f):
+    """Mở Finder ở thư mục chứa ảnh, chọn sẵn ảnh. File đã mất thì mở thư mục gần nhất còn tồn tại."""
+    if not f:
+        return {"ok": False, "loi": "Không có ảnh"}
+    if os.path.exists(f):
+        subprocess.Popen(["open", "-R", f])
+        return {"ok": True, "thu_muc": os.path.dirname(f)}
+    tm = os.path.dirname(f)
+    while tm and not os.path.isdir(tm) and os.path.dirname(tm) != tm:
+        tm = os.path.dirname(tm)
+    if tm and os.path.isdir(tm) and tm not in ("/", "/Volumes"):
+        subprocess.Popen(["open", tm])
+        return {"ok": True, "thu_muc": tm, "loi": "Không còn file ở chỗ cũ (ổ chưa cắm hoặc đã di chuyển) – mở thư mục gần nhất"}
+    return {"ok": False, "loi": "Không tìm thấy file hay thư mục chứa ảnh (ổ chưa cắm?)"}
+
+
+def chon_tep_mac(loi_nhac="Chọn file"):
+    r = subprocess.run(["osascript", "-e", f'POSIX path of (choose file with prompt "{loi_nhac}")'],
+                       capture_output=True, text=True, timeout=600)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
 # ===================== AI TỰ CHỈNH TOÀN BỘ (theo tình huống ảnh) =====================
 import tu_dong_ai as tda  # noqa: E402
 
@@ -1556,6 +1984,168 @@ def cai_san_3_buoc(d):
     if d.get("lut") and chm.doc_mau(ca.THU_MUC_CONG_THUC, d["lut"]) is not None and "hoc_chuan_hoa" not in d:
         d = dict(d, hoc_chuan_hoa=100, hoc_thich_ung=0)
     return d
+
+
+# ===================== LẤY MẪU TỪ EVOTO (chụp cửa sổ Evoto, học & áp ngay vào ảnh cùng vị trí) =====================
+import lay_mau_evoto as lme  # noqa: E402
+
+
+def _ts_tu_mau(d):
+    """Thông số phiên chỉnh = mặc định + màu học (như chọn một cài sẵn, nhưng không gắn tên cài sẵn)."""
+    ts = {k: v for k, v in ca.MAC_DINH.items()}
+    ts.update(cai_san_3_buoc(d))
+    return ts
+
+
+def _mats_day_du(img):
+    with MO_HINH:
+        m = ca.tim_mat(img, ca.THU_MUC_GOC)
+        m = ca.nhan_dien_vai(img, m, ca.THU_MUC_GOC)
+        m = ca.phan_vung_nguoi(img, m, ca.THU_MUC_GOC)
+        return ca._mat_huu_han(ca.phan_vung_than(img, m, ca.THU_MUC_GOC))
+
+
+def _hoc_ban_do(goc, vung, ts):
+    return hda.hoc_ban_do(goc, vung, dict(ts, ev_bat=0, hoc_ban_do=0), ca, chinh_mo_rong, _mats_day_du)
+
+
+def _khop_da(goc, vung, ts):
+    """Dò thanh da của Loop cho vùng da giống ảnh Evoto (hoc_da_anh). ts: thông số màu đã học."""
+    import hoc_da_anh as hda
+    return hda.khop(goc, vung, dict(ts, ev_bat=0), ca, chinh_mo_rong, _mats_day_du)
+
+
+def _vi_tri_ten(ten):
+    """Vị trí (0..) của ảnh có tên file 'ten' trong dự án đang mở, None nếu không có."""
+    with DA.khoa:
+        tep = list(DA.tep)
+    for i, f in enumerate(tep):
+        if os.path.basename(f) == ten:
+            return i
+    return None
+
+
+def _tep_tien_do_ev(che_do=None):
+    """Tiến độ lấy mẫu Evoto: học màu (evoto_tien_do.json) và học chân dung (evoto_tien_do_cd.json) lưu riêng.
+    Không nói chế độ: tệp mới hơn (lần chạy gần nhất)."""
+    goc = os.path.join(THU_MUC_DU_AN, DA.id)
+    mau, cd = os.path.join(goc, "evoto_tien_do.json"), os.path.join(goc, "evoto_tien_do_cd.json")
+    if che_do == "chan_dung":
+        return cd
+    if che_do in ("mau", "tron_bo"):                 # Học từ Evoto (một lần bấm) dùng tệp tiến độ chính
+        return mau
+    co = [x for x in (mau, cd) if os.path.exists(x)]
+    return max(co, key=os.path.getmtime) if co else mau
+
+
+def _dung_cd(img, ts):
+    """Loop dựng ảnh để học chân dung: màu đã học, KHÔNG da / chân dung (để phần khác với Evoto chính là chân dung)."""
+    mats = _mats_day_du(img)
+    q = dict(ts, ev_bat=0, da_moi=0, cd_dang=0, cd_tong=0, cd_tep="", **{k: 0 for k in DA_CU + DA_CU_AI})
+    L = ca.chinh(img.copy(), [dict(m) for m in mats], ca.doc_tham_so(q))
+    H, W = L.shape[:2]
+    return L, lc._mat_na_nguoi_cu(mats, W, H, (1, 2, 3, 4, 5)) if mats else np.zeros((H, W), np.float32)
+
+
+def xu_ly_evoto(lenh, d):
+    if lenh == "kiem_tra":
+        pid, wid = lme.tim_evoto()
+        anh = lme.chup(wid) if wid else None            # chụp thử thật: chắc hơn hỏi quyền (có máy báo sai)
+        return {"ok": True, "evoto": bool(wid), "tro_nang": lme.co_quyen_tro_nang(),
+                "ghi_man_hinh": (anh is not None and float(anh.std()) > 1.0) if wid else lme.co_quyen_ghi_man_hinh(),
+                "dang_mo": DA.dang_mo,
+                "ten_mo": os.path.basename(tep_i(DA.dang_mo) or "")}
+    if lenh == "mo_quyen":
+        lme.mo_cai_dat_quyen("ghi_man_hinh" if d.get("loai") == "ghi_man_hinh" else "tro_nang")
+        return {"ok": True}
+    if lenh in ("tien_do", "bo_tien_do"):            # tiến độ lấy mẫu đã lưu của dự án đang mở (chạy tiếp sau gián đoạn)
+        if not DA.id:
+            return {"ok": True, "co": False}
+        tep = _tep_tien_do_ev(d.get("che_do"))
+        if lenh == "bo_tien_do":
+            if lme.TT["dang_chay"]:
+                return {"ok": False, "loi": "Đang chạy – bấm Dừng trước"}
+            lme.xoa_tien_do(tep)
+            return {"ok": True}
+        td = lme.doc_tien_do(tep)
+        return dict(td, co=True, che_do="chan_dung" if tep.endswith("_cd.json") else (td.get("che_do") or "mau")) \
+            if td else {"ok": True, "co": False}
+    if lenh in ("bat_dau", "tiep_tuc"):
+        # cách biết Evoto đã xong một ảnh, theo lựa chọn đang hiện trên giao diện: "cu" (bấm làm mới phong cách AI rồi
+        # chờ 2048) | "dai_anh" (theo dải ảnh Evoto: ô sáng + 2048 vàng, không bấm làm mới, học song song với Evoto)
+        cach = d.get("cach") if d.get("cach") in ("cu", "dai_anh") else None
+        if lenh == "tiep_tuc":                       # theo đúng tuỳ chọn của lần chạy trước
+            d = dict(d, **((lme.doc_json_an_toan(_tep_tien_do_ev(d.get("che_do"))) or {}).get("tham_so") or {}),
+                     lam_lai_loi=bool(d.get("lam_lai_loi")))
+        che_do = d.get("che_do") if d.get("che_do") in ("chan_dung", "tron_bo") else "mau"
+        tron = che_do == "tron_bo"                   # HỌC TỪ EVOTO một lần bấm: màu + chân dung từ một khung
+
+        def ds_tep():
+            with DA.khoa:
+                return list(DA.tep)
+        mt = {"tep_i": tep_i, "doc_anh": doc_anh, "doc_phien": doc_phien, "luu_phien": luu_phien,
+              "khoa_anh": khoa_anh, "ts_tu": _ts_tu_mau, "thu_muc_cs": lambda: ca.THU_MUC_CONG_THUC,
+              "hoc": lambda goc, mau, ten, thu: hoc_tu_mau_mo_rong(goc, mau, ten, thu, ghi=lambda *a: None),
+              "gioi_han": lc._gioi_han, "thong_so": bool(d.get("thong_so", False)) and not tron,
+              "khop_da": _khop_da if d.get("hoc_da", False) and not tron else None,
+              "anh_nho": anh_nho_an_toan, "ds_tep": ds_tep,
+              "ban_do": _hoc_ban_do if d.get("ban_do", True) else None,     # màu theo vùng (mặt sáng như Evoto) – luôn học
+              "vi_tri_ten": _vi_tri_ten, "tep_tien_do": lambda: _tep_tien_do_ev(che_do),
+              "che_do": che_do, "dung_cd": _dung_cd}
+        i0 = int(d.get("i", DA.dang_mo))
+        return lme.bat_dau(int(d.get("so_anh") or 10), float(d.get("cho") or 20), i0, mt, bool(d.get("ghi_de")),
+                           lam_moi=bool(d.get("lam_moi")), tiep_tuc=(lenh == "tiep_tuc"),
+                           lam_lai_loi=bool(d.get("lam_lai_loi")),
+                           cach=cach if (cach or lenh == "tiep_tuc") else "cu")
+    if lenh == "xoa":                               # bỏ màu Evoto đã áp (ảnh đang chọn hoặc cả dự án)
+        with DA.khoa:
+            tep = list(DA.tep)
+        ds = range(len(tep)) if d.get("tat_ca") else [int(i) for i in d.get("ds", []) if 0 <= int(i) < len(tep)]
+        mt = {"doc_phien": doc_phien, "luu_phien": luu_phien, "thu_muc_cs": lambda: ca.THU_MUC_CONG_THUC}
+        xong = set(lme.xoa_mau([tep[i] for i in ds], mt))
+        return {"ok": True, "ds": [i for i in ds if tep[i] in xong]}
+    if lenh == "muon":                              # ảnh lỗi / chọn: MƯỢN màu Evoto của ảnh kế bên giống nhất (không cần Evoto)
+        if lme.TT["dang_chay"]:
+            return {"ok": False, "loi": "Đang lấy mẫu Evoto – bấm Dừng trước"}
+        with DA.khoa:
+            tep = list(DA.tep)
+        if d.get("loi"):                            # các ảnh lỗi / chờ lại trong tiến độ đã lưu
+            hoc = (lme.doc_json_an_toan(_tep_tien_do_ev()) or {}).get("hoc") or {}
+            ds = [i for i, f in enumerate(tep) if (hoc.get(os.path.basename(f)) or {}).get("kq") in ("loi", "cho_lai")]
+        else:
+            ds = [int(i) for i in d.get("ds", []) if 0 <= int(i) < len(tep)]
+        mt = {"doc_phien": doc_phien, "luu_phien": luu_phien, "khoa_anh": khoa_anh, "ts_tu": _ts_tu_mau,
+              "thu_muc_cs": lambda: ca.THU_MUC_CONG_THUC, "anh_nho": anh_nho_an_toan}
+        kq = lme.muon_mau(ds, tep, mt, tep_td=_tep_tien_do_ev())
+        return {"ok": True, "kq": kq, "so": sum(1 for x in kq if "tu" in x),
+                "da_chinh": {str(x["i"]): da_chinh(doc_phien(tep[x["i"]])) for x in kq}}
+    if lenh == "dem":                               # số ảnh đang có màu Evoto trong dự án
+        with DA.khoa:
+            tep = list(DA.tep)
+        return {"ok": True, "ds": [i for i, f in enumerate(tep) if lme.la_mau_evoto((doc_phien(f) or {}).get("ts"))]}
+    if lenh == "ax":                                # đọc giao diện Evoto qua Trợ năng (chỉ đọc) – thông số đang chỉnh
+        import ax_evoto as axe
+        pid, wid = lme.tim_evoto()
+        if not pid:
+            return {"ok": False, "loi": "Không thấy Evoto"}
+        ma = axe.kiem_tra(pid)
+        if ma != 0:
+            return {"ok": False, "loi": f"Không đọc được giao diện Evoto (mã {ma})", "ma": ma}
+        nodes = axe.cay(pid)
+        return {"ok": True, "thanh_truot": axe.thanh_truot(nodes), "nut": nodes if d.get("tat_ca") else None}
+    if lenh == "dung":
+        lme.dung()
+        return {"ok": True}
+    if lenh == "trang_thai":
+        return dict(lme.trang_thai(), ok=True)
+    if lenh == "lam_moi":                           # bấm 🔄 phong cách AI cho từng ảnh trong Evoto (chế độ nhanh)
+        return lme.lam_moi_bat_dau(int(d.get("so_anh") or 1))
+    if lenh == "lam_moi_dung":
+        lme.lam_moi_dung()
+        return {"ok": True}
+    if lenh == "lam_moi_tt":
+        return dict(lme.lam_moi_trang_thai(), ok=True)
+    return {"ok": False, "loi": "Lệnh không hợp lệ"}
 
 
 def nen_cai_san(ten):
@@ -1882,20 +2472,62 @@ class XUAT:
     tong = 0
     loi: list = []
     thu_muc = ""
+    huy = False          # người dùng bấm Huỷ: ảnh đang làm dở vẫn xuất xong, ảnh còn lại dừng
+    bat_dau = 0.0
+    so_luong = 1         # số ảnh xuất cùng lúc
+    xong_luc = []        # thời điểm xong từng ảnh (ước tính thời gian còn lại)
+
+
+_TEN_KHOA = threading.Lock()
+
+
+def so_luong_xuat():
+    """Số ảnh xuất cùng lúc theo máy. Đo trên S52 (6 ảnh 24 MP, AI tự chỉnh đủ): lần lượt 93,5 s; 2 luồng 54,7 s (x1,7);
+    3 luồng 46,4 s (x2,0); ảnh ra trùng từng điểm ảnh với xuất lần lượt; RAM tối đa 7,2 GB. Đổi bằng biến môi trường
+    LOOP_RETOUCH_LUONG_XUAT (1..4)."""
+    try:
+        ep = int(os.environ.get("LOOP_RETOUCH_LUONG_XUAT", "0"))
+        if 1 <= ep <= 4:
+            return ep
+    except ValueError:
+        pass
+    try:
+        ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError):
+        ram = 8e9
+    nhan = os.cpu_count() or 4
+    if ram >= 15e9 and nhan >= 8:
+        return 3
+    if ram >= 7.5e9 and nhan >= 4:
+        return 2
+    return 1
 
 
 def ten_khong_trung(thu_muc, ten, duoi):
-    p = os.path.join(thu_muc, ten + duoi)
-    k = 2
-    while os.path.exists(p):
-        p = os.path.join(thu_muc, f"{ten}_{k}{duoi}")
-        k += 1
-    return p
+    """Tên file chưa có trong thư mục – ĐĂNG KÝ NGAY (tạo file rỗng độc quyền) để nhiều luồng xuất cùng lúc không chọn trùng
+    một tên rồi ghi đè lên nhau (vd 2 ảnh cùng tên ở 2 thư mục máy). Người gọi ghi đè nội dung vào file này."""
+    with _TEN_KHOA:
+        k = 1
+        while True:
+            p = os.path.join(thu_muc, (ten if k == 1 else f"{ten}_{k}") + duoi)
+            try:
+                fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+                os.close(fd)
+                return p
+            except FileExistsError:
+                k += 1
+            except OSError:                    # ổ không cho tạo kiểu này (hiếm): quay về cách cũ
+                if not os.path.exists(p):
+                    return p
+                k += 1
 
 
 # Cài sẵn xuất có sẵn (giống danh sách xuất của Evoto / Lightroom). Người dùng lưu thêm cài sẵn riêng.
 XUAT_CO_SAN = [
-    {"id": "khach_goc", "ten": "JPEG gốc – gửi khách", "dang": "jpg", "chat_luong": 97, "kich": "goc", "thu_muc_con": "GUI KHACH"},
+    {"id": "khach_goc", "ten": "JPEG kích thước đầy đủ (Full size) – gửi khách", "dang": "jpg", "chat_luong": 97, "kich": "goc",
+     "thu_muc_con": "GUI KHACH"},
+    {"id": "tif_goc", "ten": "TIFF kích thước đầy đủ (Full size) – lưu trữ / in lớn", "dang": "tif", "kich": "goc",
+     "thu_muc_con": "FULL TIFF"},
     {"id": "web2048", "ten": "JPEG 2048 px – mạng xã hội", "dang": "jpg", "chat_luong": 90, "kich": "canh", "canh_dai": 2048,
      "thu_muc_con": "WEB"},
     {"id": "in13x18", "ten": "In 13×18 cm 300 ppi", "dang": "jpg", "chat_luong": 97, "kich": "in", "in_rong": 13, "in_cao": 18,
@@ -1938,7 +2570,46 @@ def ds_xuat_cs():
     return ds
 
 
-def _luu_anh(out, f, c):
+def exif_xuat(duong):
+    """EXIF cho ảnh xuất, chép từ file gốc (RAW / JPEG) qua ImageIO của macOS: ngày giờ chụp (+ múi giờ), máy, ống kính,
+    ISO, khẩu, tốc độ, tiêu cự, tác giả, bản quyền. Chiều ảnh = 1 (điểm ảnh đã xoay đúng). KHÔNG chép vị trí GPS.
+    Trước đây ảnh xuất mất hết EXIF -> điện thoại / Google Photos của khách xếp ảnh theo ngày xuất file, album lễ lộn xộn."""
+    try:
+        from Foundation import NSURL
+        from Quartz import CGImageSourceCopyPropertiesAtIndex, CGImageSourceCreateWithURL
+        from PIL import Image
+        from PIL.TiffImagePlugin import IFDRational
+        src = CGImageSourceCreateWithURL(NSURL.fileURLWithPath_(duong), None)
+        pr = CGImageSourceCopyPropertiesAtIndex(src, 0, None) if src else None
+        if not pr:
+            return b""
+        e, t = pr.get("{Exif}") or {}, pr.get("{TIFF}") or {}
+        ex = Image.Exif()
+        for tag, v in ((0x010F, t.get("Make")), (0x0110, t.get("Model")), (0x013B, t.get("Artist")),
+                       (0x8298, t.get("Copyright"))):
+            if v:
+                ex[tag] = str(v).strip()
+        ex[0x0131] = "Loop Retouch"
+        ex[0x0112] = 1
+        ifd = ex.get_ifd(0x8769)
+        for tag, v in ((0x9003, e.get("DateTimeOriginal")), (0x9004, e.get("DateTimeDigitized") or e.get("DateTimeOriginal")),
+                       (0x9011, e.get("OffsetTimeOriginal")), (0xA434, e.get("LensModel"))):
+            if v:
+                ifd[tag] = str(v).strip()
+        for tag, v in ((0x829A, e.get("ExposureTime")), (0x829D, e.get("FNumber")), (0x920A, e.get("FocalLength"))):
+            if v:
+                ifd[tag] = IFDRational(float(v))
+        iso = e.get("ISOSpeedRatings")
+        if iso:
+            ifd[0x8827] = int(iso[0])
+        if e.get("DateTimeOriginal"):
+            ex[0x0132] = str(e.get("DateTimeOriginal"))
+        return ex.tobytes()
+    except Exception:
+        return b""
+
+
+def _luu_anh(out, f, c, exif=b""):
     """Ghi JPEG / TIFF / PNG có hồ sơ màu sRGB và độ phân giải in (ppi); JPEG giới hạn dung lượng nếu có."""
     import io as _io
     from PIL import Image
@@ -1950,7 +2621,7 @@ def _luu_anh(out, f, c):
         im.save(f, format="TIFF", compression="tiff_lzw", dpi=(dpi, dpi), icc_profile=icc)
         return
     if dang == "png":
-        im.save(f, format="PNG", dpi=(dpi, dpi), icc_profile=icc, optimize=True)
+        im.save(f, format="PNG", dpi=(dpi, dpi), icc_profile=icc, optimize=True, exif=exif or b"")
         return
     q = int(c.get("chat_luong") or 95)
     toi_da = float(c.get("toi_da_mb") or 0) * 1024 * 1024
@@ -1961,10 +2632,11 @@ def _luu_anh(out, f, c):
     def nen(qq):
         b = _io.BytesIO()
         try:
-            im.save(b, format="JPEG", quality=qq, subsampling=0 if qq >= 90 else 2, optimize=True, dpi=(dpi, dpi), icc_profile=icc)
+            im.save(b, format="JPEG", quality=qq, subsampling=0 if qq >= 90 else 2, optimize=True, dpi=(dpi, dpi), icc_profile=icc,
+                    exif=exif or b"")
         except OSError:                        # Pillow đôi khi không tối ưu được bảng mã: lưu thường
             b = _io.BytesIO()
-            im.save(b, format="JPEG", quality=qq, subsampling=0 if qq >= 90 else 2, dpi=(dpi, dpi), icc_profile=icc)
+            im.save(b, format="JPEG", quality=qq, subsampling=0 if qq >= 90 else 2, dpi=(dpi, dpi), icc_profile=icc, exif=exif or b"")
         return b.getvalue()
     du = nen(q)
     if toi_da and len(du) > toi_da:            # giảm chất lượng từng bước cho vừa dung lượng mục tiêu (không dưới 70)
@@ -1981,6 +2653,21 @@ def _luu_anh(out, f, c):
         fh.write(du)
 
 
+def thu_nho_giu_net(img, canh=None, kich=None):
+    """Thu nhỏ khi xuất mà không nhoè: tỉ lệ gần 1 (≥ 0,75) dùng Lanczos (INTER_AREA ở tỉ lệ sát 1 làm mờ cả ảnh),
+    thu nhiều thì INTER_AREA. kich = (rộng, cao) hoặc canh = cạnh dài."""
+    h, w = img.shape[:2]
+    if kich is None:
+        s = canh / max(h, w)
+        if s >= 1:
+            return img
+        kich = (max(1, round(w * s)), max(1, round(h * s)))
+    s = min(kich[0] / w, kich[1] / h)
+    if s >= 1:
+        return cv2.resize(img, kich, interpolation=cv2.INTER_CUBIC)
+    return cv2.resize(img, kich, interpolation=cv2.INTER_LANCZOS4 if s >= 0.75 else cv2.INTER_AREA)
+
+
 def xuat_theo_cs(duong, p, c):
     """Xuất 1 ảnh theo cài sẵn kiểu mới: kích thước gốc / cạnh dài / cỡ in (cm × ppi, lấp đầy hoặc vừa)."""
     img = doc_anh(duong)
@@ -1991,14 +2678,16 @@ def xuat_theo_cs(duong, p, c):
                float(p.get("cat_h") or 1) if float(p.get("cat_h") or 0) > 0 else 1.0)
     can = dai
     if k == "canh" and c.get("canh_dai"):
-        can = int(float(c["canh_dai"]) / phan * 1.02)
+        # dựng ĐÚNG cỡ cần xuất: bản cũ dựng to hơn 2 % rồi thu lại 2 % -> thu nhỏ tỉ lệ sát 1 bằng INTER_AREA làm NHOÈ
+        # cả ảnh (đo P1410274 xuất 2000 px: độ nét 13,7 -> 32,8; Evoto 22)
+        can = int(round(float(c["canh_dai"]) / phan))
     elif k == "in":
         can = int(max(float(c["in_rong"]), float(c["in_cao"])) / 2.54 * float(c.get("dpi") or 300) / phan * 1.05)
     src = ca.thu_nho(img, can) if can < dai else img
     out = ca.chinh(src.copy(), ca.doi_ty_le(mats, max(src.shape[:2]) / max(img.shape[:2])), p, nghieng)
     H, W = out.shape[:2]
     if k == "canh" and c.get("canh_dai") and max(H, W) > int(c["canh_dai"]):
-        out = ca.thu_nho(out, int(c["canh_dai"]))
+        out = thu_nho_giu_net(out, int(c["canh_dai"]))
     elif k == "in":
         dpi = float(c.get("dpi") or 300)
         tw, th = round(float(c["in_rong"]) / 2.54 * dpi), round(float(c["in_cao"]) / 2.54 * dpi)
@@ -2006,12 +2695,12 @@ def xuat_theo_cs(duong, p, c):
             tw, th = th, tw
         if c.get("lap") == "day":                  # lấp đầy khổ giấy: phóng cho kín rồi cắt phần thừa ở giữa
             s = max(tw / W, th / H)
-            r = cv2.resize(out, (max(tw, round(W * s)), max(th, round(H * s))), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+            r = thu_nho_giu_net(out, kich=(max(tw, round(W * s)), max(th, round(H * s))))
             y0, x0 = (r.shape[0] - th) // 2, (r.shape[1] - tw) // 2
             out = r[y0:y0 + th, x0:x0 + tw]
         else:                                      # vừa khổ giấy, giữ trọn ảnh
             s = min(tw / W, th / H)
-            out = cv2.resize(out, (round(W * s), round(H * s)), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+            out = thu_nho_giu_net(out, kich=(round(W * s), round(H * s)))
     return out
 
 
@@ -2029,7 +2718,7 @@ def xuat_mot(duong, p, tuy_chon):
         ten = os.path.splitext(os.path.basename(duong))[0] + hau
         out = xuat_theo_cs(duong, p, tuy_chon)
         f = ten_khong_trung(thu_muc, ten, {"tif": ".tif", "png": ".png"}.get(tuy_chon["dang"], ".jpg"))
-        _luu_anh(out, f, tuy_chon)
+        _luu_anh(out, f, tuy_chon, exif_xuat(duong))
         return [f]
     os.makedirs(thu_muc, exist_ok=True)
     if os.path.abspath(thu_muc) == os.path.abspath(os.path.dirname(duong)) and not tuy_chon.get("hau_to"):
@@ -2052,23 +2741,60 @@ def xuat_mot(duong, p, tuy_chon):
         lon = ca.chinh(src.copy(), ca.doi_ty_le(mats, max(src.shape[:2]) / max(img.shape[:2])), p, nghieng)
         f = ten_khong_trung(thu_muc, ten + ("_KHACH" if dang == "ca_hai" else ""), ".jpg")
         with open(f, "wb") as fh:
-            fh.write(ca.jpg_khach_bytes(lon, int(tuy_chon.get("chat_luong") or 97)))
+            fh.write(ca.jpg_khach_bytes(lon, int(tuy_chon.get("chat_luong") or 97), exif_xuat(duong)))
         ra.append(f)
     return ra
 
 
 def xuat_bo(ds_i, tuy_chon):
+    """Xuất nhiều ảnh – SONG SONG (so_luong_xuat() ảnh cùng lúc), có Huỷ và ước tính thời gian còn lại."""
+    from concurrent.futures import ThreadPoolExecutor
     ds = [f for f in (tep_i(i) for i in ds_i) if f]
+    n = max(1, min(so_luong_xuat(), len(ds)))
     XUAT.dang, XUAT.xong, XUAT.tong, XUAT.loi, XUAT.thu_muc = True, 0, len(ds), [], tuy_chon["thu_muc"]
-    for duong in ds:
+    XUAT.huy, XUAT.bat_dau, XUAT.so_luong, XUAT.xong_luc = False, time.time(), n, []
+    khoa = threading.Lock()
+
+    def mot(duong):
+        if XUAT.huy:
+            return
         try:
             ts = (doc_phien(duong) or {}).get("ts") or {}
             xuat_mot(duong, ca.doc_tham_so(ts), tuy_chon)
         except Exception as e:
-            XUAT.loi.append(f"{os.path.basename(duong)}: {e}")
-        XUAT.xong += 1
-    XUAT.dang = False
-    luu_cau_hinh(xuat=tuy_chon)
+            with khoa:
+                XUAT.loi.append(f"{os.path.basename(duong)}: {e}")
+        with khoa:
+            XUAT.xong += 1
+            XUAT.xong_luc.append(time.time())
+
+    try:
+        if n == 1:
+            for duong in ds:
+                mot(duong)
+        else:
+            with ThreadPoolExecutor(n, thread_name_prefix="xuat") as ex:
+                list(ex.map(mot, ds))
+    finally:
+        if XUAT.huy and XUAT.xong < XUAT.tong:
+            XUAT.loi.append(f"đã huỷ – {XUAT.tong - XUAT.xong} ảnh chưa xuất")
+        XUAT.dang = False
+        luu_cau_hinh(xuat=tuy_chon)
+
+
+def tien_do_xuat():
+    """Tiến độ xuất + ước tính thời gian còn lại (theo tốc độ các ảnh vừa xong, đã tính xuất song song)."""
+    con = None
+    if XUAT.dang and XUAT.xong >= 1:
+        moc = XUAT.xong_luc[-min(len(XUAT.xong_luc), 3 * XUAT.so_luong):]
+        if len(moc) >= 2 and moc[-1] > moc[0]:
+            moi_anh = (moc[-1] - moc[0]) / (len(moc) - 1)
+        else:
+            moi_anh = (time.time() - XUAT.bat_dau) / XUAT.xong
+        con = max(0, int(moi_anh * (XUAT.tong - XUAT.xong)))
+    return {"dang": XUAT.dang, "xong": XUAT.xong, "tong": XUAT.tong, "loi": XUAT.loi, "thu_muc": XUAT.thu_muc,
+            "huy": XUAT.huy, "so_luong": XUAT.so_luong, "con_lai_s": con,
+            "da_chay_s": int(time.time() - XUAT.bat_dau) if XUAT.bat_dau else 0}
 
 
 def chon_thu_muc_mac(loi_nhac="Chọn thư mục"):
@@ -2117,9 +2843,13 @@ class XuLy(ca.XuLy):
                         k = khoa_anh(f)
                     except OSError:
                         k = ""
+                    cl = culling_cua(f) or {}
+                    ph = doc_phien(f) if k else None
+                    goc = cl.get("path") if cl.get("path") and cl.get("path") != f else None
                     ds.append({"i": i, "ten": os.path.basename(f), "duoi": os.path.splitext(f)[1][1:].upper(),
-                               "da_chinh": da_chinh(doc_phien(f)) if k else False, "co": bool(k), "sao": sao.get(k, 0),
-                               "k": k})
+                               "thu_muc": os.path.dirname(f), "goc": goc,
+                               "da_chinh": da_chinh(ph) if k else False, "co": bool(k), "sao": sao.get(k, 0),
+                               "k": k, "muon": _dau_muon(ph)})
                 return self.gui_json({"id": DA.id, "ten": DA.ten, "ds": ds, "dang_mo": DA.dang_mo})
             if u.path == "/anh_nho":
                 f = tep_i(int(q.get("i", ["-1"])[0]))
@@ -2205,8 +2935,7 @@ class XuLy(ca.XuLy):
             if u.path == "/cs_da_xoa":
                 return self.gui_json({"ds": ds_cai_san_da_xoa()})
             if u.path == "/tien_do":
-                return self.gui_json({"dang": XUAT.dang, "xong": XUAT.xong, "tong": XUAT.tong, "loi": XUAT.loi,
-                                      "thu_muc": XUAT.thu_muc})
+                return self.gui_json(tien_do_xuat())
             if u.path == "/xuat/cai_san":
                 c = doc_cau_hinh().get("xuat") or {}
                 return self.gui_json({"ds": ds_xuat_cs(), "lan_truoc": c, "mo_ta_truoc": mo_ta_xuat(c) if c else "",
@@ -2216,6 +2945,10 @@ class XuLy(ca.XuLy):
                 return self.gui_json({"thu_muc": c.get("thu_muc") or os.path.join(os.path.expanduser("~"), "Pictures", "Loop Retouch"),
                                       "dang": c.get("dang", "ca_hai"), "chat_luong": c.get("chat_luong", 97),
                                       "hau_to": c.get("hau_to", ""), "canh_dai": c.get("canh_dai", 0)})
+            if u.path == "/raw_che_do":
+                return self.gui_json({"che_do": dat_che_do_raw()})
+            if u.path == "/chon_tep_mac":
+                return self.gui_json({"duong": chon_tep_mac(q.get("nhac", ["Chọn file"])[0])})
             if u.path == "/chon_thu_muc_mac":
                 return self.gui_json({"duong": chon_thu_muc_mac(q.get("nhac", ["Chọn thư mục"])[0])})
             if u.path == "/ls/ho_so":
@@ -2241,6 +2974,8 @@ class XuLy(ca.XuLy):
         try:
             if self.path == "/hoc_mau":           # lõi học rồi ghi đè nếu trùng tên -> đặt tên không trùng trước
                 self._than = json.dumps({"ten": ten_hoc_moi(self.doc_d().get("ten", ""))}).encode()
+            if self.path.startswith("/evoto/"):
+                return self.gui_json(xu_ly_evoto(self.path[len("/evoto/"):], self.doc_d()))
             if self.path == "/xem":
                 d = self.doc_d()
                 if d.get("nhanh"):
@@ -2349,7 +3084,18 @@ class XuLy(ca.XuLy):
             if self.path == "/du_an/tao":
                 d = self.doc_d()
                 da = tao_du_an(d.get("ten"), d.get("duong") or None, d.get("nhom"))
-                return self.gui_json({"ok": True, "id": da["id"], "so_anh": len(da["anh"])})
+                return self.gui_json({"ok": True, "id": da["id"], "so_anh": len(da["anh"]),
+                                      "culling": da.get("culling", 0)})
+            if self.path == "/raw_che_do":
+                cd = str(self.doc_d().get("che_do") or "evoto")
+                luu_cau_hinh(raw_che_do=cd)
+                return self.gui_json({"ok": True, "che_do": dat_che_do_raw(cd)})
+            if self.path == "/du_an/nhap_culling":
+                d = self.doc_d()
+                try:
+                    return self.gui_json(dict(nhap_culling(d["duong"], d.get("ten")), ok=True))
+                except ValueError as e:
+                    return self.gui_json({"ok": False, "loi": str(e)})
             if self.path == "/du_an/mo":
                 d = mo_du_an(self.doc_d()["id"])
                 return self.gui_json({"ok": True, "so_anh": len(d.get("anh", []))})
@@ -2374,11 +3120,12 @@ class XuLy(ca.XuLy):
                 ph = (doc_phien(f) or {}) if f else {}
                 return self.gui_json({"ok": bool(f), "ts": ph.get("ts") or {}, "cs": ph.get("cs"),
                                       "ten": os.path.basename(f) if f else ""})
-            if self.path == "/mo_vi_tri":            # Mở vị trí file (Finder, chọn sẵn file)
-                f = tep_i(int(self.doc_d().get("i", -1)))
-                if f and os.path.exists(f):
-                    subprocess.Popen(["open", "-R", f])
-                return self.gui_json({"ok": bool(f and os.path.exists(f))})
+            if self.path == "/mo_vi_tri":            # Hiện trong Finder (chọn sẵn file)
+                d = self.doc_d()
+                f = tep_i(int(d.get("i", -1)))
+                if f and d.get("goc"):                # ảnh gốc trước khi Loop AI Culling sao chép ra thư mục xuất
+                    f = (culling_cua(f) or {}).get("path") or f
+                return self.gui_json(hien_trong_finder(f))
             if self.path == "/phien":
                 d = self.doc_d()
                 f = tep_i(int(d.get("i", -1)))
@@ -2404,6 +3151,8 @@ class XuLy(ca.XuLy):
                     rieng.append(c)
                 ghi_json(TEP_XUAT_CS, rieng)
                 return self.gui_json({"ok": True, "ds": ds_xuat_cs()})
+            if self.path == "/trang_thai_dung":       # lần dựng gần nhất: lỗi từng bước + Da mới đã áp bao nhiêu mặt
+                return self.gui_json(trang_thai_dung())
             if self.path == "/dong_bo_phan":
                 # gộp MỘT PHẦN thông số vào phiên chỉnh của nhiều ảnh (giữ phần còn lại của từng ảnh);
                 # giá trị null = bỏ khoá đó; thay=true: bắt đầu từ ảnh gốc
@@ -2428,6 +3177,9 @@ class XuLy(ca.XuLy):
                 return self.gui_json(doi_ten_cai_san(d.get("cu", ""), d.get("moi", "")))
             if self.path == "/cs_khoi_phuc":
                 return self.gui_json(khoi_phuc_cai_san(self.doc_d().get("muc", "")))
+            if self.path == "/xuat_huy":
+                XUAT.huy = bool(XUAT.dang)
+                return self.gui_json({"ok": True, "huy": XUAT.huy})
             if self.path == "/xuat_bo":
                 if XUAT.dang:
                     return self.gui_json({"ok": False, "loi": "Đang xuất bộ khác"})
@@ -2505,6 +3257,7 @@ def khoi_dong(cong=0):
         chuyen_du_lieu_cu()
     except Exception:
         pass
+    dat_che_do_raw()
     cu = doc_cau_hinh().get("du_an")
     if cu and os.path.exists(tep_du_an(cu)):
         try:

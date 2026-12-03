@@ -15,3 +15,12 @@ loop_retouch/ANH CHINH THU/
 loop_retouch/NGUOI QUAN TRONG.json
 loop_retouch/*.pt
 loop_retouch/CLIP/
+
+# Dữ liệu học da, ảnh khách, ảnh so sánh – nặng và riêng tư, không đưa vào git (chỉ giữ mã .py / .md)
+loop_retouch/mau_da/*
+!loop_retouch/mau_da/*.py
+!loop_retouch/mau_da/*.md
+loop_retouch/cong_cu/_so_sanh/
+nang_cap_*/cu/
+nang_cap_*/cu.tam/
+docs/PHAC_THAO_LAY_MAU_EVOTO.html

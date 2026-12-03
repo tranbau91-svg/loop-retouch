@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 loi_chinh_anh.py - LÕI XỬ LÝ ẢNH của Loop Retouch (bản sao độc lập, sao chép từ chinh_anh.py ngày 26/10/2026 để
-học tính năng; không liên kết và không ghi gì vào thư mục /Volumes/SAMSUNG DO/Claude).
+học tính năng; không liên kết và không ghi gì vào thư mục /Volumes/SAMSUNG DO/2 CONG CU SU KIEN/IN LAY LIEN).
 
 chinh_anh.py - Phần mềm chỉnh ảnh kiểu Evoto / Lightroom (histogram, cơ bản, đường cong, HSL, phân loại màu...),
 chạy trên Mac qua trình duyệt.
@@ -47,7 +47,8 @@ GIAO_DIEN = [
             _s("vung_sang", "Vùng sáng", -100, 100),
             _s("vung_toi", "Vùng tối", -100, 100),
             _s("mau_trang", "Trắng", -100, 100),
-            _s("mau_den", "Đen", -100, 100)]},
+            _s("mau_den", "Đen", -100, 100),
+            _s("hdr_ai", "AI cân sáng cục bộ (HDR: nâng vùng tối, giữ trắng & tương phản)", 0, 100, 0)]},
         {"title": "Ưu tiên", "items": [
             _s("ket_cau", "Kết cấu", -100, 100),
             _s("do_ro", "Độ nét (độ rõ)", -100, 100),
@@ -98,6 +99,8 @@ GIAO_DIEN = [
     {"tab": "Nhận diện", "sections": [{"title": "Nhận diện người", "items": [{"t": "nhan_dien"}]}]},
     {"tab": "Da", "sections": [{"title": "Da", "items": [
         _s("xoa_mun", "Xóa mụn, đốm", 0, 100, 0), _s("min_da", "Mịn da", 0, 100, 0),
+        _s("xoa_nhan_da", "Xoá nếp nhăn (đuôi mắt, trán, dưới mắt)", 0, 100, 0),
+        _s("da_evoto", "AI da kiểu EVOTO (lọc nhiễu giữ vân, nét mắt, mi, mày, môi)", 0, 100, 0),
         _s("van_da", "Giữ vân da", 0, 100, 55), _s("dong_bo_da", "Đồng bộ tông da", 0, 100, 0),
         _s("sang_mat", "Cân sáng mặt (tự động)", 0, 100, 0), _s("sang_da", "Da sáng", -100, 100),
         _s("hong_da", "Da hồng hào", -100, 100), _s("bong_dau", "Giảm bóng dầu", 0, 100, 0),
@@ -318,7 +321,8 @@ def _mp_tren_vung(mp, lmk, rgb, x0, y0, x1, y1, co=480, blend=False):
     s = co / max(ch, cw)
     nho = cv2.resize(crop, (max(1, round(cw * s)), max(1, round(ch * s))),
                      interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
-    res = lmk.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(nho)))
+    with KHOA_AI:
+        res = lmk.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(nho)))
     kq = []
     for i, lm in enumerate(res.face_landmarks):
         pts = np.array([[p.x * cw + x0, p.y * ch + y0] for p in lm], np.float32)
@@ -378,6 +382,88 @@ def tim_mat(img, thu_muc):
             giu.append(f)
     if not any(f["lm"] is not None for f in giu):
         _LM["ghi"] = f"MediaPipe đã chạy nhưng không đặt được điểm cho mặt nào (Haar tìm thấy {len(haar)} mặt)"
+    return _mat_huu_han(_loc_mat_gia(img, giu, thu_muc))
+
+
+def _mat_huu_han(mats):
+    """Bỏ khung mặt có giá trị NaN / vô cực (bộ đặt điểm đôi khi trả về điểm hỏng) – một khung hỏng từng làm cả bước
+    học ảnh lỗi "cannot convert float NaN to integer"; điểm mốc hỏng thì bỏ điểm mốc, giữ khung."""
+    kq = []
+    for f in mats or []:
+        try:
+            if not np.all(np.isfinite(np.asarray(f["box"], dtype=np.float64))):
+                continue
+            if f.get("lm") is not None and not np.all(np.isfinite(np.asarray(f["lm"], dtype=np.float64))):
+                f = dict(f, lm=None)
+        except (TypeError, ValueError, KeyError):
+            continue
+        kq.append(f)
+    return kq
+
+
+_YN = {}
+# Các mô hình nhận diện mặt (YuNet, SFace, MediaPipe) là đối tượng dùng chung, KHÔNG an toàn khi 2 luồng gọi cùng lúc:
+# học màu Evoto chạy nền + dựng ảnh xem trước cùng tìm mặt -> Loop Retouch sập (SIGSEGV trong FaceDetectorYN.detect,
+# 02/12/2026). Mọi lần gọi mô hình đi qua khoá này.
+import threading as _th
+KHOA_AI = _th.RLock()
+
+
+def _diem_yunet(img, box, thu_muc):
+    """Điểm tin cậy YuNet (0..1) cho đúng vùng mặt này (cắt quanh mặt, đưa về ~160 px); 0 nếu không thấy."""
+    if "det" not in _YN:
+        try:
+            _YN["det"] = cv2.FaceDetectorYN.create(_tim_model(thu_muc, YUNET), "", (320, 320), 0.3, 0.3, 20)
+        except Exception:
+            _YN["det"] = None
+    det = _YN["det"]
+    if det is None:
+        return 1.0                                     # không có YuNet -> không dùng tiêu chí này
+    H, W = img.shape[:2]
+    x, y, w, h = box
+    c = max(w, h, 1)
+    cx, cy = x + w / 2, y + h / 2
+    x0, y0 = int(max(0, cx - c * 1.2)), int(max(0, cy - c * 1.2))
+    x1, y1 = int(min(W, cx + c * 1.2)), int(min(H, cy + c * 1.2))
+    if x1 - x0 < 10 or y1 - y0 < 10:
+        return 0.0
+    s = 160 / c
+    crop = cv2.resize(img[y0:y1, x0:x1], None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
+    with KHOA_AI:                                      # YuNet dùng chung: 2 luồng cùng detect -> sập (SIGSEGV)
+        det.setInputSize((crop.shape[1], crop.shape[0]))
+        _, fs = det.detect(crop)
+    if fs is None:
+        return 0.0
+    gx, gy = (cx - x0) * s, (cy - y0) * s
+    ok = [r for r in fs if np.hypot(r[0] + r[2] / 2 - gx, r[1] + r[3] / 2 - gy) < 80]
+    return float(max(r[14] for r in ok)) if ok else 0.0
+
+
+def _ti_le_da(img, box):
+    """Tỉ lệ điểm có màu da (YCrCb) ở phần giữa khung mặt."""
+    x, y, w, h = (int(round(v)) for v in box)
+    c = img[max(0, y + h // 5):max(0, y + h * 4 // 5), max(0, x + w // 5):max(0, x + w * 4 // 5)]
+    if c.size == 0:
+        return 0.0
+    ycc = cv2.cvtColor(c, cv2.COLOR_BGR2YCrCb)
+    cr, cb = ycc[..., 1].astype(np.int16), ycc[..., 2].astype(np.int16)
+    return float(((cr > 135) & (cr < 180) & (cb > 85) & (cb < 135)).mean())
+
+
+def _loc_mat_gia(img, mats, thu_muc):
+    """Bỏ 'mặt' nhận nhầm (tựa ghế mờ, hoa văn, bàn tay…): Apple Vision và cả MediaPipe có thể bị lừa.
+    Bỏ khi (ít màu da < 0.5 VÀ YuNet < 0.9) hoặc (không đặt được điểm mốc VÀ YuNet < 0.6). Mặt thật dưới đèn màu
+    vẫn được YuNet xác nhận cao nên không bị bỏ; bỏ nhầm mặt rất nhỏ ở hậu cảnh chỉ khiến mặt đó không được làm đẹp."""
+    giu, bo = [], []
+    for f in mats:
+        yn = _diem_yunet(img, f["box"], thu_muc)
+        da = _ti_le_da(img, f["box"])
+        if (da < 0.5 and yn < 0.9) or (f["lm"] is None and yn < 0.6):
+            bo.append(f)
+        else:
+            giu.append(f)
+    if bo:
+        _LM["ghi"] = (_LM.get("ghi", "") + f" Bỏ {len(bo)} mặt nhận nhầm.").strip()
     return giu
 
 
@@ -448,13 +534,14 @@ def dac_trung_mat(img, box, bo):
         return None
     s = 160 / max(c, 1)
     crop = cv2.resize(img[y0:y1, x0:x1], None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
-    det.setInputSize((crop.shape[1], crop.shape[0]))
-    _, faces = det.detect(crop)
-    if faces is None or len(faces) == 0:
-        return None
-    gx, gy = crop.shape[1] / 2, crop.shape[0] / 2
-    tot = min(faces, key=lambda r: np.hypot(r[0] + r[2] / 2 - gx, r[1] + r[3] / 2 - gy))
-    v = rec.feature(rec.alignCrop(crop, tot)).flatten().astype(np.float32)
+    with KHOA_AI:
+        det.setInputSize((crop.shape[1], crop.shape[0]))
+        _, faces = det.detect(crop)
+        if faces is None or len(faces) == 0:
+            return None
+        gx, gy = crop.shape[1] / 2, crop.shape[0] / 2
+        tot = min(faces, key=lambda r: np.hypot(r[0] + r[2] / 2 - gx, r[1] + r[3] / 2 - gy))
+        v = rec.feature(rec.alignCrop(crop, tot)).flatten().astype(np.float32)
     return v / (np.linalg.norm(v) + 1e-9)
 
 
@@ -982,6 +1069,10 @@ def phuc_hoi_mat(out, mats, p_chung, thu_muc):
         return out
     ten_vao = sess.get_inputs()[0].name
     H, W = out.shape[:2]
+    toi_da = int(p_chung.get("gfp_toi_da", 0) or 0)
+    if toi_da > 0 and len(mats) > toi_da:              # ảnh nhóm đông: ưu tiên cô dâu, chú rể, rồi mặt lớn nhất
+        uu = sorted(mats, key=lambda f: (0 if (f.get("vai") in ("co_dau", "chu_re")) else 1, -f["box"][2]))
+        mats = uu[:toi_da]
     for f in mats:
         p = tham_so_mat(p_chung, f)
         v = p.get("phuc_hoi", 0) / 100
@@ -990,6 +1081,8 @@ def phuc_hoi_mat(out, mats, p_chung, thu_muc):
             continue
         if f["box"][2] > 0.075 * max(H, W):      # mặt đã đủ lớn & rõ: AI không giúp thêm mà dễ làm khác người
             continue
+        if f["box"][2] < 48:                      # ở cỡ đang vẽ (xem trước vừa màn hình) mặt quá nhỏ: không thấy được tác dụng
+            continue                              # -> bỏ qua cho xem nhanh; phóng 100 % / xuất ảnh gốc thì mặt đủ lớn, AI chạy
         nam = np.float32([lm[MAT_TRAI].mean(0), lm[MAT_PHAI].mean(0), lm[1], lm[61], lm[291]])
         M, _ = cv2.estimateAffinePartial2D(nam, _MAU_FFHQ, method=cv2.LMEDS)
         if M is None:
@@ -1131,7 +1224,10 @@ def _hoc_lut(X, Y):
     wd = tb * w[..., None]
     # tích chập chuẩn hoá nhiều tầng: từ thô (lấp vùng trống) đến mịn (giữ chi tiết màu)
     dich = None
-    for s, can in ((8, 1e-9), (3, 30.0), (1.2, 60.0)):
+    # 02/12/2026: tin dữ liệu riêng của ô sớm hơn (8 / 15 điểm thay vì 30 / 60) + thêm tầng mịn 0.7 – màu ít mẫu (vật
+    # vàng nhỏ, hoa, áo màu) không bị kéo theo màu lân cận. Đo 16 ảnh khó (S52 1, so ảnh Evoto): ΔE 3.19 -> 2.87,
+    # không sinh vệt (kiểm tra bằng mắt).
+    for s, can in ((8, 1e-9), (3, 8.0), (1.2, 15.0), (0.7, 22.5)):
         ws = _lam_mo_3d(w, s)
         ds = _lam_mo_3d(wd, s) / np.maximum(ws, 1e-9)[..., None]
         if dich is None:
@@ -1166,6 +1262,57 @@ def _bang_tan(L, ty):
 
 def _lab(a):
     return cv2.cvtColor(a.reshape(-1, 1, 3).astype(np.float32), cv2.COLOR_RGB2LAB).reshape(-1, 3)
+
+
+LOAI_CUOI = None          # mặt nạ điểm bị loại (logo, chữ đè, viền lệch) của lần học gần nhất – toạ độ ảnh mẫu (≤2600)
+
+
+def _diem_la(mg, mm, lut, hop):
+    """Nét chữ logo / watermark mờ (vd. "Evoto" lặp lưới chéo trên bản xem trước) và dòng chữ trạng thái đè góc dưới
+    trái khi chụp màn hình. Logo là lớp phủ xám bán trong suốt: lệch độ sáng nhỏ, sắc nét, gần như KHÔNG đổi màu, nằm
+    ở chỗ ảnh dự đoán (bảng màu lần 1) PHẲNG. Viền / chi tiết (mặt, hoa, vải) không bị loại."""
+    Pd = _ap_lut3d(mg, lut).astype(np.float32)
+    Lp = cv2.cvtColor(Pd, cv2.COLOR_RGB2LAB)
+    Lm = cv2.cvtColor(mm.astype(np.float32), cv2.COLOR_RGB2LAB)
+    r = Lm - Lp
+    rh = r - cv2.GaussianBlur(r, (0, 0), 5)
+    g = Lp[..., 0]
+    doc = cv2.GaussianBlur(cv2.magnitude(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)), (0, 0), 2)
+    v = hop & (doc < np.percentile(doc[hop], 55)) if hop.sum() > 1000 else hop
+    if v.sum() < 1000:
+        return np.zeros(hop.shape, bool)
+    nen = 1.4826 * float(np.median(np.abs(rh[..., 0][v])))
+    nguong = max(1.2, 3.0 * nen)
+    loai = v & (np.abs(rh[..., 0]) > nguong) & (np.hypot(rh[..., 1], rh[..., 2]) < 0.8 * np.abs(rh[..., 0]) + 1.0)
+    loai = cv2.morphologyEx(loai.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))   # bỏ hạt nhiễu lẻ
+    loai = cv2.dilate(loai, np.ones((5, 5), np.uint8)) > 0
+    H, W = hop.shape
+    loai[int(H * 0.965):, :int(W * 0.6)] = True          # dòng trạng thái Evoto đè góc dưới trái (khi chụp màn hình)
+    return loai & hop
+
+
+def xoa_diem_la(mau, loai=None):
+    """Lấp các điểm bị loại (logo, chữ đè…) của ảnh mẫu bằng màu xung quanh (trung bình mờ có trọng số) – để các bước
+    học sau (đích da, bản đồ vùng) không học theo chữ logo. mau: BGR uint8 cùng tỉ lệ với lần học gần nhất."""
+    loai = LOAI_CUOI if loai is None else loai
+    if loai is None or mau is None or not loai.any():
+        return mau
+    if loai.shape != mau.shape[:2]:
+        if abs(loai.shape[0] / mau.shape[0] - loai.shape[1] / mau.shape[1]) > 0.02:
+            return mau
+        loai = cv2.resize(loai.astype(np.uint8), (mau.shape[1], mau.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
+    w = (~loai).astype(np.float32)
+    f = mau.astype(np.float32)
+    ket = f.copy()
+    for sg in (4, 12, 40):                                 # lấp dần: lỗ nhỏ lấy màu sát bên, mảng lớn lấy xa hơn
+        tu = cv2.GaussianBlur(f * w[..., None], (0, 0), sg)
+        mau_so = cv2.GaussianBlur(w, (0, 0), sg)[..., None]
+        con = loai & (mau_so[..., 0] > 0.05)
+        ket[con] = (tu / np.maximum(mau_so, 1e-6))[con]
+        loai = loai & ~con
+        if not loai.any():
+            break
+    return np.clip(ket, 0, 255).astype(np.uint8)
 
 
 def hoc_tu_mau(goc, mau, ten, thu_muc, ghi=print):
@@ -1209,6 +1356,15 @@ def hoc_tu_mau(goc, mau, ten, thu_muc, ghi=print):
     hop_hoc = hop & (dd < np.percentile(dd[hop], 85))
     ghi("Đang học bảng màu (lần 1)...")
     lut, Xk, Yk = _hoc_lut(mg[hop_hoc], mm[hop_hoc])
+    # loại chữ logo / watermark (vd. "Evoto" lặp lưới chéo trên bản xem trước), dòng chữ đè ở góc, viền căn lệch:
+    # các điểm lệch NHỎ, SẮC so với ảnh dự đoán bằng bảng màu lần 1 -> bỏ khỏi tập học rồi học lại
+    loai = _diem_la(mg, mm, lut, hop)
+    global LOAI_CUOI
+    LOAI_CUOI = loai
+    if loai.any():
+        hop_hoc = hop_hoc & ~loai
+        ghi("Đang học bảng màu (lần 1b, đã bỏ chữ logo / điểm lệch)...")
+        lut, Xk, Yk = _hoc_lut(mg[hop_hoc], mm[hop_hoc])
     # bù tối góc: phần sáng thêm theo bán kính còn lại sau khi áp bảng màu
     Lo = cv2.cvtColor(_ap_lut3d(mg, lut).astype(np.float32), cv2.COLOR_RGB2LAB)[..., 0]
     Lm = cv2.cvtColor(mm, cv2.COLOR_RGB2LAB)[..., 0]
@@ -1244,13 +1400,20 @@ def hoc_tu_mau(goc, mau, ten, thu_muc, ghi=print):
         dl, da = [], []
         for f in mats:
             x, y, w, h = [int(v) for v in f["box"]]
+            H_, W_ = hop.shape[:2]
+
+            def _o(a, b, n):
+                # kẹp vào trong ảnh: mặt sát mép có toạ độ âm → lát cắt rỗng / quấn ngược → trung vị NaN
+                return slice(min(max(a, 0), n), min(max(b, 0), n))
             # chỉ đo ở 2 má (tránh mắt, lông mày, miệng, tóc) cho đúng màu da
-            for v in ((slice(y + int(.5 * h), y + int(.68 * h)), slice(x + int(.12 * w), x + int(.35 * w))),
-                      (slice(y + int(.5 * h), y + int(.68 * h)), slice(x + int(.65 * w), x + int(.88 * w)))):
-                if v[0].stop <= v[0].start or v[1].stop <= v[1].start or hop[v].mean() < 0.9:
+            for v in ((_o(y + int(.5 * h), y + int(.68 * h), H_), _o(x + int(.12 * w), x + int(.35 * w), W_)),
+                      (_o(y + int(.5 * h), y + int(.68 * h), H_), _o(x + int(.65 * w), x + int(.88 * w), W_))):
+                if v[0].stop - v[0].start < 4 or v[1].stop - v[1].start < 4 or not hop[v].mean() >= 0.9:
                     continue
-                dl.append(float(np.median(lmm[v][..., 0] - lra[v][..., 0])))
-                da.append(float(np.median(lmm[v][..., 1] - lra[v][..., 1])))
+                l_, a_ = float(np.median(lmm[v][..., 0] - lra[v][..., 0])), float(np.median(lmm[v][..., 1] - lra[v][..., 1]))
+                if np.isfinite(l_) and np.isfinite(a_):
+                    dl.append(l_)
+                    da.append(a_)
         so_mat = len(dl)
         if dl:
             sang_da = float(np.clip(np.median(dl) / 12 * 100, -100, 100))
@@ -1400,6 +1563,23 @@ def _mau_trung_tinh(p):
     return True
 
 
+def _vai_sang(lin, he_so):
+    """Nén vùng sáng mềm ("vai" như phần mềm RAW) thay cho cắt cứng ở 1.0 khi tăng phơi sáng / cân trắng / bù tối góc.
+    he_so: hệ số nhân lớn nhất vừa áp. <= 1: không cần nén (giữ nguyên tuyệt đối). Càng tăng sáng, đầu gối càng thấp
+    (1 EV -> bắt đầu nén từ 0.75) -> váy trắng, mây, mặt flash còn chi tiết thay vì thành mảng trắng phẳng.
+    Kiểm thử S52: phơi sáng +1 làm cháy 7–40% diện tích, bù tối góc 50 làm cháy tới 15%."""
+    if he_so <= 1.0001:
+        return np.clip(lin, 0, 1)
+    goi = float(np.clip(1.0 - 0.25 * min(1.0, np.log2(he_so)), 0.6, 0.99))
+    tren = lin > goi
+    if not tren.any():
+        return lin
+    out = lin.copy()
+    x = lin[tren] - goi
+    out[tren] = goi + (1 - goi) * (1 - np.exp(-x / (1 - goi)))
+    return np.clip(out, 0, 1)
+
+
 def mau_sac(img, p):
     """Toàn bộ phần màu & ánh sáng. img BGR uint8 -> (BGR uint8, tóm tắt tự động hoặc '')."""
     if _mau_trung_tinh(p):
@@ -1414,7 +1594,9 @@ def mau_sac(img, p):
     if p["lam_sang_goc"]:
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         r2 = ((xx - W / 2) ** 2 + (yy - H / 2) ** 2) / ((W / 2) ** 2 + (H / 2) ** 2)
-        f = np.clip(f * (1 + p["lam_sang_goc"] / 100 * 0.6 * r2)[..., None], 0, 1)
+        g = np.maximum(1 + p["lam_sang_goc"] / 100 * 0.6 * r2, 0.05) ** 2.2          # tối góc là hiện tượng quang học:
+        lin = (f ** 2.2) * g[..., None]                                          # bù trong ánh sáng tuyến tính,
+        f = _vai_sang(lin, float(g.max())) ** (1 / 2.2)                          # vùng sáng ở góc không cháy cứng
 
     # 1b. Áp ảnh mẫu đã học (bảng màu 3D), có cân sáng trước cho giống ảnh gốc của mẫu
     muc_mau = 0.0
@@ -1433,9 +1615,9 @@ def mau_sac(img, p):
     # 2. Cân trắng (Kelvin + sắc thái) và phơi sáng - làm trong không gian tuyến tính như máy ảnh
     if p["nhiet_do_k"] != 5000 or p["sac_thai"] or p["phoi_sang"]:
         lin = f ** 2.2
-        lin *= _he_so_trang(p["nhiet_do_k"], p["sac_thai"]).astype(np.float32)
-        lin *= 2 ** p["phoi_sang"]
-        f = np.clip(lin, 0, 1) ** (1 / 2.2)
+        hs = _he_so_trang(p["nhiet_do_k"], p["sac_thai"]).astype(np.float32) * (2 ** p["phoi_sang"])
+        lin *= hs
+        f = _vai_sang(lin, float(np.max(hs))) ** (1 / 2.2)
 
     # 3. Khử sương mù
     if p["khu_suong"]:
@@ -1667,11 +1849,72 @@ def _mat_na_da_mat_cu(f, roi_bgr, x0, y0):
     mk = cv2.GaussianBlur(mk, (k, k), 0)
     seg = _mat_na_phan_vung(f, x0, y0, x0 + w, y0 + h, (3,))         # 3 = da mặt (mô hình phân vùng)
     if seg is not None:
-        if f["lm"] is None:
-            mk = np.maximum(mk, 0.0)
-        return np.clip(mk * 0.25 + 0.75, 0, 1) * cv2.GaussianBlur(seg, (0, 0), max(1.0, bw * 0.02)) * (mk > 0.05)
+        # 02/12/2026: trước đây nhân với (mk > 0.05) – NGƯỠNG CỨNG theo hình bầu dục điểm mốc (đỉnh chỉ tới giữa trán)
+        # -> lộ đường viền trên trán / quanh hàm, mặt trông như bị biến dạng. Nay: vùng ưu tiên MỞ RỘNG MỀM (lên chân
+        # tóc, ra tai) để PHÂN VÙNG DA thật quyết định ranh giới; làm mượt bám cạnh. (Không lấy da thân: bàn tay chạm
+        # cằm cũng là da thân – bị làm trắng theo.)
+        r = max(3, int(bw * 0.25)) | 1
+        vung = cv2.dilate((mk > 0.05).astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r)))
+        vung = np.clip(cv2.GaussianBlur(vung, (0, 0), max(1.0, bw * 0.10)) * 1.6, 0, 1)
+        try:
+            xam = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255
+            seg = np.clip(cv2.ximgproc.guidedFilter(xam, seg.astype(np.float32), max(2, int(bw * 0.03)), 2e-3), 0, 1)
+        except Exception:                                            # noqa: BLE001
+            seg = cv2.GaussianBlur(seg, (0, 0), max(1.0, bw * 0.02))
+        return np.clip(mk * 0.25 + 0.75, 0, 1) * seg * vung
     sk = cv2.GaussianBlur(mau_da(roi_bgr).astype(np.float32) / 255, (5, 5), 0)
     return mk * np.clip(sk * 1.3 + (0.25 if f["lm"] is not None else 0), 0, 1)
+
+
+def vung_mat_chi_tiet(f, roi_bgr, x0, y0, mk):
+    """Mặt nạ từng vùng của khuôn mặt (bool, cỡ ROI) cho làm da kiểu EVOTO: da, mũi, mắt, viền mắt, mày, môi, tóc và
+    "dac_diem" (vùng cấm xoá nốt). Lấy từ phân vùng 19 lớp (nếu có) HỢP với điểm mốc MediaPipe – mắt khép / nhìn xuống
+    phân vùng hay nhận nhầm thành da (S52 P1453105), điểm mốc vẫn đúng."""
+    h, w = roi_bgr.shape[:2]
+    fw = f["box"][2]
+    lay = lambda cl: _vung_chi_tiet(f, x0, y0, x0 + w, y0 + h, cl)
+    co = f.get("fp") is not None
+    z = np.zeros((h, w), bool)
+    v = {ten: (lay(cl) > 0.5) if co else z.copy() for ten, cl in
+         (("da", (1,)), ("mui", (10,)), ("may", (2, 3)), ("mat", (4, 5)), ("moi", (12, 13)), ("mieng", (11,)),
+          ("toc", (17,)), ("kinh", (6,)))}
+    if not co or v["da"].sum() < 50:
+        v["da"] = mk > 0.5
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(3, int(fw * 0.05)) | 1,) * 2)
+    dd = np.zeros((h, w), np.uint8)
+    if f["lm"] is not None:
+        lm = f["lm"] - [x0, y0]
+        mat_lm = np.zeros((h, w), np.uint8)
+        for idx in (MAT_TRAI, MAT_PHAI):
+            _poly(mat_lm, lm[idx])
+        v["mat"] = v["mat"] | (mat_lm > 0)
+        for idx in (MAT_TRAI, MAT_PHAI, MOI_NGOAI):
+            _poly(dd, lm[idx])
+        for idx in (MAY_TRAI, MAY_PHAI):
+            cv2.polylines(dd, [np.round(lm[idx]).astype(np.int32)], False, 1, max(2, int(fw * 0.05)))
+        dd = cv2.dilate(dd, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(3, int(fw * 0.06)) | 1,) * 2))
+    v["vien_mat"] = (cv2.dilate(v["mat"].astype(np.uint8), k) > 0) & ~v["mat"] & ~v["may"]
+    v["da"] = (v["da"] | v["mui"]) & (mk > 0.2)
+    v["dac_diem"] = v["may"] | v["mat"] | v["moi"] | v["mieng"] | v["toc"] | v["kinh"] | v["vien_mat"] | (dd > 0)
+    return v
+
+
+def _lab8(bgr_u8):
+    """Lab theo thang 8-bit của OpenCV (L 0..255, a/b quanh 128) nhưng tính bằng SỐ THỰC – không làm tròn.
+    Đổi qua lại bằng Lab 8-bit làm tròn cả vùng quanh mặt (kiểm thử S52: chỉnh một nút mặt làm 48% điểm ảnh đổi,
+    điểm gần trắng 254 -> 255 – mất chi tiết váy trắng / vùng nắng). Bản số thực: điểm không chỉnh giữ y nguyên."""
+    l = cv2.cvtColor(bgr_u8.astype(np.float32) / 255.0, cv2.COLOR_BGR2LAB)
+    l[..., 0] *= 255.0 / 100.0
+    l[..., 1:] += 128.0
+    return l
+
+
+def _bgr_tu_lab8(l8):
+    """Ngược của _lab8 -> BGR uint8 (làm tròn một lần duy nhất ở cuối)."""
+    l = l8.astype(np.float32).copy()
+    l[..., 0] = np.clip(l[..., 0], 0, 255) * (100.0 / 255.0)
+    l[..., 1:] = np.clip(l[..., 1:], 0, 255) - 128.0
+    return np.clip(cv2.cvtColor(l, cv2.COLOR_LAB2BGR) * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
 def da_va_mau_mat(out_bgr, mats, p_chung):
@@ -1679,7 +1922,7 @@ def da_va_mau_mat(out_bgr, mats, p_chung):
     if not any(tham_so_mat(p_chung, f)[k] for f in mats for k in K_MAT if k != "van_da"):
         return out_bgr
     H, W = out_bgr.shape[:2]
-    lab = cv2.cvtColor(out_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab = _lab8(out_bgr)
     ct = bool(p_chung.get("mat_na_chi_tiet"))
     ds = []
     for f in mats:
@@ -1714,25 +1957,21 @@ def da_va_mau_mat(out_bgr, mats, p_chung):
         if p["bong_dau"]:
             Lb = cv2.GaussianBlur(l[..., 0], (0, 0), max(1.5, fw / 12))
             l[..., 0] -= p["bong_dau"] / 100 * 0.8 * np.clip(l[..., 0] - Lb - 6, 0, None) * mk
-        bgr = cv2.cvtColor(np.clip(l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
-        # 3. xóa mụn
-        if p["xoa_mun"]:
-            k = int(np.clip(fw / 9, 3, 41)) | 1
-            med = cv2.medianBlur(bgr, k)
-            Lc = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
-            Lm = cv2.cvtColor(med, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
-            dom = np.clip((Lm - Lc - 5) / 10, 0, 1)
-            dom = cv2.GaussianBlur(dom, (3, 3), 0) * mk * p["xoa_mun"] / 100
-            bgr = (bgr * (1 - dom[..., None]) + med * dom[..., None]).astype(np.uint8)
-        # 4. mịn da + giữ vân da
-        if p["min_da"]:
-            dd = max(5, int(fw / 18)) | 1
-            muot = cv2.bilateralFilter(bgr, dd, 22, max(2.0, fw / 14)).astype(np.float32)
-            van = bgr.astype(np.float32) - cv2.GaussianBlur(bgr, (0, 0), max(0.8, fw / 160)).astype(np.float32)
-            kq = muot + p["van_da"] / 100 * van
-            tr = (p["min_da"] / 100 * mk)[..., None]
-            bgr = np.clip(bgr * (1 - tr) + kq * tr, 0, 255).astype(np.uint8)
-        l = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+        bgr = _bgr_tu_lab8(l)
+        # 3–4. xoá mụn, xoá nếp nhăn, mịn da: tách tầng tần số (lam_dep_da.py) – giữ vân da & khối mặt
+        if p.get("da_evoto"):
+            # kiểu EVOTO (học từ 21 cặp mặt): vùng chính xác theo phân vùng 19 lớp + điểm mốc; xoá nốt chỉ ở da thật
+            import lam_dep_da
+            vung = vung_mat_chi_tiet(f, bgr, x0, y0, mk)
+            bgr = lam_dep_da.lam_dep_evoto2(bgr, vung, fw, p["da_evoto"] / 100, p["xoa_mun"] / 100)
+            if p.get("xoa_nhan_da") or p["min_da"]:
+                bgr = lam_dep_da.lam_dep(bgr, vung["da"].astype(np.float32), fw, 0, p.get("xoa_nhan_da", 0) / 100,
+                                         p["min_da"] / 100, p["van_da"] / 100)
+        elif p["xoa_mun"] or p.get("xoa_nhan_da") or p["min_da"]:
+            import lam_dep_da
+            bgr = lam_dep_da.lam_dep(bgr, mk, fw, p["xoa_mun"] / 100, p.get("xoa_nhan_da", 0) / 100,
+                                     p["min_da"] / 100, p["van_da"] / 100)
+        l = _lab8(bgr)
 
         if f["lm"] is not None:
             lm = f["lm"] - [x0, y0]
@@ -1867,7 +2106,7 @@ def da_va_mau_mat(out_bgr, mats, p_chung):
     # chỉ ghi lại đúng các vùng mặt đã chỉnh -> phần còn lại của ảnh giữ nguyên từng điểm ảnh
     kq = out_bgr.copy()
     for x0, y0, x1, y1 in da_lam:
-        kq[y0:y1, x0:x1] = cv2.cvtColor(np.clip(lab[y0:y1, x0:x1], 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+        kq[y0:y1, x0:x1] = _bgr_tu_lab8(lab[y0:y1, x0:x1])
     return kq
 
 
@@ -2112,6 +2351,9 @@ def sua_meo_hinh(out, p):
 def chinh(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
     img = khu_nhieu_canh(img, p, mats)                 # 1. sạch hạt nhiễu trước mọi bước
     out, tom_tat = mau_sac(img, p)
+    if p.get("hdr_ai"):                                # AI cân sáng cục bộ (tone-map HDR giữ cạnh)
+        import hdr_ai
+        out = hdr_ai.can_sang(out, float(p["hdr_ai"]) / 100)
     if mats:
         out = phuc_hoi_mat(out, mats, p, THU_MUC_GOC)  # 6. AI phục hồi mặt (nếu bật)
         out = da_va_mau_mat(out, mats, p)              # da, tạo khối, mắt, môi, răng
@@ -2184,12 +2426,176 @@ def jpeg_nhung_lon_nhat(data):
     return tot
 
 
+# Giải mã RAW bằng bộ máy RAW của macOS (Core Image – cùng bộ máy với Ảnh / Xem trước / Finder): màu, đường cong tông
+# và sửa ống kính (méo, tối góc) theo hồ sơ máy ảnh của Apple. So trên S52 P1410149: gần EVOTO hơn hẳn ảnh JPEG nhúng
+# của máy (đen sâu p1 4.7 vs 12.2, tương phản 22.3 vs 18.9; EVOTO 2.7 / 24.4). False = dùng ảnh JPEG nhúng như trước.
+RAW_MAC = True
+# Nền "như EVOTO": bảng màu 3D học từ 18 cặp ảnh S52 (giải mã macOS -> ảnh EVOTO xuất không chỉnh). Ảnh để riêng kiểm
+# tra: lệch màu ΔE 4–7 -> 1.9–2.7 (gần như không nhận ra khi đặt cạnh). None = không áp (như macOS).
+RAW_BANG_MAU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mau_raw", "evoto_s5m2.cube")
+# Sửa ống kính của macOS (méo hình) CẮT khung: ảnh S5M2 + 50 mm bị phóng ~1,23 % quanh tâm so với Evoto / khung cảm
+# biến (đo 9 ảnh S52: 1,0115–1,0130). Evoto giữ khung gần như không sửa (lệch ≤ 0,2 %). Tối góc không đổi khi tắt.
+# False = không sửa méo (khung như Evoto) – dùng cho chế độ "như EVOTO"; True = như macOS.
+RAW_SUA_ONG_KINH = True
+# Ống kính MÉO MẠNH (góc rộng / zoom: thông số méo ghi trong RW2 > MEO_PHAI_SUA) thì LUÔN nắn, kể cả chế độ "như EVOTO":
+# Evoto có nắn (đo 03/12, P1076xxx: không nắn lệch ~13 % ở góc, chỉ 15 % điểm khớp -> học màu loang lổ). Ống 50 mm méo
+# ~0,5 % giữ như cũ (dữ liệu đã học không đổi khung).
+MEO_PHAI_SUA = 0.015
+ONG_EVOTO_KHONG_NAN = (b"LUMIX S 18-40",)      # ống Evoto KHÔNG nắn (đo PANA3812: không nắn khớp 78 %, nắn chỉ 19 %)
+TI_LE_KHUNG_SUA = 1.0123          # khung có sửa = khung không sửa phóng chừng này quanh tâm (để đổi dữ liệu học cũ)
+
+
+def _doc_cube(duong):
+    """File .cube -> (cỡ, dữ liệu float32 RGBA theo thứ tự Core Image: r chạy nhanh nhất)."""
+    n, ds = 0, []
+    with open(duong, encoding="utf-8", errors="ignore") as fh:
+        for d in fh:
+            d = d.strip()
+            if d.startswith("LUT_3D_SIZE"):
+                n = int(d.split()[1])
+            elif d and (d[0].isdigit() or d[0] in "-."):
+                ds.append([float(x) for x in d.split()[:3]])
+    a = np.asarray(ds, np.float32)
+    if not n or len(a) != n ** 3:
+        raise ValueError("File .cube không hợp lệ")
+    return n, np.concatenate([a, np.ones((len(a), 1), np.float32)], 1).tobytes()
+# Giữ dữ liệu VÙNG SÁNG: trước đây ảnh RAW xuất thẳng ra 8-bit -> mọi điểm sáng hơn trắng bị cắt phẳng (S52: 1–29 % điểm/ảnh,
+# trời thành mảng xanh lơ trơn, váy trắng mất nếp). Nay lấy thêm khoảng sáng thật trong RAW (extendedDynamicRangeAmount)
+# rồi NÉN MỀM phần trên 'goi' vào [goi, 1): dốc 1 ở gối nên tông trung không đổi, điểm sáng nhất (tới 'tran') mới chạm
+# trắng; 'tron' = tỉ lệ nén giữ sắc (1) / nén từng kênh về trắng như phim (0). None = như cũ (cắt cứng).
+RAW_GIU_SANG = {"edr": 1.0, "goi": 0.80, "tran": 1.6, "tron": 0.5}
+_KL_NEN_SANG = """kernel vec4 nen_sang(__sample s, float g, float w, float tron) {
+  vec3 c = max(s.rgb, vec3(0.0));
+  float x = max(c.r, max(c.g, c.b));
+  float k = 1.0 - g;
+  float t = max(x - g, 0.0) / k;
+  float y = min(g + k * t * (1.0 + t / (w * w)) / (1.0 + t), 1.0);
+  vec3 giu = x > g ? c * (y / x) : c;
+  vec3 tt = max(c - vec3(g), vec3(0.0)) / k;
+  vec3 yy = min(vec3(g) + k * tt * (vec3(1.0) + tt / (w * w)) / (vec3(1.0) + tt), vec3(1.0));
+  vec3 tung = mix(c, yy, step(vec3(g), c));
+  return vec4(mix(tung, giu, tron), s.a);
+}"""
+
+
+def _nen_vung_sang(anh, khung):
+    """Nén mềm vùng sáng (trong không gian sRGB gamma) bằng nhân Core Image – chạy trên GPU, gần như không tốn thêm."""
+    import Quartz
+    gs = RAW_GIU_SANG
+    if "kl" not in _CI:
+        _CI["kl"] = Quartz.CIColorKernel.kernelWithString_(_KL_NEN_SANG)
+    g = float(gs.get("goi", 0.8))
+    w = float((gs.get("tran", 1.6) - g) / (1 - g))
+    anh = Quartz.CIFilter.filterWithName_keysAndValues_("CILinearToSRGBToneCurve", "inputImage", anh, None).outputImage()
+    anh = _CI["kl"].applyWithExtent_arguments_(khung, [anh, g, w, float(gs.get("tron", 0.5))])
+    return Quartz.CIFilter.filterWithName_keysAndValues_("CISRGBToneCurveToLinear", "inputImage", anh, None).outputImage()
+
+
+_UTI_RAW = {".rw2": "com.panasonic.rw2-raw-image", ".cr2": "com.canon.cr2-raw-image", ".cr3": "com.canon.cr3-raw-image",
+            ".nef": "com.nikon.raw-image", ".arw": "com.sony.arw-raw-image", ".dng": "com.adobe.raw-image",
+            ".raf": "com.fuji.raw-image", ".orf": "com.olympus.raw-image"}
+_CI = {}
+
+
+def do_meo_rw2(data):
+    """Độ méo ống kính lớn nhất (biến thiên tỉ lệ theo bán kính, 0.13 = 13 %) đọc từ thẻ 0x0119 của RW2; 0 nếu không có."""
+    import struct
+    try:
+        if data[:4] != b"IIU\x00":
+            return 0.0
+        off = struct.unpack_from("<I", data, 4)[0]
+        for i in range(struct.unpack_from("<H", data, off)[0]):
+            the, _, _, vt = struct.unpack_from("<HHII", data, off + 2 + 12 * i)
+            if the == 0x0119:
+                v = struct.unpack_from("<16h", data, vt)
+                a, b, c = v[8] / 32768, v[4] / 32768, v[11] / 32768
+                r2 = np.linspace(0, 1, 41) ** 2
+                q = (1 + a * r2 + b * r2 ** 2 + c * r2 ** 3) / (1 + v[5] / 32768)
+                return float(q.max() - q.min())
+    except (struct.error, IndexError, ZeroDivisionError):
+        pass
+    return 0.0
+
+
+def phai_nan(data):
+    """Chế độ "như EVOTO": ảnh này có phải nắn méo để khung giống Evoto không."""
+    return do_meo_rw2(data) > MEO_PHAI_SUA and not any(x in data[:262144] for x in ONG_EVOTO_KHONG_NAN)
+
+
+def giai_ma_raw_mac(data, ext, ti_le=1.0):
+    """RAW -> ảnh BGR 8-bit sRGB, đúng chiều, đã sửa ống kính. None nếu máy không hỗ trợ (không phải macOS…)."""
+    try:
+        import objc
+        import Quartz
+        from Foundation import NSData
+        if "ctx" not in _CI:
+            _CI["loc"] = objc.lookUpClass("CIRAWFilter")
+            _CI["ctx"] = Quartz.CIContext.contextWithOptions_(
+                {Quartz.kCIContextWorkingColorSpace: Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceExtendedLinearSRGB)})
+            _CI["srgb"] = Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)
+        with objc.autorelease_pool():
+            loc = _CI["loc"].filterWithImageData_identifierHint_(NSData.dataWithBytes_length_(data, len(data)),
+                                                                 _UTI_RAW.get(ext))
+            if loc is None:
+                return None
+            if ti_le < 1:
+                loc.setScaleFactor_(float(ti_le))
+            if loc.respondsToSelector_("setLensCorrectionEnabled:"):
+                loc.setLensCorrectionEnabled_(bool(RAW_SUA_ONG_KINH) or phai_nan(data))
+            if RAW_GIU_SANG and loc.respondsToSelector_("setExtendedDynamicRangeAmount:"):
+                loc.setExtendedDynamicRangeAmount_(float(RAW_GIU_SANG.get("edr", 1.0)))
+            anh = loc.outputImage()
+            if anh is None:
+                return None
+            if RAW_GIU_SANG:
+                try:
+                    anh = _nen_vung_sang(anh, anh.extent())
+                except Exception:
+                    pass
+            if RAW_BANG_MAU and os.path.isfile(RAW_BANG_MAU):
+                if _CI.get("cube_tep") != RAW_BANG_MAU:
+                    n, du_lieu = _doc_cube(RAW_BANG_MAU)
+                    _CI.update(cube_tep=RAW_BANG_MAU, cube_n=n, cube=du_lieu)
+                from Foundation import NSData as _ND
+                loc_mau = Quartz.CIFilter.filterWithName_("CIColorCubeWithColorSpace")
+                loc_mau.setValue_forKey_(_CI["cube_n"], "inputCubeDimension")
+                loc_mau.setValue_forKey_(_ND.dataWithBytes_length_(_CI["cube"], len(_CI["cube"])), "inputCubeData")
+                loc_mau.setValue_forKey_(_CI["srgb"], "inputColorSpace")
+                loc_mau.setValue_forKey_(anh, "inputImage")
+                anh = loc_mau.outputImage()
+            khung = anh.extent()
+            w, h = int(khung.size.width), int(khung.size.height)
+            buf = bytearray(w * h * 4)
+            _CI["ctx"].render_toBitmap_rowBytes_bounds_format_colorSpace_(anh, buf, w * 4, khung, Quartz.kCIFormatRGBA8,
+                                                                          _CI["srgb"])
+        return cv2.cvtColor(np.frombuffer(bytes(buf), np.uint8).reshape(h, w, 4), cv2.COLOR_RGBA2BGR)
+    except Exception:
+        return None
+
+
+def xoay_theo_raw(im, data):
+    """Ảnh JPEG nhúng trong RAW luôn nằm ngang; chiều thật khi chụp (máy xoay dọc) ghi riêng trong file RAW.
+    Không xoay theo đó thì ảnh chụp dọc hiện nằm ngang (S52 P1410149: flip 5). Ảnh nhỏ trên dải ảnh vốn đã đúng chiều."""
+    try:
+        import rawpy
+        with rawpy.imread(io.BytesIO(data)) as raw:
+            flip = raw.sizes.flip
+    except Exception:
+        return im
+    xoay = {3: cv2.ROTATE_180, 5: cv2.ROTATE_90_COUNTERCLOCKWISE, 6: cv2.ROTATE_90_CLOCKWISE}.get(flip)
+    return cv2.rotate(im, xoay) if xoay is not None else im
+
+
 def doc_anh_bytes(data, ten=""):
     ext = os.path.splitext(ten)[1].lower()
     if ext in (".rw2", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng"):
+        if RAW_MAC:
+            im = giai_ma_raw_mac(data, ext)
+            if im is not None:
+                return im
         im = jpeg_nhung_lon_nhat(data)
         if im is not None and max(im.shape[:2]) >= 2500:
-            return im
+            return xoay_theo_raw(im, data)
         try:
             import rawpy
             with rawpy.imread(io.BytesIO(data)) as raw:
@@ -2616,13 +3022,14 @@ def tiff_in_bytes(bgr, may=None):
     return b.getvalue()
 
 
-def jpg_khach_bytes(bgr, chat_luong=97):
-    """JPEG chất lượng cao gửi khách: không nén màu (4:4:4), hồ sơ sRGB (xem đúng màu trên điện thoại)."""
+def jpg_khach_bytes(bgr, chat_luong=97, exif=b""):
+    """JPEG chất lượng cao gửi khách: không nén màu (4:4:4), hồ sơ sRGB (xem đúng màu trên điện thoại), EXIF (ngày chụp…)."""
     import io
     from PIL import Image
     b = io.BytesIO()
     Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)).save(
-        b, format="JPEG", quality=int(chat_luong), subsampling=0, optimize=True, dpi=(300, 300), icc_profile=_srgb_bytes())
+        b, format="JPEG", quality=int(chat_luong), subsampling=0, optimize=True, dpi=(300, 300), icc_profile=_srgb_bytes(),
+        exif=exif or b"")
     return b.getvalue()
 
 

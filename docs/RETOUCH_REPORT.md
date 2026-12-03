@@ -5,7 +5,7 @@ kiểm tra trực quan trên ảnh thật (chỉ trên máy, kết quả trong t
 
 | Commit | Nội dung |
 |---|---|
-| `119518d` | Trạng thái trước khi làm Retouch (39 test). Bản zip + `.loopstyle` ở `/Volumes/SAMSUNG DO/PHAN MEM/Claude/_Backups/` |
+| `119518d` | Trạng thái trước khi làm Retouch (39 test). Bản zip + `.loopstyle` ở `/Volumes/SAMSUNG DO/9 LUU TRU/BAN SAO LUU/` |
 | `b42a9b3` | GĐ1 – phiên chỉnh sửa non-destructive, Undo/Redo, Ánh sáng & màu, LUT, tab ④ |
 | `f6a4404` | GĐ2 – retouch da mặt |
 | `50d88b1` | GĐ3 – dáng khuôn mặt, mắt/răng/môi |

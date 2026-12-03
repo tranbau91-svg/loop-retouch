@@ -6,7 +6,7 @@ Ngày audit: 2026-10-29. Chỉ đọc và kiểm tra, **chưa sửa code**. Mọ
 
 | Mục | Thực tế |
 |---|---|
-| Thư mục | `/Volumes/SAMSUNG DO/PHAN MEM/Claude/AI Style Learning` (ổ exFAT ngoài, không phải git repo) |
+| Thư mục | `/Volumes/SAMSUNG DO/3 PHAN MEM/31 ANH/CHINH ANH AI` (ổ exFAT ngoài, không phải git repo) |
 | Ứng dụng | **Loop AI Style Learning**, khoảng 3.200 dòng Python, 39 test (đều đạt) |
 | Framework UI | **PySide6 6.12.0**, xác định qua `loop_style/ui/*.py` (QMainWindow, QThreadPool, QRunnable) |
 | Python | 3.12.15, venv `~/.venvs/loop-ai-culling` (**dùng chung với Loop AI Culling / Loop Film**) |

@@ -337,7 +337,8 @@ _FP = {"sess": None, "loi": ""}
 _FP_KHOA = threading.Lock()
 _FP_MEAN = np.float32([0.485, 0.456, 0.406])
 _FP_STD = np.float32([0.229, 0.224, 0.225])
-CANH_MAT_NHO = 20         # mặt nhỏ hơn (px, ảnh phân tích) thì bỏ qua: quá ít điểm ảnh để tách vùng
+CANH_MAT_NHO = 60         # mặt nhỏ hơn (px, ảnh phân tích ~2900) thì bỏ qua: quá ít điểm ảnh để tách vùng chi tiết,
+                          # dùng mặt nạ theo điểm mốc (ảnh nhóm 29 người S52 P1410817: mở nhanh hơn ~3 giây)
 
 
 def _duong_vung_mat():

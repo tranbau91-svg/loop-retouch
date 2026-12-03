@@ -63,8 +63,14 @@ def L_trung(lab, mats=(), buoc=4):
     return float(np.median(x)) if x.size > 500 else None
 
 
+def _co_moc(f):
+    """Mặt có điểm mốc: đo "2 má" theo khung mới tin được (mặt không mốc – ảnh cận cắt nửa mặt… – khung chỉ là ước
+    lượng, vùng má dễ rơi xuống cằm / bóng cổ -> học sai đích da)."""
+    return f.get("lm") is not None
+
+
 def L_da(lab, mats):
-    v = [m[0] for m in (dai.do_ma(lab, f) for f in mats) if m is not None]
+    v = [m[0] for m in (dai.do_ma(lab, f) for f in mats if _co_moc(f)) if m is not None]
     return float(np.median(v)) if v else None
 
 
@@ -147,7 +153,7 @@ def hoc_them(goc, mau, tim_mat, thu_nho, nhan_dien=None, nhom_tu_dong=None, ap_l
     Ld = L_da(lg, mg)
     if Ld:
         p["hoc_L_da"] = round(Ld, 2)
-    do = [(dai.do_ma(lm, f), _vai(f)) for f in mm]
+    do = [(dai.do_ma(lm, f), _vai(f)) for f in mm if _co_moc(f)]
     do = [(v, vai) for v, vai in do if v is not None]
     if do:
         L = np.median([v[0] - dai.lech_vai(vai) for v, vai in do])
@@ -164,6 +170,8 @@ def hoc_them(goc, mau, tim_mat, thu_nho, nhan_dien=None, nhom_tu_dong=None, ap_l
                 la = _lab((np.clip(ap_lut(g[..., ::-1].astype(np.float32) / 255), 0, 1)[..., ::-1] * 255).astype(np.uint8))
                 tr, sa, di = [], [], []
                 for i, j in _cap_mat(g, m, mg, mm):
+                    if not (_co_moc(mg[i]) and _co_moc(mm[j])):
+                        continue
                     v0, v1 = dai.do_ma(la, mg[i]), dai.do_ma(lm, mm[j])
                     if v0 is not None and v1 is not None:
                         tr.append(v0)

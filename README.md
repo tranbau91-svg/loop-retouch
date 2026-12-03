@@ -14,7 +14,7 @@ của Loop Production. Chạy hoàn toàn offline – ảnh khách hàng không 
 Máy đã có môi trường của Loop AI Culling thì không cần cài thêm gì. Kiểm tra:
 
 ```bash
-cd "/Volumes/SAMSUNG DO/PHAN MEM/Claude/AI Style Learning"
+cd "/Volumes/SAMSUNG DO/3 PHAN MEM/31 ANH/CHINH ANH AI"
 ```
 
 ```bash

@@ -101,8 +101,14 @@ def giu(goc, out, s_sang, s_toi, chi_cho_sang_them=False):
         sac = np.hypot(a, b)
         co = (sac > 5).astype(np.float32)
         sgm = sg * 15
-        wt = cv2.GaussianBlur(co, (0, 0), sgm) + 1e-4
-        am, bm = cv2.GaussianBlur(a * co, (0, 0), sgm) / wt, cv2.GaussianBlur(b * co, (0, 0), sgm) / wt
+        # màu lân cận rất mượt (σ ~ 90 px ở ảnh 24 MP): tính trên ảnh 1/4 rồi phóng lại – kết quả như nhau, nhanh ~10 lần
+        q = 4 if min(hh, ww) >= 64 else 1
+        nho_ = lambda z: cv2.resize(z, (max(1, ww // q), max(1, hh // q)), interpolation=cv2.INTER_AREA) if q > 1 else z
+        to_ = lambda z: cv2.resize(z, (ww, hh), interpolation=cv2.INTER_LINEAR) if q > 1 else z
+        con, an, bn = nho_(co), nho_(a * co), nho_(b * co)
+        wtn = cv2.GaussianBlur(con, (0, 0), sgm / q) + 1e-4
+        wt = to_(wtn)
+        am, bm = to_(cv2.GaussianBlur(an, (0, 0), sgm / q) / wtn), to_(cv2.GaussianBlur(bn, (0, 0), sgm / q) / wtn)
         k = np.clip(ha / 8, 0, 1) * np.clip((6 - sac) / 4, 0, 1) * np.clip(wt / 0.08, 0, 1) * 0.8
         lo[..., 1] = a + (am - a) * k
         lo[..., 2] = b + (bm - b) * k

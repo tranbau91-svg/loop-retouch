@@ -24,6 +24,10 @@ class Api:
         kq = self.cua_so.create_file_dialog(webview.FOLDER_DIALOG)
         return kq[0] if kq else ""
 
+    def chon_tep(self, nhac="Chọn file", loai="Loop AI Culling (*.json)"):
+        kq = self.cua_so.create_file_dialog(webview.OPEN_DIALOG, file_types=(loai, "Tất cả (*.*)"))
+        return (kq[0] if isinstance(kq, (list, tuple)) else kq) if kq else ""
+
 
 def main():
     _, cong = lr.khoi_dong(0)

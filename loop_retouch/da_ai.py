@@ -69,7 +69,15 @@ def do_ma(lab, f):
 
 
 def _mo_chuan(x, m, s):
-    """Làm mờ x CHỈ trong vùng m (không lem màu nền / áo vào da)."""
+    """Làm mờ x CHỈ trong vùng m (không lem màu nền / áo vào da). Bán kính lớn (mặt cận 1700 px: σ ~170 px) tính trên
+    ảnh thu nhỏ rồi phóng lại – kết quả mượt như nhau, nhanh hơn hàng chục lần (trước: 6,6 giây / ảnh cận mặt)."""
+    q = int(min(8, max(1, s // 6)))
+    if q > 1 and min(x.shape[:2]) >= 32 * q:
+        H, W = x.shape[:2]
+        nho = lambda z: cv2.resize(z, (W // q, H // q), interpolation=cv2.INTER_AREA)
+        xm, mm = nho(x * m), nho(m)
+        r = cv2.GaussianBlur(xm, (0, 0), s / q) / np.maximum(cv2.GaussianBlur(mm, (0, 0), s / q), 1e-3)
+        return cv2.resize(r, (W, H), interpolation=cv2.INTER_LINEAR)
     return cv2.GaussianBlur(x * m, (0, 0), s) / np.maximum(cv2.GaussianBlur(m, (0, 0), s), 1e-3)
 
 
@@ -146,7 +154,11 @@ def ap_da(out, mats, p, tham_so_nguoi, mat_na_nguoi, nhan_nguoi):
         s[1] += q.get("da_tint", 0) / 100 * 8
         # da theo mẫu đã học: kéo MỘT PHẦN về đích (theo vai), có giới hạn -> mặt tối nâng nhiều, da ngăm không bị tẩy
         k = q.get("da_hoc", 0) / 100
-        if k and q.get("da_hoc_L", 0) > 0:
+        # mặt KHÔNG có điểm mốc (ảnh cận cắt nửa mặt, mặt nghiêng…): khung mặt chỉ là ước lượng thô -> đo "2 má" theo tỉ
+        # lệ khung rơi vào cằm / bóng cổ (đo tối -> kéo sáng tối đa, cổ trắng bệt, mất bóng quai hàm – lỗi P1410172; đo
+        # thử: không kéo thì cổ 140,3 – Evoto 140,1). Mặt đó KHÔNG kéo về đích da (màu chung của bảng màu vẫn áp).
+        tin = mats[i].get("lm") is not None
+        if k and q.get("da_hoc_L", 0) > 0 and tin:
             ma = do_ma(lab, mats[i])
             hien = (ma if ma is not None else goc) + s
             dich = np.array([q["da_hoc_L"] + lech_vai(mats[i].get("vai") or mats[i].get("nhom") or ""),
@@ -165,8 +177,42 @@ def ap_da(out, mats, p, tham_so_nguoi, mat_na_nguoi, nhan_nguoi):
         if k and dem_than[i] > 15:
             sb += (goc - tb_than[i]) * k * w_L
         SB[i] = sb
-    # dịch màu trung bình (giữ nguyên chi tiết sáng tối)
-    lab += mf[..., None] * SF[idx] + (mb * (1 - mf))[..., None] * SB[idx]
+    # dịch màu trung bình. Độ sáng nâng / hạ kiểu PHƠI SÁNG quanh điểm đen (L*=12): vùng sáng đổi nhiều, mắt, mi, mày,
+    # bóng tối gần như giữ nguyên -> không bị mờ đục như cộng đều một lượng (so với EVOTO trên 14 mặt S52).
+    w_mat, w_than = mf, mb * (1 - mf)
+    if len(tb_mat) == n:
+        L0 = lab[..., 0]
+        # 1. mặt tương phản sáng-tối rất mạnh (nắng gắt, nửa mặt trong bóng): độ tối là ÁNH SÁNG chứ không phải màu da
+        #    -> kéo sáng ít lại (S52 P1463673: trung vị da 17, vùng sáng 58 – kéo đủ thì vùng sáng lên 93, cháy trắng).
+        chon = mf > 0.5
+        kc = np.ones(n + 1, np.float32)
+        for i in range(n):
+            v = L0[chon & (idx == i)]
+            if v.size > 200:
+                p10, p90 = np.percentile(v, (10, 90))
+                kc[i] = float(np.clip(1.7 - (p90 - p10) / 50.0, 0.35, 1.0))
+        SF[:, 0] = np.where(SF[:, 0] > 0, SF[:, 0] * kc, SF[:, 0])
+        SB[:, 0] = np.where(SB[:, 0] > 0, SB[:, 0] * kc, SB[:, 0])
+        # 2. nâng theo đường cong: nhiều ở vùng tối & trung tông, giảm dần về vùng sáng (0 ở L*=97), giữ điểm đen -> không
+        #    mờ đục, không cháy. Chuẩn hoá để độ sáng TRUNG BÌNH của da đổi đúng lượng SF (đo trên chính mặt đó).
+        bu = (np.clip((L0 - 4.0) / 26.0, 0, 1) * np.clip((97.0 - L0) / 40.0, 0, 1)).astype(np.float32)
+        tb_bu = np.ones(n + 1, np.float32)
+        for i in range(n):
+            v = bu[chon & (idx == i)]
+            if v.size > 20:
+                tb_bu[i] = max(0.4, float(v.mean()))
+        tang = np.where(SF[:, 0] > 0, SF[:, 0] / tb_bu, 0.0)[idx]
+        tang_b = np.where(SB[:, 0] > 0, SB[:, 0] / tb_bu, 0.0)[idx]
+        giam = np.where(SF[:, 0] < 0, SF[:, 0], 0.0)[idx]
+        giam_b = np.where(SB[:, 0] < 0, SB[:, 0], 0.0)[idx]
+        dL = w_mat * (tang * bu + giam * np.clip((L0 - 4) / 40, 0, 1)) + w_than * (tang_b * bu + giam_b * np.clip((L0 - 4) / 40, 0, 1))
+        SFab, SBab = SF.copy(), SB.copy()
+        SFab[:, 0] = 0
+        SBab[:, 0] = 0
+        lab += w_mat[..., None] * SFab[idx] + w_than[..., None] * SBab[idx]
+        lab[..., 0] += dL
+    else:
+        lab += w_mat[..., None] * SF[idx] + w_than[..., None] * SB[idx]
 
     # AI sáng da theo nền (nguyên tắc: người là chủ thể -> da phải tách khỏi nền). Mỗi người có độ sáng da đẹp theo
     # đối tượng (L_DEP); nền tối -> da sáng hơn nền ~8 L*; nền sáng (sảnh trắng) -> không đuổi theo nền mà giữ da ở

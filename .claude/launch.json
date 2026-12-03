@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "loop-thu",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "LOOP_RETOUCH_CONG=8899",
+        "OPENCV_LOG_LEVEL=ERROR",
+        "/Users/loopproduction/.venvs/loop-retouch/bin/python",
+        "/Volumes/SAMSUNG DO/3 PHAN MEM/31 ANH/CHINH ANH AI/loop_retouch/loop_retouch.py"
+      ],
+      "port": 8899
+    },
+    {
+      "name": "loop-thu-rieng",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "LOOP_RETOUCH_CONG=8898",
+        "OPENCV_LOG_LEVEL=ERROR",
+        "LOOP_RETOUCH_DU_LIEU=/private/tmp/claude-501/-Volumes-SAMSUNG-DO-3-PHAN-MEM-31-ANH-CHINH-ANH-AI/e418083f-26d1-4fb0-907d-a379ecdd4ac0/scratchpad/dai_anh/du_lieu_thu",
+        "/Users/loopproduction/.venvs/loop-retouch/bin/python",
+        "/Volumes/SAMSUNG DO/3 PHAN MEM/31 ANH/CHINH ANH AI/loop_retouch/loop_retouch.py"
+      ],
+      "port": 8898
+    }
+  ]
+}

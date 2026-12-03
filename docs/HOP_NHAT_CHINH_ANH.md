@@ -1,12 +1,12 @@
 # Hợp nhất “Loop AI Style Learning / Retouch” vào phần mềm chỉnh ảnh `chinh_anh.py` – Phân tích & kế hoạch
 
-Ngày 2026-10-30. Chỉ đọc và chạy thử (kết quả ở thư mục tạm), **chưa sửa file nào** trong `/Volumes/SAMSUNG DO/Claude`.
+Ngày 2026-10-30. Chỉ đọc và chạy thử (kết quả ở thư mục tạm), **chưa sửa file nào** trong `/Volumes/SAMSUNG DO/2 CONG CU SU KIEN/IN LAY LIEN`.
 
 ## 1. Hai phần mềm hiện có
 
 | | `chinh_anh.py` (phần mềm chỉnh ảnh cũ) | Loop AI Style Learning / Retouch (mới) |
 |---|---|---|
-| Vị trí | `/Volumes/SAMSUNG DO/Claude/chinh_anh.py` – 1 file, 3.289 dòng, **không có git** | `/Volumes/SAMSUNG DO/PHAN MEM/Claude/AI Style Learning` – package `loop_style`, git, 110 test |
+| Vị trí | `/Volumes/SAMSUNG DO/2 CONG CU SU KIEN/IN LAY LIEN/chinh_anh.py` – 1 file, 3.289 dòng, **không có git** | `/Volumes/SAMSUNG DO/3 PHAN MEM/31 ANH/CHINH ANH AI` – package `loop_style`, git, 110 test |
 | Giao diện | Trình duyệt (máy chủ HTTP `localhost:8765` + HTML/JS trong file), 9 tab | PySide6 (cửa sổ Mac), 4 tab |
 | Môi trường | `~/.loop-claude/venv`: Python 3.13, OpenCV 4.14, mediapipe, rawpy, **onnxruntime**, Apple Vision; không có torch/PySide6 | `~/.venvs/loop-ai-culling`: Python 3.12, OpenCV 5.0, PySide6, torch (dùng chung với Loop AI Culling) |
 | Ai đang dùng | **Dây chuyền chạy tiệc**: `chon_anh_tu_dong.py` import `chinh_anh` → chỉnh theo cài sẵn `_IN_TU_DONG` → in DNP + gửi khách. Cài sẵn này đang bật kéo chân, thon người, xoá nhăn áo, làm nét… | Chỉ dùng thủ công |
@@ -57,7 +57,7 @@ không phát triển tiếp; **cài sẵn hiện có cho ra ảnh y hệt** (tha
 
 | Bước | Nội dung | Nghiệm thu |
 |---|---|---|
-| 0 | Git + bản zip cho `/Volumes/SAMSUNG DO/Claude`; bộ ảnh mẫu + “ảnh chuẩn” của mọi cài sẵn (`_IN_TU_DONG`, `Dai Hy 2`, `MAU`, `KHONG AP DUNG`) để so sau mỗi bước | Có thể quay lại bất kỳ lúc nào |
+| 0 | Git + bản zip cho `/Volumes/SAMSUNG DO/2 CONG CU SU KIEN/IN LAY LIEN`; bộ ảnh mẫu + “ảnh chuẩn” của mọi cài sẵn (`_IN_TU_DONG`, `Dai Hy 2`, `MAU`, `KHONG AP DUNG`) để so sau mỗi bước | Có thể quay lại bất kỳ lúc nào |
 | 1 | `loop_style` chạy được trong `~/.loop-claude/venv` (Python 3.13, OpenCV 4.14) | Toàn bộ test lõi đạt trong venv đó |
 | 2 | Tab **Học màu** chia 2 mục: “Học từ cặp ảnh (gốc + đã chỉnh)” (giữ nguyên) và **“Học phong cách từ nhiều ảnh mẫu”** (hồ sơ, thêm ảnh, phân tích, bảng đặc trưng, độ tin cậy, chọn hồ sơ + cường độ). Tham số `phong_cach` nằm trong cài sẵn → **dùng được cho in tự động** | Cài sẵn cũ: ảnh ra trùng pixel; chọn hồ sơ: ảnh đổi đúng hướng |
 | 3 | Hoàn tác / Làm lại (Ctrl+Z / Ctrl+Shift+Z) + lịch sử trong giao diện web; tự lưu phiên chỉnh theo ảnh | Test giao diện + thao tác tay |

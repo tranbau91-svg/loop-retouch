@@ -29,21 +29,23 @@ import cv2
 import numpy as np
 
 # hồ sơ da / mắt / khối theo vai (giống nút "AI theo đối tượng" ở giao diện)
+# Da: "AI da kiểu EVOTO" (lọc nhiễu giữ vân + nét mắt/mi/mày/môi, học từ 21 cặp mặt S52) + xoá nốt. KHÔNG dùng "đồng nhất
+# màu da" (xoá phấn má) và mịn da kiểu cũ (làm mềm cấu trúc da) – hai thứ khiến bản trước bị chấm 0–5/10.
 HO_SO = {
-    "co_dau": {"min_da": 55, "xoa_mun": 60, "deu_mat": 50, "quang_tham": 40, "do_bong": 15, "da_mem": 30, "mat_sang": 30,
-               "trang_rang": 30, "moi_do": 20, "da_sang_nen": 35, "hh_mat": 50},
-    "chu_re": {"min_da": 25, "xoa_mun": 50, "deu_mat": 40, "quang_tham": 30, "do_bong": -40, "ket_cau_van": 10,
+    "co_dau": {"da_evoto": 100, "xoa_mun": 65, "xoa_nhan_da": 15, "quang_tham": 35, "do_bong": 10, "da_mem": 20, "mat_sang": 25,
+               "trang_rang": 25, "da_sang_nen": 35, "hh_mat": 50},
+    "chu_re": {"da_evoto": 100, "xoa_mun": 60, "quang_tham": 30, "do_bong": -40, "ket_cau_van": 10,
                "da_sang_nen": 25, "hh_mat": 30},
-    "nu": {"min_da": 40, "xoa_mun": 50, "deu_mat": 40, "quang_tham": 30, "do_bong": 5, "da_sang_nen": 30, "hh_mat": 35},
-    "nam": {"min_da": 20, "xoa_mun": 40, "deu_mat": 30, "do_bong": -35, "ket_cau_van": 5, "da_sang_nen": 25, "hh_mat": 25},
-    "tre_em": {"min_da": 8, "xoa_mun": 15, "da_sang_nen": 30},
-    "nu_lon": {"min_da": 45, "xoa_mun": 40, "quang_tham": 45, "deu_mat": 45, "do_bong": -10, "da_sang_nen": 25, "hh_mat": 35},
-    "nam_lon": {"min_da": 30, "xoa_mun": 35, "quang_tham": 35, "deu_mat": 35, "do_bong": -30, "da_sang_nen": 20,
+    "nu": {"da_evoto": 100, "xoa_mun": 55, "quang_tham": 30, "do_bong": 5, "da_sang_nen": 30, "hh_mat": 35},
+    "nam": {"da_evoto": 90, "xoa_mun": 50, "do_bong": -35, "ket_cau_van": 5, "da_sang_nen": 25, "hh_mat": 25},
+    "tre_em": {"da_evoto": 40, "xoa_mun": 15, "da_sang_nen": 30},
+    "nu_lon": {"da_evoto": 100, "xoa_nhan_da": 40, "xoa_mun": 45, "quang_tham": 45, "do_bong": -10, "da_sang_nen": 25, "hh_mat": 35},
+    "nam_lon": {"da_evoto": 90, "xoa_nhan_da": 30, "xoa_mun": 40, "quang_tham": 35, "do_bong": -30, "da_sang_nen": 20,
                 "hh_mat": 25, "che_hoi": 30},
-    "tat_ca": {"min_da": 30, "xoa_mun": 40, "deu_mat": 30, "quang_tham": 25, "da_sang_nen": 25},
+    "tat_ca": {"da_evoto": 80, "xoa_mun": 45, "quang_tham": 25, "da_sang_nen": 25},
 }
 DANG = {"co_dau": 45, "nu": 35, "nu_lon": 22, "chu_re": 35, "nam": 30, "nam_lon": 20, "tre_em": 0, "tat_ca": 20}
-_MIN = ("min_da", "xoa_mun", "deu_mat", "quang_tham", "da_mem")       # thông số làm mịn: giảm ở ảnh nhóm
+_MIN = ("da_evoto", "min_da", "xoa_mun", "xoa_nhan_da", "deu_mat", "quang_tham", "da_mem")       # thông số làm mịn: giảm ở ảnh nhóm
 _NU = ("co_dau", "nu", "nu_lon", "cap_doi")
 
 
@@ -158,11 +160,14 @@ def de_xuat(nho, mats, base, chinh, nhom_cua, goi_y_khoi, hh, tmm_do, phan_vung,
         nen = do_nen(out, mats)
         nguoc = nen - Ls > 18
         if nguoc:
-            ghi.append("ngược sáng – nâng vùng tối, giữ nền")
-            ts["vung_toi"] = float(np.clip(ts.get("vung_toi", 0) + 25, -100, 100))
-        if tk0["chay"] > 3 and dich > Ls:                                  # đã cháy nhiều: nâng ít, nhờ vùng tối
+            # ngược sáng / nắng gắt: AI cân sáng cục bộ (tone-map HDR giữ cạnh) thay cho kéo Vùng tối cả ảnh – cách cũ
+            # làm cả ảnh xám phẳng (kiểm thử S52 P1463673, P1441909)
+            ghi.append("ngược sáng – AI cân sáng cục bộ: nâng vùng tối, giữ trắng & tương phản")
+            ts["hdr_ai"] = float(max(ts.get("hdr_ai", 0), 55))
+            ts["vung_toi"] = float(np.clip(ts.get("vung_toi", 0) + 5, -100, 100))
+        if tk0["chay"] > 3 and dich > Ls:                                  # đã cháy nhiều: nâng ít, nhờ cân sáng cục bộ
             dich = Ls + min(dich - Ls, 2.0)
-            ts["vung_toi"] = float(np.clip(ts.get("vung_toi", 0) + 15, -100, 100))
+            ts["hdr_ai"] = float(max(ts.get("hdr_ai", 0), 40))
         if abs(dich - Ls) > 1.0:
             ev0 = float(ts.get("phoi_sang", 0))
             thu = float(np.clip((dich - Ls) / 13 * (0.5 if nguoc else 1.0), -0.4, 0.5))
@@ -273,6 +278,10 @@ def de_xuat(nho, mats, base, chinh, nhom_cua, goi_y_khoi, hh, tmm_do, phan_vung,
         c = dict(nhom.get(g) or {"tong": 100, "rieng": {}})
         c["rieng"] = dict(c.get("rieng") or {}, **{k: float(v) for k, v in r.items()})
         nhom[g] = c
+    # AI phục hồi khuôn mặt (GFPGAN) LUÔN TẮT mặc định – AI tự chỉnh không tự bật (người dùng yêu cầu 01/12/2026: chậm,
+    # và là quyết định của người chỉnh). Chỉ gợi ý khi có mặt nhỏ; bật tay ở thẻ Da nếu muốn (mức 40, tối đa 8 mặt ưu tiên).
+    if kieu in ("nhom", "ban_than") and any(f["box"][2] < 0.075 * max(nho.shape[:2]) for f in mats if f.get("lm") is not None):
+        ghi.append("mặt nhỏ – có thể bật AI phục hồi khuôn mặt ở thẻ Da (đang tắt)")
     ts["nhom"] = nhom
     # chân đen: sau khi làm sáng người (vest đen, tóc bị nâng theo) -> đo lại, hạ điểm đen cho ảnh có chiều sâu
     tk2 = thong_ke(chinh(nho, mats, ts))
