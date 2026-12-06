@@ -1,5 +1,57 @@
 # ĐANG LÀM (đọc đầu tiên sau mất điện; ghi TRƯỚC khi sửa, xoá mục khi xong)
-- [GÓI] 03/12/2026 15:20 · Gói `nang_cap_2026-12-03/` đã đóng, **CHƯA CÀI** vì Loop đang học 477 ảnh (dự án 20261203085530-abe984).
-  - Đã cài chưa? `cd loop_retouch && shasum -a 256 -c ../nang_cap_2026-12-03/goc.sha256` : toàn OK = CHƯA cài; cài bằng CAI NANG CAP.command khi Loop đã thoát, lùi bằng HOAN TAC.command.
-  - Sửa tiếp 11 file trong gói: lấy `nang_cap_2026-12-03/moi/` làm gốc, đừng sửa bản cũ. Cài xong: bỏ chữ "[GÓI, CHƯA CÀI]" trong docs/so/*.md.
-  - Còn phải thử: lái Evoto thật, bảng Chân dung trên giao diện, bộ nhớ sau vài giờ, P1087020 và P1087036.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03 ĐÃ CÀI 15:40 (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử: lái Evoto thật, bảng Chân dung trên giao diện, bộ nhớ sau vài giờ, P1087020 và P1087036.
+  - Lượt học dừng ở 305/477 ảnh đã áp: mở Loop -> Học từ Evoto -> Chạy tiếp.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03b (EVO-05, học nhanh hơn) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử: lái Evoto thật với bản này.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03c (EVO-06, tới thẳng ảnh còn thiếu) ĐÃ THAY bằng 03e, đừng cài.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03d (PHN-02, tab Cắt thông minh) ĐÃ THAY bằng 03e, đừng cài.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03e (PHN-03 + gộp 03c EVO-06 + 03d PHN-02) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử: Chép lệnh trong app thật, lái Evoto thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03f (XOA-01, nhớ vật đã xoá) ĐÃ THAY bằng 03g, đừng cài.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03g (XOA-02 + gộp 03f XOA-01) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03i (CAT-02) ĐÃ THAY bằng 03j, đừng cài.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03j (XOA-03 + gộp 03i CAT-02) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03k (CAT-03) ĐÃ THAY bằng 03l, đừng cài.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03l (EVO-07 + gộp 03k CAT-03) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03m (TRL-01 Trợ lý Claude, đợt 1) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật; chờ người dùng thử 20 ảnh rồi mới làm đợt 2.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03n (PHN-04 nhanh hơn, ít bộ nhớ) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa đo trong app thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03o (PHN-05 xoá ảnh giữ vị trí, dựng sẵn tấm kế) ĐÃ CÀI. Chưa thử trong app thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03p (XUA-03 xuất nhiều dự án, không cho máy ngủ) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03q (XUA-04 hàng chờ xuất) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật.
+- [GÓI] 03/12/2026 · nang_cap_2026-12-03r (XUA-05 hàng chờ tự chạy tiếp) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03s (EVO-08 học Evoto tự chờ khi Evoto ì, màn hình không tắt) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử Evoto thật.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03t (XUA-06 + XUA-07 xuất hết, danh sách xem lại) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03u (EVO-09 chờ Evoto áp xong da + học lại chân dung giữ màu) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử Evoto thật. PHUC 2: 91 ảnh cần học lại chân dung, 177 khung chụp lại.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03v (EVO-10 da chậm không dừng lượt) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử Evoto thật.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03w (EVO-11 đánh thức Evoto, bấm thẳng ô ảnh) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa bấm Evoto thật. Dở: DSC06350 bóp hình p95 17,64 (trước 0,49) – xem lại.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03x (EVO-12 cách học E → R) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa dùng chuột thật trên Evoto.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03y (EVO-13 kiểm da chặt hơn) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát).
+- [GÓI] 04/12/2026 · nang_cap_2026-12-03z (EVO-14 bấm chuột mở Chân dung, chờ bảng hiện thật) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa bấm chuột thật trên Evoto.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04a (EVO-15) ĐÃ THAY bằng 04b, đừng cài.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04b (EVO-16 học 3 lần chụp + dải ảnh theo tên / giờ chụp, gộp 04a) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chạy thật 3 ảnh 11:28: 3/3 da_ap, thanh bóp trả lại (đọc Trợ năng); chưa so được số cũ / mới.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04c (EVO-17 học từ ảnh Evoto đã xuất A_mau / B_da / C_full) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). App thật 12:36: 24/24 áp, lệch 1,0–1,68.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04d (EVO-18 “Từ thư mục ảnh đã xuất” thành lựa chọn trong Cách học, ẩn phần lái Evoto) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Người dùng đã học 24 ảnh A/B/C thật (bộ EVOTO, PHUC 2) 12:36.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04e (EVO-19 ⇄ Áp cho ảnh còn lại: mượn màu + da từ ảnh đã học giống nhất cả dự án) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa bấm trong app thật; chưa xem bằng mắt các ảnh giống 25–40 %.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04f (PHN-06 bảng phải: ẩn bảng Chân dung trùng + ẩn thanh trùng + thanh Da mới mạnh hơn; TDM-01 Trang điểm áp lại được) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật; chưa xem bằng mắt mức 200 của Da mới.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04g (MAU-02 Kéo vùng cháy về ngưỡng + MAU-03 nút Tìm ảnh cháy & áp hàng loạt, thêm tran_sang.py) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử trong app thật; chưa xem bằng mắt 85 ảnh PHUC 2 bị đưa vào danh sách.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04i (MAU-04 tìm ảnh cháy / lệch sáng, đo sáng mặt, hiện trên dải ảnh, thanh vùng tối) ĐÃ CÀI 20:08 (lùi: HOAN TAC.command khi Loop đã thoát). Chưa thử quét cả dự án trong app thật.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04j (PHN-07 tab Góp ý khách) ĐÃ CÀI 20:22 (lùi: HOAN TAC.command khi Loop đã thoát).
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04k (PHN-08 biểu tượng Lưu cài sẵn ở cột phải) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát).
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04l (PHN-09 hai nút cuối bảng cùng màu, chữ ngắn) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát).
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04m (PHN-10 nhân đôi dự án) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát).
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04n (MAU-05) ĐÃ THAY bằng 04o, đừng cài.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-04o (PHN-11 Góp ý khách cột trái, biểu tượng Claude, bỏ Tự động, chuông thông báo + gộp 04n MAU-05) ĐÃ CÀI.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05a (PHN-12 kéo thư mục = dự án mới tự đổi tên, ＋ không thêm vào dự án đang mở; XUA-11 kéo thư mục vào Hàng chờ xuất) ĐÃ CÀI. Chưa kéo thật từ Finder. Đã gỡ 464 jpg (render/PHUC 1) khỏi danh sách "PHUC 2 – bản 2" lúc 08:24 (còn 629 ARW; sao lưu du_an.json.truoc_go_jpg_082407 trong thư mục dự án).
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05b (XUA-12 tiến độ xuất vào chuông Thông báo + Tạm dừng / Tiếp tục) ĐÃ CÀI. Chưa thử RAW thật.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05c (PHN-13 Góp ý khách lên chuông Thông báo, bỏ biểu tượng cột trái) ĐÃ CÀI.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05d (PHN-14 Góp ý khách về cột trái + số chờ sửa trên biểu tượng, bỏ khỏi chuông) ĐÃ CÀI.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05e (MAU-06 gộp Thư viện phong cách vào bảng Màu AI bên phải) ĐÃ CÀI.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05f (MAU-07 bỏ Công cụ màu sắc + Đồng bộ nhiều ảnh khỏi bảng Màu AI) ĐÃ CÀI.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05g (PHN-15 bỏ ô thông báo nổi, mọi tin vào chuông) ĐÃ CÀI.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05h (NHD-02 tìm mặt 2 lượt + MNA-03 sửa lệch mặt nạ phong cách) ĐÃ CÀI. Chưa thử trong app thật.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05i (MAU-09) ĐÃ THAY bằng 05j, đừng cài.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05j (EVO-20 học lại / mượn / bỏ màu giữ chỉnh tay + gộp 05i MAU-09) ĐÃ CÀI. Chưa thử trong app thật, chưa chạy lượt học Evoto thật.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05k (XUA-13 Góp ý khách: xuất ghi đè file cùng tên trong thư mục giao, giữ bản cũ ở _ban_cu_loop) ĐÃ CÀI (lùi: HOAN TAC.command khi Loop đã thoát). Gốc = 05j. Chưa thử trong app thật.
+- [GÓI] 05/12/2026 · nang_cap_2026-12-05l (Trợ lý Claude đủ bộ TRL-03..06) ĐÃ THAY bằng 06b, đừng cài.
+- [GÓI] 06/12/2026 · nang_cap_2026-12-06a (PHN-16) ĐÃ THAY bằng 06b, đừng cài.
+- [GÓI] 06/12/2026 · nang_cap_2026-12-06b (RAW-04 bảng màu nền chỉ cho Panasonic + gộp 06a PHN-16 + 05l TRL-03..06) CHƯA CÀI (cài: CAI NANG CAP.command khi Loop đã thoát; lùi: HOAN TAC.command). Gốc = 05k. Sau khi cài: dự án Sony PHUC, PHUC 2 – bản 2 đổi màu -> học lại hoặc chọn RAW: như EVOTO (cũ). Chưa thử trong app thật.
+- [GÓI] 04/12/2026 · nang_cap_2026-12-04h (XUA-08 xuất không dựng lại vô ích ảnh lỗi chân dung chép nhầm) ĐÃ CÀI 16:51 (lùi: HOAN TAC.command khi Loop đã thoát). App thật: PHUC 2 xuất đủ 629/629 lúc 18:20.
+- [ĐỂ SAU] 04/12/2026 · XUA: tăng tốc xuất ảnh đông người (12–13 mặt 27–35 s/ảnh, 2–6 mặt 13–21 s). Hướng: bớt việc lặp theo từng mặt (Da mới; phân vùng mặt chạy lại lúc xuất khi có mặt nhỏ). Đừng thử lại giới hạn bộ đệm mặt nạ người (XUA-09 chậm hơn 25%).

@@ -169,9 +169,9 @@ def ap(out, mats, p, tham_so_mat, da_mat, vung=None):
             m = _theo_vung(m, f, vung, x0, y0, x1, y1, (2, 3), max(3, int(fw * 0.03)) | 1)
             m = cv2.GaussianBlur(m, (0, 0), max(0.8, fw * 0.008))
             L = lab[..., 0]
-            vung = m > 0.3
-            if vung.any():
-                Lm = float(np.percentile(L[vung], 35))           # màu sợi mày
+            chon = m > 0.3   # [TDM-01] tên riêng: 'vung' là hàm phân vùng, ghi đè -> mặt sau / bước sau văng lỗi
+            if chon.any():
+                Lm = float(np.percentile(L[chon], 35))           # màu sợi mày
                 lab[..., 0] = L - (np.maximum(L - Lm, 0) * 0.6 + 4) * m * k
                 lab[..., 1:] *= (1 - 0.15 * m * k)[..., None]
         # ---- son môi ----
@@ -187,19 +187,19 @@ def ap(out, mats, p, tham_so_mat, da_mat, vung=None):
             moi = _theo_vung(moi, f, vung, x0, y0, x1, y1, (12, 13), 5)
             moi = cv2.GaussianBlur(moi, (0, 0), max(0.7, mw * 0.025))
             L = lab[..., 0]
-            vung = moi > 0.5
-            if vung.any():
+            chon = moi > 0.5   # [TDM-01]
+            if chon.any():
                 if k:
                     C = mau_lab(q.get("son_mau"), "son_mau")
                     a = moi * 0.85 * k
-                    Lm = float(np.median(L[vung]))
+                    Lm = float(np.median(L[chon]))
                     lab[..., 0] = L + (C[0] - Lm) * a * 0.75
                     lab[..., 1] += (C[1] - lab[..., 1]) * a
                     lab[..., 2] += (C[2] - lab[..., 2]) * a
                 if kb:                                           # bóng: nổi điểm sáng theo vân môi; âm = lì
                     L = lab[..., 0]
                     ct = L - cv2.GaussianBlur(L, (0, 0), max(1.0, mw * 0.04))
-                    p80 = float(np.percentile(L[vung], 80))
+                    p80 = float(np.percentile(L[chon], 80))
                     sang = np.clip((L - p80 + 6) / 12, 0, 1)
                     if kb > 0:
                         lab[..., 0] = L + moi * kb * (10 * sang + 0.6 * ct)

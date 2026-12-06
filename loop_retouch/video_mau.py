@@ -306,14 +306,24 @@ class ChiMuc:
     """Chỉ mục SIFT của mọi ảnh gốc trong timeline (ảnh thu nhỏ cạnh dài 1200)."""
     CANH = 1200
 
-    def __init__(self, ds_goc, doc, ghi=print):
-        """ds_goc: danh sách khoá (đường dẫn); doc(khoá) -> ảnh BGR."""
+    def __init__(self, ds_goc, doc, ghi=print, kho=None):
+        """ds_goc: danh sách khoá (đường dẫn); doc(khoá) -> ảnh BGR. kho: OrderedDict giữ điểm đặc trưng giữa các lần
+        lập chỉ mục (học từ Evoto: ảnh lân cận khỏi giải mã RAW lại)."""
         self.ds, self.doc, self.cache = list(ds_goc), doc, {}
         mo, nhan, self.kp = [], [], []
         for i, k in enumerate(self.ds):
-            img = doc(k)
-            pts, d, shp = _diem(img, self.CANH, 1500)
-            self.kp.append((pts, d, img.shape[:2]))
+            if kho is not None and k in kho:
+                kho.move_to_end(k)
+                pts, d, co = kho[k]
+            else:
+                img = doc(k)
+                pts, d, _ = _diem(img, self.CANH, 1500)
+                co = img.shape[:2]
+                if kho is not None:
+                    kho[k] = (pts, d, co)
+                    while len(kho) > 64:
+                        kho.popitem(last=False)
+            self.kp.append((pts, d, co))
             if d is not None:
                 mo.append(d)
                 nhan.append(np.full(len(d), i, np.int32))
@@ -356,7 +366,7 @@ class ChiMuc:
         n = int(inl.sum())
         return {"i": i, "so_khop": n, "ti_le": n / len(tot), "H": Hh, "co_goc": (h0, w0)}
 
-    def ghep(self, khung, nen=None):
+    def ghep(self, khung, nen=None, uu_tien=None):
         """khung: ảnh BGR của một lần dừng. Trả về dict kết quả ghép (hoặc {'loi': ...})."""
         Hf, Wf = khung.shape[:2]
         k2, d2, _ = _diem(khung, 1800, 5000)
@@ -373,6 +383,12 @@ class ChiMuc:
             for r in [tot] + gan_giong:
                 r["khop_vien"] = self._khop_vien(r, khung)
             tot = max([tot] + gan_giong, key=lambda r: r["khop_vien"])
+            if uu_tien is not None and self.ds[tot["i"]] != uu_tien:   # biết chắc tên ảnh (Evoto báo): ảnh liên tiếp gần
+                for r in [kq[0]] + gan_giong:                          # như trùng khít thì theo tên
+                    if self.ds[r["i"]] == uu_tien and r["khop_vien"] >= 0.93 * tot["khop_vien"] and \
+                            r["so_khop"] >= 0.8 * tot["so_khop"]:
+                        tot = r
+                        break
         h0, w0 = tot["co_goc"]
         goc4 = np.float32([[0, 0], [w0, 0], [w0, h0], [0, h0]]).reshape(-1, 1, 2)
         p = cv2.perspectiveTransform(goc4, tot["H"]).reshape(-1, 2)

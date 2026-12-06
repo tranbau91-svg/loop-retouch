@@ -6,8 +6,11 @@ Chỉ lo VÂN / MỤN / NẾP NHĂN: nhận một vùng mặt đã chuẩn hoá 
 (L*, a*, b*) – tông da (sáng, đều màu) do quy luật trong da_moi.py. Mạng U nhỏ (~0,5 triệu tham số), chạy CPU / GPU
 Apple. Không có tệp trọng số / torch -> trả None, da_moi chỉ dùng quy luật.
 """
+import hashlib
 import os
+import sys
 import threading
+from collections import OrderedDict
 
 import cv2
 import numpy as np
@@ -17,6 +20,7 @@ TAN_THAP = FW / 10                         # bỏ tầng thấp hơn ~fw/10 (tô
 TEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "da_moi_mh.pt")
 _MH = {"m": None, "dev": None, "loi": ""}
 _KHOA = threading.Lock()
+MPS_TRAN = 1536 << 20                     # bộ đệm GPU của torch vượt mức này thì trả lại máy (đo: 4–5 GB nếu để mặc)
 
 
 def cao_tan(x):
@@ -65,6 +69,11 @@ except Exception:                                  # noqa: BLE001
 
 
 def _nap():
+    with _KHOA:                                    # nhiều luồng (học nền + xem + xuất) không nạp chồng nhau
+        return _nap_trong()
+
+
+def _nap_trong():
     if _MH["m"] is None and not _MH["loi"]:
         try:
             if torch is None or not os.path.isfile(TEP):
@@ -72,10 +81,49 @@ def _nap():
             m = MoHinh()
             m.load_state_dict(torch.load(TEP, map_location="cpu"))
             m.eval()
+            for t in m.parameters():               # không cần đạo hàm -> khỏi dùng torch.no_grad (torch còn đang nạp ở
+                t.requires_grad_(False)            # luồng khác thì no_grad báo TypeError set_grad_enabled)
             _MH["m"] = m
         except Exception as e:                     # noqa: BLE001
             _MH["loi"] = str(e)
     return _MH["m"]
+
+
+_DEM = OrderedDict()                       # kết quả gần nhất theo đúng ảnh vào: kéo thanh ở bước SAU bước da khỏi chạy lại
+
+
+def _chay(m, x):
+    """Chạy mạng trên GPU Apple (đo M1 Pro: 0,06 s thay vì 1–7 s CPU mỗi mặt, lệch 5e-6); GPU lỗi -> CPU."""
+    if _MH["dev"] is None:
+        _MH["dev"] = "cpu"
+        try:
+            if torch.backends.mps.is_available() and not os.environ.get("LOOP_DA_CPU"):
+                g = MoHinh()
+                g.load_state_dict(m.state_dict())
+                g.eval().to("mps")
+                for t in g.parameters():
+                    t.requires_grad_(False)
+                _MH["gpu"], _MH["dev"] = g, "mps"
+        except Exception as e:                     # noqa: BLE001
+            print("Da mới: không dùng được GPU –", e, file=sys.stderr)
+        if _MH["dev"] == "cpu":
+            m.to(memory_format=torch.channels_last)
+    t = torch.from_numpy(x)[None]
+    if _MH["dev"] == "mps":
+        try:
+            y = _MH["gpu"](t.to("mps")).detach().cpu().numpy()[0]
+            if torch.mps.driver_allocated_memory() > MPS_TRAN:     # [PHN-04] mỗi cỡ mặt một bộ đệm riêng, torch không tự trả
+                torch.mps.empty_cache()
+            if np.isfinite(y).all():
+                return y
+            raise RuntimeError("kết quả không hữu hạn")
+        except Exception as e:                     # noqa: BLE001
+            _MH["loi_gpu"] = _MH.get("loi_gpu", 0) + 1
+            print("Da mới: GPU lỗi, chạy CPU –", e, file=sys.stderr)
+            if _MH["loi_gpu"] >= 3:
+                _MH["dev"], _MH["gpu"] = "cpu", None
+                m.to(memory_format=torch.channels_last)
+    return m(t.contiguous(memory_format=torch.channels_last)).detach().numpy()[0]
 
 
 def du_doan(bgr, da):
@@ -83,10 +131,21 @@ def du_doan(bgr, da):
     m = _nap()
     if m is None:
         return None
+    dau = hashlib.sha1(np.ascontiguousarray(bgr).tobytes() + np.ascontiguousarray(da).tobytes()
+                       + repr(bgr.shape).encode()).digest()
+    with _KHOA:
+        if dau in _DEM:
+            _DEM.move_to_end(dau)
+            return _DEM[dau].astype(np.float32)
     x, _ = vao(bgr, da)
     H, W = x.shape[1:]
     ph, pw = (-H) % 4, (-W) % 4
     x = np.pad(x, ((0, 0), (0, ph), (0, pw)), mode="reflect")
-    with _KHOA, torch.no_grad():
-        y = m(torch.from_numpy(x)[None]).numpy()[0]
-    return y[:, :H, :W].transpose(1, 2, 0)
+    with _KHOA:
+        y = _chay(m, x)
+    y = y[:, :H, :W].transpose(1, 2, 0).astype(np.float16)     # lần đầu và lần lấy từ bộ đệm cho kết quả y hệt
+    with _KHOA:
+        _DEM[dau] = y                              # ~5 MB/mặt
+        while len(_DEM) > 12:
+            _DEM.popitem(last=False)
+    return y.astype(np.float32)

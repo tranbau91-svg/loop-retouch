@@ -230,6 +230,14 @@ _mau_sac_goc = ca.mau_sac
 
 def mau_sac_lop(img, p):
     out, tt = _mau_sac_goc(img, p)
+    pc = getattr(_TL, "pc", None)       # [MAU-09] phong cách học: sau màu tổng thể, TRƯỚC mặt nạ / da / cắt xoay
+    if pc is not None:
+        _TL.pc = None                   # chỉ áp 1 lần cho lần dựng này (các phép đo khác cũng gọi bước màu)
+        try:
+            out = pc(out)
+        except Exception as e:
+            _TL.loi_pc = str(e)
+            tt = (tt + f" | Lỗi phong cách: {e}").strip(" |")
     ds = p.get("mat_na")
     if ds:
         out = ap_mat_na(out, ds, getattr(_TL, "mats", None) or [])

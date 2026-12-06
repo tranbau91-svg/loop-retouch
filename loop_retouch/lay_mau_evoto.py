@@ -16,6 +16,7 @@ Học (bước 4–5) chạy ở luồng riêng nên việc lướt Evoto không
 
 Cần quyền macOS cho Loop Retouch: Ghi màn hình (chụp cửa sổ Evoto) và Trợ năng (gửi phím vào Evoto).
 """
+import mac_bo_nho as mbn
 import ctypes
 import json
 import os
@@ -41,6 +42,7 @@ _KHOA = threading.Lock()
 
 
 # ---------------------------------------------------------------- macOS: cửa sổ, quyền, phím, chụp
+@mbn.co_ho
 def tim_evoto():
     """(pid, window_id) của cửa sổ chính Evoto, hoặc (None, None)."""
     try:
@@ -93,6 +95,7 @@ def mo_cai_dat_quyen(loai):
 DUOI_ANH = (".RW2", ".ARW", ".CR2", ".CR3", ".NEF", ".DNG", ".RAF", ".ORF", ".JPG", ".JPEG", ".TIF", ".TIFF", ".PNG", ".HEIC")
 
 
+@mbn.co_ho
 def ten_evoto(pid):
     """Tên file ảnh Evoto đang hiện (dòng '734 ảnh / … P1410123.RW2' ở thanh dưới), đọc qua Trợ năng. None nếu không đọc được."""
     try:
@@ -108,23 +111,87 @@ def ten_evoto(pid):
     return None
 
 
+# [EVO-11] Evoto bị cửa sổ khác che: nuốt phím gửi riêng và ngừng dựng da (04/12 08:56: kẹt ở ảnh 4/625) – người dùng bấm
+# qua lại giữa các bảng thì Evoto chạy lại. Loop làm y vậy bằng Trợ năng (AXPress): không chuột, không đổi thông số.
+BAM_O = [False]             # phím từng hụt mà bấm ô ảnh được -> từ đó bấm ô ảnh
+_BANG = ("Chỉnh sửa chân dung", "Chỉnh màu AI", "Điều chỉnh màu", "Điều chỉnh phông nền", "Cắt & Xoay", "Làm đẹp trang phục")
+
+
+def _di_o(pid, lech):
+    """Bấm thẳng ô ảnh cách ô đang chọn 'lech' ô. Trả về số ảnh đã bấm đi (0 = không được)."""
+    try:
+        import ax_evoto as axe
+        p2, wid = tim_evoto()
+        if p2 != pid or not wid:
+            return 0
+        a, rong, o = chup(wid), rong_cua_so(wid), o_dai_anh(pid, wid)
+        if a is None or not rong or not o:
+            return 0
+        s = a.shape[1] / rong
+        k, _ = trang_thai_dai(a, _o_px(o, s), s)
+        return 0 if k is None else axe.bam_o_dai(pid, k, lech)
+    except Exception:                                      # noqa: BLE001
+        return 0
+
+
+def lay_day(pid):
+    """Đánh thức Evoto: mở bảng khác rồi về bảng đang mở. Chỉ đổi bảng HIỆN, không đổi thông số ảnh."""
+    try:
+        import ax_evoto as axe
+        b = axe.bang_dang_mo(pid, _BANG)
+        if b is None:
+            return False
+        khac = "Chỉnh màu AI" if b != "Chỉnh màu AI" else "Chỉnh sửa chân dung"
+        if not axe.chon_bang(pid, khac):
+            return False
+        time.sleep(0.5)
+        return bool(axe.chon_bang(pid, b))
+    except Exception:                                      # noqa: BLE001
+        return False
+
+
+def _cpu_evoto():
+    """Tổng giây CPU Evoto + các tiến trình con đã dùng (None nếu không đo được)."""
+    try:
+        o = subprocess.run(["ps", "-Axo", "time=,comm="], capture_output=True, text=True, timeout=5).stdout
+        tong = 0.0
+        for d in o.splitlines():
+            if "/Evoto" in d:
+                x = 0.0
+                for q in d.split()[0].replace("-", ":").split(":"):
+                    x = x * 60 + float(q)
+                tong += x
+        return tong
+    except Exception:                                      # noqa: BLE001
+        return None
+
+
 def sang_anh_ke(pid, ten_cu, thu=3, cho=4.0, ma=PHIM_PHAI):
     """Bấm → (hoặc phím ma) tới khi tên ảnh Evoto đổi (phím có thể bị lỡ khi Evoto đang bận). Trả về tên mới, hoặc None nếu không đổi.
     Không đọc được tên (thiếu quyền) -> bấm 1 lần, trả về '' (để so ảnh như cũ)."""
     if ten_cu is None:
         bam_phim(pid, ma)
         return ""
-    for _ in range(thu):
-        bam_phim(pid, ma)
-        t_het = time.time() + cho
+    for lan in range(thu):
+        o = 0
+        if BAM_O[0] or lan >= 1:                           # [EVO-11]
+            if lan == 2:
+                lay_day(pid)
+            o = _di_o(pid, 1 if ma == PHIM_PHAI else -1)
+        if not o:
+            bam_phim(pid, ma)
+        t_het = time.time() + (cho if lan or thu == 1 else min(cho, 2.5))
         while time.time() < t_het:
-            time.sleep(0.4)
+            time.sleep(0.25)
             t = ten_evoto(pid)
             if t and t != ten_cu:
+                if o:
+                    BAM_O[0] = True
                 return t
     return None
 
 
+@mbn.co_ho
 def bam_phim(pid, ma=PHIM_PHAI):
     import Quartz
     for xuong in (True, False):
@@ -158,6 +225,7 @@ def _khac(a, b):
     return float(np.abs(_nho(a) - _nho(b)).mean()) if a is not None and b is not None and a.shape == b.shape else 999.0
 
 
+@mbn.co_ho
 def rong_cua_so(wid):
     """Bề rộng cửa sổ tính bằng điểm (để đổi toạ độ giao diện Evoto sang điểm ảnh chụp, màn Retina = 2×)."""
     try:
@@ -170,6 +238,7 @@ def rong_cua_so(wid):
     return None
 
 
+@mbn.co_ho
 def dai_trang_thai(pid, wid):
     """(y0, y1) theo điểm, toạ độ trong cửa sổ, của DÒNG TRẠNG THÁI Evoto ('ⓘ 2048 Xem trước…' / '◌ Đang xử lý…'):
     luôn nằm ~62–74 điểm trên thanh công cụ dải ảnh (nút 'Vừa khung'). None nếu không đọc được (thiếu Trợ năng)."""
@@ -313,6 +382,7 @@ CHO_KET_TOI_DA = 1200.0    # giây: chờ một ảnh tối đa (kể cả khi d
 _GOC_VONG = np.linspace(0, 2 * np.pi, 96, endpoint=False)
 
 
+@mbn.co_ho
 def o_dai_anh(pid, wid):
     """Các ô ảnh HIỆN TRỌN trên dải ảnh Evoto, trái -> phải: [(x, y, w, h)] tính bằng điểm, toạ độ trong cửa sổ. Đọc
     qua Trợ năng: dải ảnh là AXList rộng ở nửa dưới cửa sổ, mỗi ô là một phần tử con ~120×116 điểm (đo 03/12/2026).
@@ -516,9 +586,17 @@ def toi_ten(pid, dich, vi_tri, dung=lambda: False, lech=None):
         k = n if n <= 3 else min(TOI_DOT, max(3, int(n * 0.8)))
         if hong:
             k = 1                                       # đợt trước không nhúc nhích: bấm từng phím cho chắc
-        for _ in range(k):
-            bam_phim(pid, ma)
-            time.sleep(0.03)
+        o = 0
+        if BAM_O[0] or hong:                               # [EVO-11]
+            if hong == 2:
+                lay_day(pid)
+            o = _di_o(pid, con)
+        if o:
+            k = abs(o)
+        else:
+            for _ in range(k):
+                bam_phim(pid, ma)
+                time.sleep(0.03)
         # chờ tên ảnh đổi rồi ĐỨNG YÊN (2 lần đọc liền nhau như nhau) – Evoto còn đang xử lý dồn phím thì tên còn chạy
         moi, t_het = None, time.time() + 6
         while time.time() < t_het and not dung():
@@ -534,6 +612,8 @@ def toi_ten(pid, dich, vi_tri, dung=lambda: False, lech=None):
                 return False
             continue
         hong = 0
+        if o:
+            BAM_O[0] = True
         jm = vi_tri(moi)
         di = None if jm is None else (jm - j if con > 0 else j - jm)
         if moi != dich and (di is None or di < 0 or di > k):
@@ -544,14 +624,71 @@ def toi_ten(pid, dich, vi_tri, dung=lambda: False, lech=None):
     return False
 
 
+def gio_chup(f):
+    """(giờ chụp, phần lẻ giây) trong EXIF; ('', '') nếu không đọc được."""
+    try:
+        import CoreFoundation
+        import Quartz
+        u = CoreFoundation.CFURLCreateWithFileSystemPath(None, f, 0, False)
+        ng = Quartz.CGImageSourceCreateWithURL(u, None)
+        e = (Quartz.CGImageSourceCopyPropertiesAtIndex(ng, 0, None) or {}).get("{Exif}") or {}
+        return str(e.get("DateTimeOriginal") or ""), str(e.get("SubsecTimeOriginal") or "")
+    except Exception:                                      # noqa: BLE001
+        return "", ""
+
+
+@mbn.co_ho
+def thu_tu_gio(ds, dung=lambda: False):
+    """{tên file: vị trí theo giờ chụp} (thứ tự mặc định của Evoto); {} nếu thiếu giờ của ảnh nào đó / đã bấm Dừng."""
+    g = {}
+    for f in ds:
+        if dung():
+            return {}
+        k = gio_chup(f)
+        if not k[0]:
+            return {}
+        g[os.path.basename(f)] = k
+    return {t: i for i, t in enumerate(sorted(g, key=lambda t: (g[t], t)))}
+
+
 class _DuongDi:
     """Chọn & lái Evoto tới ảnh CẦN LÀM kế tiếp. Bình thường theo thứ tự dự án; phát hiện Evoto xếp khác (vd. nhiều máy
     ảnh, Evoto xếp theo giờ chụp) thì đi lần lượt từng ảnh theo thứ tự của Evoto, gặp ảnh nào cần thì làm ảnh đó; tới cuối
     thì quay ngược lại tìm nốt các ảnh còn sót."""
 
-    def __init__(self, pid, vt, dung):
-        self.pid, self.vt, self.dung = pid, vt, dung
+    def __init__(self, pid, vt, dung, ds_tep=None):
+        self.pid, self.vt, self.dung, self.ds_tep = pid, vt, dung, ds_tep
         self.khac, self.ma = False, PHIM_PHAI
+        self.gio = None            # [EVO-06] thứ tự theo giờ chụp: None = chưa tính, {} = không dùng được -> dò từng ảnh
+
+    def _gio_lech(self):
+        self.gio = {}
+
+    def _theo_gio(self, con):
+        """[EVO-06] Evoto xếp theo GIỜ CHỤP (nhiều máy ảnh): lái thẳng tới ảnh cần làm theo thứ tự giờ. None = không được
+        (Evoto xếp kiểu khác) -> dò từng ảnh như trước (477 ảnh ~4–8 phút: lỗi 03/12 tưởng là treo)."""
+        if self.gio is None:
+            _ghi(buoc="Evoto xếp khác thứ tự Loop – đang đọc giờ chụp để đi thẳng tới ảnh còn thiếu…")
+            try:
+                self.gio = thu_tu_gio(self.ds_tep() if self.ds_tep else [], self.dung)
+            except Exception:                              # noqa: BLE001
+                self.gio = {}
+        co = [t for t in con if t in self.gio]
+        if not co:
+            return None
+        hien = ten_evoto(self.pid)
+        if hien not in self.gio:
+            return None
+        j = self.gio[hien]
+        # ảnh kế tiếp về phía sau; hết thì ảnh sớm nhất còn lại
+        dich = min(co, key=lambda t: (self.gio[t] < j, self.gio[t]))
+        _ghi(buoc=f"đang tới {dich} (cách {abs(self.gio[dich] - j)} ảnh trong Evoto)…")
+        if _toi(self.pid, dich, self.gio.get, self.dung, self._gio_lech):
+            return dich, True
+        if self.dung():
+            return None, False
+        self.gio = {}                                      # không tới được bằng giờ -> thôi, dò từng ảnh
+        return None
 
     def _lech(self):
         self.khac = True
@@ -566,7 +703,10 @@ class _DuongDi:
                 return None, False
             self.khac = True                               # lái theo thứ tự dự án không tới -> dò theo dải ảnh Evoto
             _ghi(ghi_chu="Evoto xếp ảnh khác thứ tự Loop – Loop đi theo thứ tự của Evoto, ghép ảnh theo tên file")
-        can, lan = set(con), 0
+        kq = self._theo_gio(con)
+        if kq is not None:
+            return kq
+        can, lan, dem = set(con), 0, 0
         t = None
         for _ in range(10):
             t = ten_evoto(self.pid)
@@ -577,6 +717,9 @@ class _DuongDi:
             return t, True
         thay, nhuc_nhich = {t}, False
         while t and not self.dung():
+            dem += 1
+            if dem > 3:
+                _ghi(buoc=f"đang dò ảnh còn thiếu trong dải ảnh Evoto: đã xem {dem} ảnh (đang ở {t})…")
             moi = sang_anh_ke(self.pid, t, ma=self.ma)
             nhuc_nhich = nhuc_nhich or bool(moi)
             if moi in can:
@@ -662,7 +805,7 @@ DO = 3                               # dò ±3 ảnh quanh vị trí dự kiến
 def _doc_goc(f, doc_anh):
     if f not in _GOC:
         _GOC[f] = vm_thu_nho(doc_anh(f), 2600)
-        while len(_GOC) > 10:
+        while len(_GOC) > 8:
             _GOC.popitem(last=False)
     _GOC.move_to_end(f)
     return _GOC[f]
@@ -673,15 +816,19 @@ def vm_thu_nho(img, canh):
     return cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else img
 
 
-def _ghep(i, khung, nen, mt):
+_KHO_DIEM = OrderedDict()            # điểm đặc trưng RAW (~0,8 MB/ảnh): ảnh lân cận khỏi giải mã RAW lại mỗi lần
+
+
+def _ghep(i, khung, nen, mt, ten=None):
     """So khung với ảnh RAW ở vị trí i và ±3 ảnh lân cận CÙNG LÚC, chọn ảnh khớp nhất (ảnh chụp liên tiếp gần giống
     thì phân xử bằng độ khớp viền). Trả về (vị trí, kết quả ghép, ảnh RAW) hoặc (None, lý do, None)."""
     vt = [j for j in range(i - DO, i + DO + 1) if mt["tep_i"](j)]
     if not vt:
         return None, "hết ảnh trong dự án", None
     ds = [mt["tep_i"](j) for j in vt]
-    cm = vm.ChiMuc(ds, lambda f: _doc_goc(f, mt["doc_anh"]), ghi=lambda *a: None)
-    r = cm.ghep(khung, nen)
+    cm = vm.ChiMuc(ds, lambda f: _doc_goc(f, mt["doc_anh"]), ghi=lambda *a: None,
+                   kho=_KHO_DIEM)
+    r = cm.ghep(khung, nen, uu_tien=mt["tep_i"](i) if ten else None)
     if "loi" in r:
         return None, r["loi"], None
     if r["so_khop"] < vm.KHOP_TOI_THIEU:
@@ -740,6 +887,24 @@ def doi_thong_so(ev, gioi_han, ban_do=None):
     return ra
 
 
+def _ghi_json(duong, d):
+    """Ghi JSON an toàn (ghi tạm, đổi tên): tắt ngang không để lại file cụt."""
+    tam = duong + ".tam"
+    with open(tam, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=2)
+    os.replace(tam, duong)
+
+
+def _co_chinh(ph, mt):
+    """Phiên có chỉnh sửa THẬT không. Mở ảnh rồi lưu lại toàn thông số mặc định (P1399587) KHÔNG phải chỉnh sửa."""
+    if not (ph or {}).get("ts"):
+        return False
+    try:
+        return bool(mt["da_chinh"](ph)) if mt.get("da_chinh") else True
+    except Exception:                                      # noqa: BLE001
+        return True
+
+
 def la_mau_evoto(ts):
     return str((ts or {}).get("lut") or "").startswith(THU_MUC_HOC + "/ev_")
 
@@ -756,6 +921,64 @@ def da_chinh_tay(ts, thu, mt):
                for k in set(ts) & set(goc) if k not in _BO_QUA_SO)
 
 
+# [EVO-20] Học lại / mượn màu / bỏ màu chỉ thay phần MÀU; chỉnh tay khác (cắt, xoay, da, mặt, dáng, bảng Chân dung,
+# Da mới, mặt nạ, nét xoá, nhóm) được giữ. Trước đây phiên bị ghi lại = mặc định + màu học -> mất hết chỉnh tay.
+_META_HOC = {"nguon_hoc", "kiem", "bao_cao_mau", "evoto_thong_so", "chm", "hoc_da"}
+_KHONG_LA_MAU_HOC = ("ev_", "dm_", "cd_")          # bảng Chân dung, Da mới, chân dung học: không phải màu
+_GIU_NGOAI_MAU = {"da_moi", "gfp_bat", "gfp_toi_da", "giu_khoi_mat", "ls_phong_cach", "ls_muc"}
+_THIEU = object()
+
+
+def la_khoa_mau_hoc(k):
+    """Khoá do lần học màu quyết định: màu & sáng tối, bảng màu, số đo học, đích màu da học, ghi chú học."""
+    if k == "lut" or k in _META_HOC or k.startswith(("hoc_", "da_hoc", "da_keo", "da_cong")):
+        return True
+    import loi_chinh_anh as ca
+    if ca._K_KHONG_PHAI_MAU is None:
+        ca._mau_trung_tinh(dict(ca.MAC_DINH))
+    return (k in ca.MAC_DINH and k not in ca._K_KHONG_PHAI_MAU and not k.startswith(_KHONG_LA_MAU_HOC)
+            and k not in _GIU_NGOAI_MAU)
+
+
+def _goc_so(ts, thu, mt):
+    """Mốc so chỉnh tay: thông số lúc áp màu Evoto (tệp học) nếu có, không thì mặc định."""
+    if la_mau_evoto(ts):
+        try:
+            with open(os.path.join(thu, ts["lut"][:-5] + ".json"), encoding="utf-8") as fh:
+                return mt["ts_tu"](json.load(fh))
+        except (OSError, ValueError, KeyError):
+            pass
+    return mt["ts_tu"]({})
+
+
+def _khac(v, goc, k):
+    g = goc.get(k, _THIEU)
+    if g is _THIEU:                                    # khoá không có trong mốc (mặt nạ, nét xoá…): có nội dung = chỉnh tay
+        return v not in (None, "", [], {}, 0)
+    return json.dumps(v, sort_keys=True) != json.dumps(g, sort_keys=True)
+
+
+def chinh_tay_ngoai_mau(ts, thu, mt):
+    """Các chỉnh tay KHÔNG phải màu của phiên (so mốc). Gọi TRƯỚC khi tệp học cũ bị thay (cùng tên)."""
+    if not ts:
+        return {}
+    goc = _goc_so(ts, thu, mt)
+    return {k: v for k, v in ts.items() if k not in _BO_QUA_SO and not la_khoa_mau_hoc(k) and _khac(v, goc, k)}
+
+
+def co_chinh_mau_tay(ts, thu, mt):
+    """Phiên có chỉnh MÀU tay không (cài sẵn có bảng màu cũng tính) – chỉ những ảnh này mới cần 'Ghi đè'."""
+    if not ts:
+        return False
+    goc = _goc_so(ts, thu, mt)
+    return any(la_khoa_mau_hoc(k) and k not in _BO_QUA_SO and k in goc and _khac(v, goc, k) for k, v in ts.items())
+
+
+def gop_mau_moi(ts_moi, giu):
+    """Thông số màu mới + chỉnh tay ngoài màu được giữ."""
+    return dict(ts_moi, **(giu or {}))
+
+
 def xoa_mau(ds_tep, mt):
     """Bỏ màu Evoto đã áp: phiên chỉnh của các ảnh có màu Evoto trở về ảnh gốc; dữ liệu học chuyển vào
     CAI SAN/_da_xoa/<thời điểm> Mau Evoto/ (khôi phục tay được). Ảnh có chỉnh sửa khác không bị đụng."""
@@ -766,10 +989,11 @@ def xoa_mau(ds_tep, mt):
         ts = (mt["doc_phien"](f) or {}).get("ts")
         if not la_mau_evoto(ts):
             continue
-        mt["luu_phien"](f, {}, None)
+        giu = chinh_tay_ngoai_mau(ts, thu, mt)             # [EVO-20] bỏ màu nhưng giữ cắt, da, mặt nạ…
+        mt["luu_phien"](f, gop_mau_moi(mt["ts_tu"]({}), giu) if giu else {}, None)
         goc = os.path.join(thu, ts["lut"][:-5])
-        for g in [goc + ".cube", goc + ".json", goc + ".vung.npy",
-                  os.path.join(thu, "_mau_goc", os.path.basename(goc) + ".json")]:
+        for g in [goc + x for x in (".cube", ".json", ".vung.npy", ".ban_do.npy", ".ban_do.khung", ".chan_dung.npz")] + \
+                 [os.path.join(thu, "_mau_goc", os.path.basename(goc) + ".json")]:     # (khung .evoto.jpg giữ để học lại)
             if os.path.exists(g):
                 os.makedirs(rac, exist_ok=True)
                 os.replace(g, os.path.join(rac, os.path.basename(os.path.dirname(g)) + "__" + os.path.basename(g)))
@@ -803,14 +1027,20 @@ def _dau_van_anh(b):
                         cv2.COLOR_BGR2LAB), a.shape[1] > a.shape[0]
 
 
-def muon_mau(ds_i, tep, mt, ban_kinh=6, tep_td=None):
-    """Ảnh lỗi / chưa học được: MƯỢN màu đã học từ Evoto của ảnh KẾ BÊN giống nhất (±ban_kinh ảnh, cùng hướng ngang/dọc,
-    ảnh nhỏ gần giống nhất), áp ngay trong Loop – không cần Evoto. Chép nguyên bảng màu, không dùng bản đồ vùng (bản đồ
+MUON_TOI_THIEU = 15                   # % giống: dưới mức này màu mượn chắc chắn sai cảnh -> thà để trống còn hơn áp sai
+MUON_XA = 60                          # ±6 ảnh không có ảnh đủ giống thì tìm rộng ra tới ±60 (máy khác chụp xen kẽ)
+
+
+def muon_mau(ds_i, tep, mt, ban_kinh=6, tep_td=None, ung_vien=None, them_diem=None, dv=None):
+    """Ảnh lỗi / chưa học được: MƯỢN màu đã học từ Evoto của ảnh KẾ BÊN giống nhất (±ban_kinh ảnh, không có ảnh đủ giống
+    thì tới ±MUON_XA; cùng hướng ngang/dọc, ảnh nhỏ gần giống nhất), áp ngay trong Loop – không cần Evoto. Chép nguyên bảng màu, không dùng bản đồ vùng (bản đồ
     gắn với bố cục ảnh nguồn). Ảnh có chỉnh sửa khác / đã có màu Evoto thật thì bỏ qua.
+    [EVO-19] ung_vien = {j: dữ liệu học} ảnh nguồn cho sẵn (cả dự án, khỏi dò ±k); them_diem(i, j) = điểm phạt thêm
+    (môi trường khác: flash, ISO, máy); dv = bộ nhớ ảnh nhỏ dùng chung giữa các lần gọi.
     Trả về [{i, ten, tu, giong} | {i, ten, loi}]."""
     thu = mt["thu_muc_cs"]()
     os.makedirs(os.path.join(thu, THU_MUC_HOC), exist_ok=True)
-    dv = {}
+    dv = {} if dv is None else dv
 
     def dau(i):
         if i not in dv:
@@ -821,11 +1051,13 @@ def muon_mau(ds_i, tep, mt, ban_kinh=6, tep_td=None):
         return dv[i]
 
     kq, td_moi = [], {}
+    giu_tay = {}                                           # [EVO-20] tính trước khi tệp mượn cũ (cùng tên) bị thay
     for i in ds_i:
         ten = os.path.basename(tep[i])
         ts = (mt["doc_phien"](tep[i]) or {}).get("ts")
-        if ts and not la_mau_evoto(ts):
-            kq.append({"i": i, "ten": ten, "loi": "ảnh đã có chỉnh sửa khác – giữ nguyên"})
+        giu_tay[i] = chinh_tay_ngoai_mau(ts, thu, mt)
+        if ts and not la_mau_evoto(ts) and _co_chinh({"ts": ts}, mt) and co_chinh_mau_tay(ts, thu, mt):   # [EVO-20]
+            kq.append({"i": i, "ten": ten, "loi": "ảnh đã có chỉnh màu khác – giữ nguyên"})
             continue
         if _nguon_evoto_that(ts, thu):
             kq.append({"i": i, "ten": ten, "loi": "ảnh đã có màu học từ Evoto – giữ nguyên"})
@@ -833,12 +1065,23 @@ def muon_mau(ds_i, tep, mt, ban_kinh=6, tep_td=None):
             continue
         a = dau(i)
         tot = None
-        for k in range(1, ban_kinh + 1):
+        for j, d in (ung_vien or {}).items():               # [EVO-19] nguồn cho sẵn: so hết, không bỏ ảnh khác hướng
+            if j == i:
+                continue
+            b = dau(j)
+            lech = float(np.abs(a[0] - b[0]).mean()) if a is not None and b is not None else 50.0
+            diem = lech + (5.0 if a is not None and b is not None and a[1] != b[1] else 0.0) + 0.01 * abs(i - j) \
+                + (them_diem(i, j) if them_diem else 0.0)
+            if tot is None or diem < tot[0]:
+                tot = (diem, j, d, lech)
+        for k in (range(0) if ung_vien is not None else range(1, MUON_XA + 1)):
+            if k > ban_kinh and tot is not None and tot[3] <= 15:      # đã có ảnh gần giống ≥ 40 %: khỏi tìm xa
+                break
             for j in (i - k, i + k):
                 if not 0 <= j < len(tep):
                     continue
                 d = _nguon_evoto_that((mt["doc_phien"](tep[j]) or {}).get("ts"), thu)
-                if d is None:
+                if d is None or (d.get("nguon_hoc") or {}).get("can_xem"):
                     continue
                 b = dau(j)
                 if a is not None and b is not None:
@@ -851,9 +1094,13 @@ def muon_mau(ds_i, tep, mt, ban_kinh=6, tep_td=None):
                 if tot is None or diem < tot[0]:
                     tot = (diem, j, d, lech)
         if tot is None:
-            kq.append({"i": i, "ten": ten, "loi": f"không có ảnh kế bên (±{ban_kinh}) đã học màu từ Evoto"})
+            kq.append({"i": i, "ten": ten, "loi": "không có ảnh nào đã học màu từ Evoto" if ung_vien is not None
+                       else f"không có ảnh kế bên (±{MUON_XA}) đã học màu từ Evoto"})
             continue
         _, j, d, lech = tot
+        if max(0, round(100 - lech * 4)) < MUON_TOI_THIEU:
+            kq.append({"i": i, "ten": ten, "loi": "không có ảnh nào đủ giống để mượn màu – để trống, nên chỉnh tay"})
+            continue
         d = dict(d)
         ten_moi = f"{THU_MUC_HOC}/ev_{mt['khoa_anh'](tep[i])}{HAU_TO_MUON}"
         try:
@@ -862,8 +1109,9 @@ def muon_mau(ds_i, tep, mt, ban_kinh=6, tep_td=None):
         except OSError:
             kq.append({"i": i, "ten": ten, "loi": "không đọc được bảng màu của ảnh kế bên"})
             continue
-        with open(os.path.join(thu, ten_moi + ".cube"), "wb") as fh:
+        with open(os.path.join(thu, ten_moi + ".cube.tam"), "wb") as fh:
             fh.write(cube)
+        os.replace(os.path.join(thu, ten_moi + ".cube.tam"), os.path.join(thu, ten_moi + ".cube"))
         d["lut"] = ten_moi + ".cube"
         # chép NGUYÊN bảng màu ảnh kế bên, chỉ bỏ bản đồ vùng (gắn với bố cục ảnh nguồn). Đo 8 cặp ảnh kế bên đều có
         # khung Evoto (02/12): chép nguyên ΔE 2.29 < thêm thích ứng 2.59 < chuẩn hoá 3 bước 3.19 < tự cân sáng 3.30
@@ -872,9 +1120,8 @@ def muon_mau(ds_i, tep, mt, ban_kinh=6, tep_td=None):
         d["nguon_hoc"] = {"loai": "muon", "anh": ten, "tu": os.path.basename(tep[j]), "giong": giong,
                           "luc": time.strftime("%Y-%m-%d %H:%M:%S")}
         d.pop("bao_cao_mau", None)
-        with open(os.path.join(thu, ten_moi + ".json"), "w", encoding="utf-8") as fh:
-            json.dump(d, fh, ensure_ascii=False, indent=2)
-        mt["luu_phien"](tep[i], mt["ts_tu"](d), None)
+        _ghi_json(os.path.join(thu, ten_moi + ".json"), d)
+        mt["luu_phien"](tep[i], gop_mau_moi(mt["ts_tu"](d), giu_tay.get(i)), None)     # [EVO-20]
         kq.append({"i": i, "ten": ten, "tu": os.path.basename(tep[j]), "giong": giong})
         td_moi[ten] = {"kq": "muon", "ghi": f"mượn màu từ {os.path.basename(tep[j])} (giống {giong}%)", "de": None}
     if tep_td and td_moi:                                  # ghi vào tiến độ: không còn tính là ảnh lỗi
@@ -944,13 +1191,17 @@ def bo_chan_dung(f, mt):
         pass
 
 
-def hoc_chan_dung_va_ap(f, vung, goc, mt):
+BOP_TOI_DA = 45.0           # px: 1136 ảnh đã học trung vị 1,2, p99 29 (chỉnh toàn thân kéo mạnh là thật); trên 45 là dò sai
+
+
+def hoc_chan_dung_va_ap(f, vung, goc, mt, vung_da=None):
     """Chế độ CHÂN DUNG: khung Evoto (đã bật Chỉnh sửa chân dung) so với Loop dựng cùng ảnh (màu đã học, chưa chân
     dung) -> trường bóp hình + bản đồ sáng tối chân dung (chan_dung_hoc) -> CAI SAN/_hoc_anh/ev_<khoá>.chan_dung.npz;
     ghi 'cd_tep' vào phiên chỉnh của ảnh (các chỉnh sửa khác giữ nguyên)."""
     import chan_dung_hoc as cdh
     ph = mt["doc_phien"](f) or {}
     ts = dict(ph.get("ts") or {})
+    ts_dau = json.dumps(ts, sort_keys=True, default=str)
     thu = mt["thu_muc_cs"]()
     os.makedirs(os.path.join(thu, THU_MUC_HOC), exist_ok=True)
     vung = _bo_vien_den(vung)
@@ -962,12 +1213,18 @@ def hoc_chan_dung_va_ap(f, vung, goc, mt):
     except Exception:                                     # noqa: BLE001
         pass
     L, nguoi = mt["dung_cd"](nho, ts)
-    du = cdh.hoc(L, vung, nguoi)
+    du = cdh.hoc(L, vung, nguoi, **({} if vung_da is None else {"B_da": vung_da}))
     ten = goc_ten + ".npz"
     if du is None or du.get("loi"):                       # không học được -> bỏ dữ liệu cũ (có thể đã học sai) của ảnh
         bo_chan_dung(f, mt)
         return {"bo_qua": "ảnh không có người – không có gì để học chân dung"} if du is None else {"loi": du["loi"]}
+    if (du.get("bc") or {}).get("dich_p95_px", 0) > BOP_TOI_DA:   # [EVO-12] dò hình sai: không áp bóp hình bậy, giữ dữ liệu cũ
+        return {"loi": f"bóp hình bất thường ({du['bc']['dich_p95_px']} px) – không áp, nên học lại"}
     cdh.luu(os.path.join(thu, ten), du)
+    ph = mt["doc_phien"](f) or {}                          # bạn vừa chỉnh tay trong lúc đang học (vài giây): giữ chỉnh tay,
+    ts_moi = dict(ph.get("ts") or {})                      # chỉ thêm chân dung
+    if json.dumps(ts_moi, sort_keys=True, default=str) != ts_dau and ts_moi.get("lut") == ts.get("lut"):
+        ts = ts_moi
     ts["cd_tep"] = ten
     mt["luu_phien"](f, ts, ph.get("cs"))
     return du["bc"]
@@ -982,9 +1239,63 @@ class HocSai(ValueError):
     """Kết quả học không đạt – KHÔNG áp vào ảnh."""
 
 
+DE_BO_HAN = 12.0            # lệch hơn mức này: chắc chắn học sai, khỏi thử tiếp
+KQ_TV_TOI_DA, KQ_O8_TOI_DA, KQ_P95_TOI_DA = 3.5, 0.05, 9.0   # ảnh Loop dựng xong ↔ Evoto: lệch trung vị / tỉ lệ ô ảnh lệch > 8 (bình thường 1 / 0)
+KQ_TV_XEM, KQ_O8_XEM, KQ_P95_XEM = 2.0, 0.01, 6.0         # vượt mức này: áp nhưng đánh dấu nên xem lại
+
+
 def _kiem_mau(bc):
-    if not (bc.get("de_sau") is not None and bc["de_sau"] <= DE_TOI_DA):
-        raise HocSai(f"màu học không khớp Evoto (lệch {bc.get('de_sau')} > {DE_TOI_DA}) – không áp")
+    """Cổng 1 – bảng màu: chỉ loại hẳn khi sai rõ. Ảnh KHÓ THẬT (thiếu sáng nặng, đèn LED cháy màu – P1087020 lệch 5,53 mà
+    ảnh vẫn đúng) để cổng 2 (_kiem_ket_qua) quyết định bằng ảnh dựng xong."""
+    if not (bc.get("de_sau") is not None and bc["de_sau"] <= DE_BO_HAN):
+        raise HocSai(f"màu học không khớp Evoto (lệch {bc.get('de_sau')}) – không áp")
+
+
+def so_ket_qua(L, vung):
+    """So ảnh Loop dựng (L) với khung Evoto (vung) theo từng ô (24×16): {tv, p95, o8, te_nhat} hoặc None (không căn được)."""
+    import chan_dung_hoc as cdh
+    s = 1200 / max(L.shape[:2])
+    if s < 1:
+        L = cv2.resize(L, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    M, n, ti, _ = cdh.can_dac_trung(L, vung)
+    if M is None:
+        return None
+    H, W = L.shape[:2]
+    M = np.float64(M)
+    if M.shape[0] == 2:
+        M = np.vstack([M, [0, 0, 1]])
+    co = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+    B = cv2.warpPerspective(vung, M, (W, H), flags=co)
+    ok = cv2.erode(cv2.warpPerspective(np.full(vung.shape[:2], 255, np.uint8), M, (W, H), flags=cv2.INTER_NEAREST |
+                                       cv2.WARP_INVERSE_MAP), np.ones((15, 15), np.uint8)) > 0
+    lab = lambda x: cv2.cvtColor(cv2.GaussianBlur(x, (0, 0), 2).astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
+    e = np.linalg.norm(cv2.GaussianBlur(lab(L) - lab(B), (0, 0), 4), axis=2)
+    ok[int(.955 * H):] = False                             # chữ logo / dòng trạng thái của Evoto ở đáy
+    if ok.mean() < 0.3:
+        return None
+    h, w = max(1, H // 16), max(1, W // 24)
+    o = [float(np.median(e[y:y + h, x:x + w])) for y in range(0, H - h + 1, h) for x in range(0, W - w + 1, w)
+         if ok[y:y + h, x:x + w].mean() > .9]
+    if len(o) < 40:
+        return None
+    return {"tv": round(float(np.median(e[ok])), 2), "p95": round(float(np.percentile(e[ok], 95)), 2),
+            "o8": round(sum(v > 8 for v in o) / len(o), 3), "te_nhat": round(max(o), 1)}
+
+
+def _kiem_ket_qua(goc, vung, ts, bc, mt):
+    """Cổng 2 – dựng ảnh thật bằng màu vừa học rồi so với Evoto. Đạt -> bc['kiem'] (kèm 'xem' nếu nên xem lại); không -> HocSai."""
+    s = 1400 / max(goc.shape[:2])
+    nho = cv2.resize(goc, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else goc
+    kq = so_ket_qua(mt["dung_cd"](nho, ts)[0], vung)
+    if kq is None:                                         # không đo được: chỉ tin khi bảng màu khớp tốt
+        if bc["de_sau"] > DE_TOI_DA:
+            raise HocSai(f"màu học không khớp Evoto (lệch {bc['de_sau']}) – không áp")
+        bc["kiem"] = {"khong_do": True}
+        return
+    bc["kiem"] = kq
+    if kq["tv"] > KQ_TV_TOI_DA or kq["o8"] > KQ_O8_TOI_DA or kq["p95"] > KQ_P95_TOI_DA:
+        raise HocSai(f"ảnh dựng xong lệch Evoto (trung vị {kq['tv']}, {kq['o8']:.0%} vùng lệch màu, p95 {kq['p95']}) – không áp")
+    kq["xem"] = bool(kq["tv"] > KQ_TV_XEM or kq["o8"] > KQ_O8_XEM or kq["p95"] > KQ_P95_XEM)
 
 
 def nhom_anh(f):
@@ -1049,14 +1360,18 @@ def kiem_tra_truoc(pid, ds, mt):
                 im = mt["doc_anh"](x)
                 if im is None or max(im.shape[:2]) < 1500:
                     raise ValueError("ảnh quá nhỏ")
+                import loi_chinh_anh as ca
+                if os.path.basename(x) in ca.RAW_DU_PHONG:
+                    raise ValueError("macOS không đọc được RAW này, chỉ có ảnh JPEG nhúng")
             except Exception as e:                         # noqa: BLE001
                 loi.append(f"Không giải mã được {os.path.basename(x)} ({n}): {e}")
     try:
         import shutil
         for p in (mt["thu_muc_cs"](), os.path.dirname(mt["tep_tien_do"]())):
             gb = shutil.disk_usage(p).free / 1e9
-            if gb < 3:
-                loi.append(f"Ổ chứa {p} chỉ còn {gb:.1f} GB (cần ≥ 3 GB)")
+            can_gb = 2 + 0.011 * len(ds)                   # ~9 MB dữ liệu học + ~2 MB khung chờ mỗi ảnh
+            if gb < can_gb:
+                loi.append(f"Ổ chứa {p} chỉ còn {gb:.1f} GB (lượt {len(ds)} ảnh cần ≥ {can_gb:.1f} GB)")
     except OSError as e:
         loi.append(f"Không ghi được dữ liệu học: {e}")
     return loi
@@ -1067,19 +1382,39 @@ def hoc_va_ap(f, vung, goc, mt, ghi_de, ev=None, them=None):
     them: thông số đặt kèm vào phiên (vd. bật Da mới) – lưu cùng màu học nên không bị coi là chỉnh tay."""
     ph = mt["doc_phien"](f) or {}
     thu = mt["thu_muc_cs"]()
-    if ph.get("ts") and not ghi_de:
+    if _co_chinh(ph, mt) and not ghi_de and co_chinh_mau_tay(ph["ts"], thu, mt):   # [EVO-20] chỉ chỉnh MÀU tay mới chặn
         if la_mau_evoto(ph["ts"]):
-            if da_chinh_tay(ph["ts"], thu, mt):
-                return {"bo_qua": "đã có màu Evoto và bạn đã chỉnh thêm – giữ nguyên (tích “Ghi đè” để học lại)"}
-        else:
-            return {"bo_qua": "ảnh đã có chỉnh sửa khác (tích “Ghi đè” để thay)"}
+            return {"bo_qua": "đã có màu Evoto và bạn đã chỉnh màu thêm – giữ nguyên (tích “Ghi đè” để học lại)"}
+        return {"bo_qua": "ảnh đã có chỉnh màu khác (tích “Ghi đè” để thay)"}
+    giu = chinh_tay_ngoai_mau((ph or {}).get("ts"), thu, mt)   # [EVO-20] cắt, da, mặt nạ, nét xoá… giữ lại khi học lại
     os.makedirs(os.path.join(thu, THU_MUC_HOC), exist_ok=True)
-    ten = f"{THU_MUC_HOC}/ev_{mt['khoa_anh'](f)}"
+    ten_that = f"{THU_MUC_HOC}/ev_{mt['khoa_anh'](f)}"
+    ten = ten_that + "_tam"                               # học vào bộ TẠM; đạt mới thay bộ thật -> học lại hỏng không phá
+    try:                                                  # màu tốt đang có, tắt ngang không để lại file cụt
+        return _hoc_va_ap_tam(f, vung, goc, mt, ev, them, thu, ten, ten_that, ph, giu)
+    finally:
+        for x in _DUOI_HOC:
+            _xoa_khung(os.path.join(thu, ten + x))
+        _xoa_khung(os.path.join(thu, "_mau_goc", os.path.basename(ten) + ".json"))
+
+
+_DUOI_HOC = (".cube", ".vung.npy", ".ban_do.npy", ".ban_do.khung", ".evoto.jpg", ".json")   # .json sau cùng
+
+
+def _hoc_va_ap_tam(f, vung, goc, mt, ev, them, thu, ten, ten_that, ph, giu=None):
+    import loi_chinh_anh as ca
+    if os.path.basename(f) in ca.RAW_DU_PHONG:
+        raise HocSai("macOS không giải mã được RAW (chỉ có ảnh JPEG nhúng) – không học để khỏi sai màu")
     vung = _bo_vien_den(vung)
     bc = mt["hoc"](goc, vung, ten, thu)
     _kiem_mau(bc)                                         # học sai -> dừng ở đây, không ghi vào phiên chỉnh
+    duong_cube = os.path.join(thu, ten + ".cube")
+    lut, so_o = ca.sua_dao_sang(ca.doc_cube(duong_cube))
+    if so_o:                                              # ô tối ra sáng ngược (hạt xám trong vùng đen)
+        ca.ghi_cube(duong_cube, lut, "Hoc tu Evoto " + ten_that)
+        bc["sua_dao_sang"] = so_o
     try:                                                  # bỏ chữ logo "Evoto" / dòng trạng thái khỏi khung trước các
-        import loi_chinh_anh as ca                        # bước học sau (bản đồ vùng) và khi lưu khung
+        # bước học sau (bản đồ vùng) và khi lưu khung
         loai = ca.LOAI_CUOI
         if loai is not None:
             bc["loai_logo"] = round(float(loai.mean()) * 100, 1)
@@ -1134,13 +1469,40 @@ def hoc_va_ap(f, vung, goc, mt, ghi_de, ev=None, them=None):
             bc["ban_do"] = bc_bd
         except Exception as e:                            # noqa: BLE001
             bc["ban_do"] = {"loi": str(e)[:200]}
-    with open(duong, "w", encoding="utf-8") as fh:
-        json.dump(d, fh, ensure_ascii=False, indent=2)
-    mt["luu_phien"](f, mt["ts_tu"](d), None)
+    if mt.get("che_do") == "tron_bo" and mt.get("dung_cd"):
+        _kiem_ket_qua(goc, vung, mt["ts_tu"](d), bc, mt)
+    elif bc["de_sau"] > DE_TOI_DA:
+        raise HocSai(f"màu học không khớp Evoto (lệch {bc['de_sau']} > {DE_TOI_DA}) – không áp")
+    if bc.get("kiem"):
+        d["kiem"] = bc["kiem"]
+        if bc["kiem"].get("xem"):
+            d["nguon_hoc"]["can_xem"] = True
+    nay = mt["doc_phien"](f) or {}                        # bạn vừa chỉnh tay ảnh này trong lúc đang học -> giữ chỉnh tay
+    if nay.get("ts") != ph.get("ts") and _co_chinh(nay, mt) and (
+            not la_mau_evoto(nay["ts"]) or da_chinh_tay(nay["ts"], thu, mt)):
+        return {"bo_qua": "bạn vừa chỉnh tay ảnh này trong lúc học – giữ nguyên"}
+    d["lut"] = ten_that + ".cube"
+    _ghi_json(duong, d)
+    mau_goc = lambda t: os.path.join(thu, "_mau_goc", os.path.basename(t) + ".json")
+    if os.path.exists(mau_goc(ten)):
+        os.replace(mau_goc(ten), mau_goc(ten_that))
+    for x in _DUOI_HOC:
+        a, b = os.path.join(thu, ten + x), os.path.join(thu, ten_that + x)
+        if os.path.exists(a):
+            os.replace(a, b)
+        elif x in (".ban_do.npy", ".ban_do.khung"):       # lần học này không có -> bỏ bản của lần trước
+            _xoa_khung(b)
+    mt["luu_phien"](f, gop_mau_moi(mt["ts_tu"](d), giu), None)     # [EVO-20]
     return bc
 
 
-def hoc_tron_bo(f, vung, goc, mt):
+def hoc_tron_bo(f, vung, goc, mt, vung_mau=None, vung_da=None):
+    import contextlib
+    with mt.get("nho_mat", contextlib.nullcontext)():      # [EVO-05] phân tích mặt của tấm này một lần cho mọi khâu
+        return _hoc_tron_bo(f, vung, goc, mt, vung_mau, vung_da)
+
+
+def _hoc_tron_bo(f, vung, goc, mt, vung_mau=None, vung_da=None):
     """HỌC TỪ EVOTO – MỘT LẦN BẤM. Mỗi ảnh MỘT khung Evoto để nguyên như khi xuất (màu + chân dung bật), Loop làm:
       1. dò bóp hình (Loop dựng chưa màu ↔ khung) rồi GỠ khỏi khung -> cặp điểm ảnh đúng chỗ để học màu;
       2. học màu trên khung đã gỡ (hoc_va_ap) + bật Da mới (vân da, độ nét học từ ảnh Evoto xuất);
@@ -1150,11 +1512,13 @@ def hoc_tron_bo(f, vung, goc, mt):
     import chan_dung_hoc as cdh
     ph = mt["doc_phien"](f) or {}
     ts0 = ph.get("ts")
-    if ts0:
+    if ts0 and _co_chinh(ph, mt) and co_chinh_mau_tay(ts0, mt["thu_muc_cs"](), mt):   # [EVO-20] chỉ chỉnh MÀU tay mới chặn
         if not la_mau_evoto(ts0):
-            return {"bo_qua": "ảnh đã có chỉnh sửa khác – giữ nguyên"}
-        if da_chinh_tay(ts0, mt["thu_muc_cs"](), mt):
-            return {"bo_qua": "ảnh đã học từ Evoto và bạn đã chỉnh thêm – giữ nguyên"}
+            return {"bo_qua": "ảnh đã có chỉnh màu khác – giữ nguyên"}
+        return {"bo_qua": "ảnh đã học từ Evoto và bạn đã chỉnh màu thêm – giữ nguyên"}
+    vung_cd = None
+    if vung_mau is not None:                               # [EVO-12] màu học từ khung màu, chân dung từ khung đã có da
+        vung_cd, vung = vung, vung_mau
     vung = vung0 = _cat_giao_dien(_bo_vien_den(vung))
     s = max(vung.shape[:2]) / max(goc.shape[:2])
     nho = cv2.resize(goc, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else goc
@@ -1169,13 +1533,50 @@ def hoc_tron_bo(f, vung, goc, mt):
     bc = hoc_va_ap(f, vung if vu is None else vu, goc, mt, True, None, them={"da_moi": 100})
     bc["go_bop"] = bc_go if vu is not None else {"bo_qua": bc_go}
     bc["ong_kinh"] = bc_ok
-    bc["chan_dung"] = hoc_chan_dung_va_ap(f, vung, goc, mt)
+    if bc.get("bo_qua"):
+        return bc
+    if vung_cd is not None:
+        vung = vung0 = _cat_giao_dien(_bo_vien_den(vung_cd))
+        s = max(vung.shape[:2]) / max(goc.shape[:2])
+        nho = cv2.resize(goc, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else goc
+        vo2, _ = cdh.can_ong_kinh(nho, vung)
+        vung = vung if vo2 is None else vo2
+    try:                                                  # màu đã đạt & đã áp: chân dung hỏng không làm mất cả ảnh
+        if vung_da is not None:                            # [EVO-16]
+            vung_da = _cat_giao_dien(_bo_vien_den(vung_da))
+            vd, _ = cdh.can_ong_kinh(nho, vung_da)
+            vung_da = vung_da if vd is None else vd
+        bc["chan_dung"] = hoc_chan_dung_va_ap(f, vung, goc, mt, vung_da)
+    except Exception as e:                                # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        bc["chan_dung"] = {"loi": str(e)[:150] or type(e).__name__}
     try:                                                  # giữ khung Evoto CHƯA nắn (hoc_lai_tu_khung học lại từ đây)
         cv2.imwrite(os.path.join(mt["thu_muc_cs"](), f"{THU_MUC_HOC}/ev_{mt['khoa_anh'](f)}.chan_dung.evoto.jpg"), vung0,
                     [cv2.IMWRITE_JPEG_QUALITY, 95])
     except Exception:                                     # noqa: BLE001
         pass
     return bc
+
+
+def hoc_lai_chan_dung(f, vung, goc, mt):
+    """[EVO-09] Ảnh đã học cả bộ nhưng lúc chụp Evoto chưa áp da: học lại bóp hình + sáng tối từ khung mới, GIỮ bảng màu.
+    None nếu ảnh không còn màu Evoto (gọi học cả bộ)."""
+    import contextlib
+    import chan_dung_hoc as cdh
+    ts = (mt["doc_phien"](f) or {}).get("ts")
+    if not la_mau_evoto(ts) or not os.path.isfile(os.path.join(mt["thu_muc_cs"](), str(ts["lut"]))):
+        return None
+    if da_chinh_tay(ts, mt["thu_muc_cs"](), mt):
+        return {"bo_qua": "ảnh đã học từ Evoto và bạn đã chỉnh thêm – giữ nguyên"}
+    with mt.get("nho_mat", contextlib.nullcontext)():
+        vung = _cat_giao_dien(_bo_vien_den(vung))
+        s = max(vung.shape[:2]) / max(goc.shape[:2])
+        nho = cv2.resize(goc, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else goc
+        vo, ok = cdh.can_ong_kinh(nho, vung)
+        if max(ok.get("khop_phang", 1.0), ok.get("khop_nan", 0.0)) < KHOP_HINH_TOI_THIEU:
+            return {"chan_dung": {"loi": "không căn được khung Evoto với RAW"}}
+        return {"chan_dung": hoc_chan_dung_va_ap(f, vung if vo is None else vo, goc, mt)}
 
 
 def _ghi_tron_bo(bc):
@@ -1188,6 +1589,8 @@ def _ghi_tron_bo(bc):
     else:
         p, L = cd.get("dich_p95_px"), cd.get("tong_L_tv")
         t = f"bóp hình p95 {p} px" + (f" · sáng tối da {L:+}" if isinstance(L, (int, float)) else "")
+    if (bc.get("kiem") or {}).get("xem"):
+        t = "⚠ màu khó (thiếu sáng / đèn màu) – nên xem lại · " + t
     return t
 
 
@@ -1251,7 +1654,8 @@ def doc_tien_do(tep):
     bc = {"tong": len(ds), "lam_moi_bat": bool(d.get("lam_moi_bat")),
           "da_lam_moi": sum(1 for t in ds if t in lm), "da_ap": dem("da_ap"), "bo_qua": dem("bo_qua"),
           "loi": dem("loi"), "cho_lai": dem("cho_lai"), "muon": dem("muon"),
-          "con_lai_hoc": sum(1 for t in ds if (hoc.get(t) or {}).get("kq") in (None, "cho_lai")),
+          "chua_kiem_da": len(_chua_kiem_da(d)),
+          "con_lai_hoc": sum(1 for t in ds if _chua_xong(hoc.get(t))),
           "con_lai_lam_moi": sum(1 for t in ds if t not in lm) if d.get("lam_moi_bat") else 0,
           "ds_loi": [{"ten": t, "ghi": (hoc.get(t) or {}).get("ghi", "")} for t in ds
                      if (hoc.get(t) or {}).get("kq") in ("loi", "cho_lai")][:200]}
@@ -1295,7 +1699,7 @@ def _giu_may_thuc():
     """Không cho máy / màn hình ngủ khi đang chạy (màn hình tắt thì chụp cửa sổ & bấm chuột hỏng). Tự hết khi
     Loop Retouch thoát."""
     try:
-        return subprocess.Popen(["caffeinate", "-d", "-i", "-m", "-w", str(os.getpid())])
+        return subprocess.Popen(["caffeinate", "-d", "-i", "-m", "-s", "-w", str(os.getpid())])
     except OSError:
         return None
 
@@ -1304,20 +1708,453 @@ class _DungAnToan(Exception):
     pass
 
 
-def _kiem_an_toan(dem_treo):
+def _kiem_an_toan(dem_treo=0):
     pt, dung_pin = _pin()
     if dung_pin and pt is not None and pt <= 10:
         raise _DungAnToan(f"Pin còn {pt}% và chưa cắm sạc – đã tạm dừng & lưu tiến độ. Cắm sạc rồi bấm Chạy tiếp.")
-    if dem_treo >= 5:
-        raise _DungAnToan("Evoto không dựng xong 5 ảnh liền (mất mạng / Evoto treo?) – đã tạm dừng & lưu tiến độ. "
-                          "Kiểm tra Evoto rồi bấm Chạy tiếp.")
+
+
+# [EVO-08] Evoto ì tạm thời (nặng máy, đang dựng, mất mạng một lúc): chờ rồi tự chạy tiếp, KHÔNG dừng cả lượt. Lỗi 03/12 22:33:
+# 5 ảnh liền bấm phím không nhúc nhích -> lượt học 464 ảnh dừng ở ảnh 72 tới sáng.
+CHO_HOI_TOI_DA = 3600.0
+LOI_LAI = "Không lái được Evoto tới ảnh này"
+
+
+def _lai_lai_duoc(v):
+    """Ảnh lỗi chỉ vì lúc đó Evoto ì (bản cũ ghi là lỗi luôn): chạy tiếp thì thử lại."""
+    return (v or {}).get("kq") == "loi" and str(v.get("ghi") or "").startswith(LOI_LAI)
+
+
+def _chua_kiem_da(td):
+    """[EVO-09] Ảnh đã học mà khung chụp chưa được kiểm "Evoto áp xong lớp chân dung" (ảnh không có người thì thôi)."""
+    da, hoc = td.get("da") or {}, td.get("hoc") or {}
+    if (td.get("tham_so") or {}).get("che_do") != "tron_bo":
+        return []
+    return [t for t in td.get("ds") or [] if t not in da and (hoc.get(t) or {}).get("kq") == "da_ap"]
+
+
+CHO_DA_CACH = 0.3
+THIEU_DA = "⚠ Evoto chưa áp xong da"
+CHO_DA_VONG = (12.0, 25.0, 40.0, 60.0)   # [EVO-10] chờ da mỗi lần ghé: lượt đầu chờ ngắn rồi đi tiếp, càng về sau càng kiên nhẫn
+
+
+class _UuTienDa:
+    """[EVO-10] Ảnh nào Evoto đã ghi xong da thì làm trước. Dò cửa sổ 60 ảnh kế mỗi 5 s, cả danh sách mỗi 60 s."""
+
+    def __init__(self, tep_cua):
+        self.tep_cua, self.xong, self.t1, self.t2 = tep_cua, set(), -1e9, -1e9
+
+    def loc(self, ds):
+        import evoto_lop
+        g = time.time()
+        if g - self.t2 > 60:
+            xet, self.t1, self.t2 = ds, g, g
+        elif g - self.t1 > 5:
+            xet, self.t1 = ds[:60], g
+        else:
+            xet = ()
+        for x in xet:
+            if x not in self.xong:
+                r = evoto_lop.trang(x, self.tep_cua(x))
+                if r and r["xong"]:
+                    self.xong.add(x)
+        return [x for x in ds if x in self.xong]
+
+
+def _danh_thuc(pid, wid, ten, vt, dung):
+    """[EVO-10] Giục Evoto dựng lại ảnh đứng yên: sang ảnh bên rồi quay về, "Vừa khung". Không đổi thông số nào."""
+    ke = sang_anh_ke(pid, ten) or sang_anh_ke(pid, ten, ma=123)
+    if ke and not dung():
+        sang_anh_ke(pid, ke, ma=123)
+        if ten_evoto(pid) != ten:
+            _toi(pid, ten, vt, dung)
+    try:
+        import ax_evoto as axe
+        axe.bam_nut(pid, "Vừa khung")
+    except Exception:                                      # noqa: BLE001
+        pass
+    return ten_evoto(pid) == ten
+
+
+def cho_lop_da(ten, tep, dung, toi_da, bao=None, pid=None):
+    """[EVO-09] Chờ Evoto ghi xong lớp chân dung của ảnh -> ("ok", giờ ghi xong) | ("chua_da", 0) | ("khong_doc", 0) | ("dung", 0)."""
+    import evoto_lop
+    t0 = time.time()
+    t_het, hut = t0 + toi_da, 0
+    if pid and TD.get("tham_so", {}).get("cach") in ("e_r", "ba_lan"):
+        pid = None                                         # [EVO-14] E → R: bảng Chân dung phải đứng yên để Evoto dựng da, không đổi bảng giục
+    giuc, t_cpu, cpu = (0 if pid else 9), t0, _cpu_evoto()                 # [EVO-11]
+    while not dung():
+        x = evoto_lop.trang(ten, tep)
+        if x is None:
+            hut += 1
+            if hut >= 5:                                   # sổ bận thoáng qua thì thử lại; vẫn không đọc được -> báo
+                return "khong_doc", 0.0
+        elif x["xong"]:
+            return "ok", x["luc"]
+        if time.time() > t_het:
+            return ("khong_doc" if x is None else "chua_da"), 0.0
+        if bao:
+            bao()
+        g = time.time()
+        if giuc < 3 and g - t_cpu >= 1.5 + 2.0 * giuc:     # Evoto đứng yên (không dựng gì) -> đổi bảng qua lại giục; đang dựng thì để yên
+            c = _cpu_evoto()
+            if cpu is None or c is None or (c - cpu) / (g - t_cpu) < 0.6:
+                giuc += 1
+                if pid:
+                    lay_day(pid)
+            t_cpu, cpu = time.time(), _cpu_evoto()
+        time.sleep(CHO_DA_CACH)
+    return "dung", 0.0
+
+
+def _khung_du_da(tep_khung, ten, tep):
+    """[EVO-09] Khung đã lưu có được chụp SAU khi Evoto áp xong lớp chân dung không."""
+    import evoto_lop
+    x = evoto_lop.trang(ten, tep)
+    try:
+        return bool(x and x["xong"] and os.path.getmtime(tep_khung) >= x["luc"] + (1.0 if x["can"] else 0.0))
+    except OSError:
+        return False
+
+
+def _chua_xong(v):
+    return (v or {}).get("kq") in (None, "cho_lai") or _lai_lai_duoc(v)
+
+
+def _nguoi_dung_nghi():
+    """Số giây người dùng không đụng chuột / phím (0 nếu không biết)."""
+    try:
+        import Quartz
+        return float(Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateHIDSystemState,
+                                                                   Quartz.kCGAnyInputEventType))
+    except Exception:                                      # noqa: BLE001
+        return 0.0
+
+
+def _evoto_tinh(pid):
+    """Evoto còn nhận phím? Bấm → (không đổi thì ←) xem tên ảnh có đổi không."""
+    t = ten_evoto(pid)
+    if not t:
+        return False
+    return any(sang_anh_ke(pid, t, thu=1, cho=6.0, ma=m) for m in (PHIM_PHAI, 123))
+
+
+def _ngu(giay, dung):
+    het = time.time() + giay
+    while time.time() < het and not dung():
+        time.sleep(min(0.5, max(0.0, het - time.time())))
+
+
+def _cho_hoi(pid, dung, nhan, tu_luc, lai=True):
+    """Chờ Evoto tỉnh lại. True = đi tiếp được; False = người dùng bấm Dừng; quá CHO_HOI_TOI_DA kể từ tu_luc -> _DungAnToan."""
+    _ghi(nghen=True)                                       # hàng chờ xuất ngừng nhận ảnh mới để nhường máy cho Evoto
+    try:
+        k = 0
+        while not dung():
+            _kiem_an_toan(0)
+            if tim_evoto()[0] != pid:
+                raise _DungAnToan("Evoto đã thoát – đã tạm dừng & lưu tiến độ. Mở lại Evoto rồi bấm Chạy tiếp.")
+            if time.time() - tu_luc > CHO_HOI_TOI_DA:
+                raise _DungAnToan(f"Evoto không phản hồi suốt {CHO_HOI_TOI_DA / 60:g} phút (mất mạng / Evoto treo / đang hiện "
+                                  "hộp thoại?) – đã tạm dừng & lưu tiến độ. Kiểm tra Evoto rồi bấm Chạy tiếp.")
+            _ghi(buoc=f"{nhan}: Evoto chưa phản hồi – tự chờ rồi chạy tiếp ({(time.time() - tu_luc) / 60:.0f} phút)…")
+            if lai and k < 3 and lay_day(pid) and _evoto_tinh(pid):   # [EVO-11] giục trước, khỏi đứng chờ
+                return True
+            if lai and k == 0 and _nguoi_dung_nghi() > 3:  # bị che nên ngủ: nhấc Evoto lên một nhịp
+                dua_evoto_len(pid)
+                time.sleep(1.0)
+                if _evoto_tinh(pid):
+                    return True
+            _ngu(min(60.0, 10.0 * (k + 1)), dung)
+            if dung():
+                return False
+            if k == 2 and _nguoi_dung_nghi() > 60:         # không ai dùng máy: đưa Evoto lên trước cho macOS khỏi bóp nó
+                dua_evoto_len(pid)
+                time.sleep(1.0)
+            if not lai or _evoto_tinh(pid):
+                return True
+            k += 1
+        return False
+    finally:
+        _ghi(nghen=False)
+
+
+GHI_CHU_ER = ("Cách E → R: mỗi ảnh Loop mở Chỉnh màu AI, chờ thẻ phong cách xong + 2048 vàng rồi chụp MÀU; sau đó mở Chân dung, "
+              "nhấn giữ con mắt để Evoto xử lý da, chờ xong rồi chụp DA. Loop dùng chuột, Evoto phải ở trước – đừng dùng chuột")
+
+
+# ---------------------------------------------------------------- [EVO-12] CÁCH E → R (người dùng chỉ 04/12)
+GIU_MAT = 0.9               # giây nhấn giữ con mắt
+MUC_MAT = ("Sửa dạng khuôn mặt", "Chỉnh sửa toàn thân")
+
+
+def _mo_bang(pid, ten, phim=None):
+    """[EVO-14] Mở bảng Evoto bằng CHUỘT THẬT vào biểu tượng cột phải, chờ tới khi bảng THẬT hiện (tên bảng ở đầu cột + thanh / con mắt).
+    Giá trị ô Trợ năng không dùng được: 04/12 ô Chân dung báo 1 mà màn hình chỉ có Chỉnh màu AI -> Loop bỏ qua R, Evoto không dựng da.
+    Phím E / R và AXPress không chắc làm Evoto dựng da (người dùng chỉ). phim: giữ cho chỗ gọi cũ, không gửi nữa."""
+    import Quartz
+    import ax_evoto as axe
+    for lan in range(3):
+        if axe.bang_hien(pid, ten):                        # đang hiện thì không bấm: bấm lại là đóng bảng
+            return True
+        d = axe.tam_o_bang(pid, ten)
+        if d is None or not evoto_o_truoc(pid):
+            time.sleep(0.5)
+            continue
+        _chuot(Quartz.kCGEventMouseMoved, *d)
+        time.sleep(0.12)
+        if not evoto_o_truoc(pid):
+            continue
+        _chuot(Quartz.kCGEventLeftMouseDown, *d)
+        try:
+            time.sleep(0.08)
+        finally:
+            _chuot(Quartz.kCGEventLeftMouseUp, *d)
+        t_het = time.time() + 4.0
+        while time.time() < t_het:
+            time.sleep(0.2)
+            if axe.bang_hien(pid, ten):
+                return True
+    return False
+
+
+def _cho_o_truoc(pid, dung):
+    """Evoto phải ở trước thì mới bấm chuột: đưa lên một lần; bạn chuyển sang ứng dụng khác thì tạm chờ, không bấm nhầm."""
+    if not evoto_o_truoc(pid):
+        dua_evoto_len(pid)
+        time.sleep(0.8)
+    while not evoto_o_truoc(pid):
+        if dung():
+            return False
+        _ghi(buoc="Tạm chờ – đưa cửa sổ Evoto lên trước để chạy tiếp (cách E → R cần chuột)")
+        time.sleep(1.0)
+    return not dung()
+
+
+def _chup_mau_er(pid, wid, dung, toi_da, cuoi, bao=None):
+    """E: thẻ phong cách (có 🔄 thì bấm) -> chờ xong + 2048 vàng -> khung MÀU. (khung, lý do) như cho_san_sang."""
+    if not _cho_o_truoc(pid, dung):
+        return None, "dung"
+    if not _mo_bang(pid, "Chỉnh màu AI", 14):
+        return chup(wid), "khong_mo_bang"
+    time.sleep(0.3)
+    kq = _lam_moi_mot(pid, wid, dung)
+    if kq is None:
+        return None, "dung"
+    if kq == "khong_thay_the":
+        return chup(wid), "khong_the"
+    if kq.startswith("đã bấm"):
+        time.sleep(1.5)                                    # để Evoto kịp chuyển sang "Đang xử lý" (2048 cũ còn hiện một nhịp)
+    return cho_san_sang(pid, wid, dung, toi_da, cuoi, bao, xem_the=True)
+
+
+def _giu_mat(pid, dung):
+    """R: mở Chân dung, nhấn giữ con mắt từng mục rồi thả -> Evoto dựng lại da. Luôn thả chuột. Trả về số mục đã giữ (None = dừng)."""
+    import Quartz
+    import ax_evoto as axe
+    if not _cho_o_truoc(pid, dung):
+        return None
+    if not _mo_bang(pid, "Chỉnh sửa chân dung", 15):
+        return -1                                          # [EVO-14] bảng không hiện = Evoto chưa dựng da: không được coi là xong
+    n = 0
+    for muc in MUC_MAT:
+        if not _cho_o_truoc(pid, dung):
+            return None
+        d = axe.mat_cua_muc(pid, muc)
+        if d is None:
+            continue
+        _chuot(Quartz.kCGEventMouseMoved, *d)
+        time.sleep(0.1)
+        if not evoto_o_truoc(pid):
+            continue
+        _chuot(Quartz.kCGEventLeftMouseDown, *d)
+        try:
+            time.sleep(GIU_MAT)
+        finally:
+            _chuot(Quartz.kCGEventLeftMouseUp, *d)
+        time.sleep(0.25)
+        n += 1
+    return n
+
+
+def do_lech_khung(a, b, canh=1200):
+    """[EVO-12] Hai khung chụp liền nhau của MỘT ảnh lệch nhau bao nhiêu -> (lệch góc khung lớn nhất, điểm ảnh ở cạnh 'canh', tỉ lệ điểm
+    khớp). Chỉ đo phần cả khung (dịch / phóng / xoay); bóp mặt, da chỉ là vùng nhỏ nên không tính. None = không đo được (ảnh trơn)."""
+    s = min(1.0, canh / max(a.shape[:2]))
+    g = [cv2.cvtColor(cv2.resize(x, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY) for x in (a, b)]
+    if a.shape != b.shape:
+        return 999.0, 0.0
+    orb = cv2.ORB_create(3000)
+    (k1, d1), (k2, d2) = orb.detectAndCompute(g[0], None), orb.detectAndCompute(g[1], None)
+    if d1 is None or d2 is None:
+        return None
+    m = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True).match(d1, d2)
+    if len(m) < 80:
+        return None
+    p, q = np.float32([k1[x.queryIdx].pt for x in m]), np.float32([k2[x.trainIdx].pt for x in m])
+    A, ok = cv2.estimateAffinePartial2D(p, q, ransacReprojThreshold=1.5)
+    if A is None:
+        return None
+    h, w = g[0].shape
+    c = np.float32([[0, 0], [w, 0], [0, h], [w, h]])
+    return float(np.linalg.norm(c @ A[:, :2].T + A[:, 2] - c, axis=1).max()), float(ok.mean())
+
+
+LECH_KHUNG_TOI_DA = 1.5
+
+
+def _khung_doi_cot(a, b, canh=1200):
+    """[EVO-14] Hai khung chỉ khác vì cột bảng E rộng hơn R: ảnh thu / dời đều (không xoay, khác cỡ 0,7–1,4 lần, đủ điểm khớp). Mỗi khung
+    được căn riêng với RAW lúc học nên không cần trùng điểm ảnh; ảnh khác / phóng 1:1 thì False."""
+    if a.shape != b.shape:
+        return False
+    s = min(1.0, canh / max(a.shape[:2]))
+    g = [cv2.cvtColor(cv2.resize(x, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY) for x in (a, b)]
+    tinh = cv2.absdiff(g[0], g[1]) <= 3                    # giao diện đứng yên không được tính là khớp
+    che = cv2.dilate((cv2.boxFilter(tinh.astype(np.float32), -1, (25, 25)) > 0.9).astype(np.uint8) * 255, np.ones((25, 25), np.uint8))
+    orb = cv2.ORB_create(6000)
+    (k1, d1), (k2, d2) = orb.detectAndCompute(g[0], 255 - che), orb.detectAndCompute(g[1], 255 - che)
+    if d1 is None or d2 is None:
+        return False
+    m = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True).match(d1, d2)
+    if len(m) < 80:
+        return False
+    A, ok = cv2.estimateAffinePartial2D(np.float32([k1[x.queryIdx].pt for x in m]), np.float32([k2[x.trainIdx].pt for x in m]),
+                                        ransacReprojThreshold=3.0, maxIters=10000)
+    if A is None:
+        return False
+    ti = float(np.hypot(A[0, 0], A[1, 0]))
+    q = np.float32([k1[x.queryIdx].pt for x in m])[ok.ravel() > 0]
+    if len(q) < 60 or np.ptp(q[:, 0]) < canh * 0.2 or np.ptp(q[:, 1]) < canh * 0.12:   # chỉ khớp một góc (chữ giao diện)
+        return False
+    return 0.7 <= ti <= 1.4 and (abs(ti - 1) > 0.01 or np.abs(A[:, 2]).max() > 8) and abs(np.degrees(np.arctan2(A[1, 0], A[0, 0]))) < 0.5 and int(ok.sum()) >= 60
+
+
+def _tep_da(tep_khung):
+    return tep_khung[:-4] + ".da.jpg"
+
+
+def _tep_bop():
+    return (_TD_TEP[0] or os.path.join(tempfile.gettempdir(), "evoto")) + ".thong_so_evoto.json"
+
+
+CHO_DA_3 = 90.0             # giây chờ tối đa Evoto dựng da MỘT lần chụp (dấu hiện là chụp liền); quá thì để cuối lượt, không đứng mãi
+
+
+def _mo_bang_mau(pid):
+    """Hình 1: bấm Điều chỉnh màu TRƯỚC, rồi Chỉnh màu AI – cả hai bảng cùng hiện."""
+    return _mo_bang(pid, "Điều chỉnh màu") and _mo_bang(pid, "Chỉnh màu AI")
+
+
+def _cho_da_3(pid, wid, ten, tep, dung, toi_da, cuoi, ma_cu, nhan):
+    """Chờ ô dải ảnh sáng + 2048 vàng + sổ Evoto ghi xong da (nếu đọc được) rồi chụp ngay. ma_cu: mã lần chỉnh trước khi đổi thanh."""
+    import evoto_lop
+    t_het, t_doi = time.time() + CHO_DA_3, time.time() + 5.0
+    while not dung():
+        _ghi(buoc=nhan)
+        x = evoto_lop.trang(ten, tep)
+        if ma_cu and x and x.get("ma") == ma_cu and time.time() < t_doi:   # Evoto chưa kịp ghi lần chỉnh mới: dấu đang thấy là của lần trước
+            time.sleep(0.3)
+            continue
+        kq, luc = cho_lop_da(ten, tep, dung, max(1.0, t_het - time.time()))
+        if kq == "dung":
+            return None, "dung"
+        if kq == "chua_da":
+            return None, "chua_da"
+        if kq == "khong_doc":                              # không có sổ: dựa vào dấu trên màn hình, thêm vài giây cho chắc
+            time.sleep(6.0)
+        else:
+            time.sleep(max(0.0, min(1.0, luc + 1.0 - time.time())))
+        a, ly = cho_san_sang_dai(pid, wid, dung, toi_da, cuoi, nhay=False, cho_ket=60.0)
+        if ly != "ok" or kq == "khong_doc":
+            return a, ly
+        y = evoto_lop.trang(ten, tep)
+        if y and y["xong"] and y["luc"] == luc:
+            return a, "ok"
+        if time.time() > t_het:
+            return None, "chua_da"
+    return None, "dung"
+
+
+def _chup_ba_lan(pid, wid, ten, tep, dung, toi_da, cuoi, nhan):
+    """[EVO-16] Quy trình người dùng: (1) MÀU – hai bảng màu mở; (2) DA – bảng Chân dung, thanh bóp hình tạm về 0; (3) BÓP – trả thanh cũ.
+    Mỗi lần: ô sáng + 2048 vàng hiện là chụp, chưa hiện thì chờ. -> (khung 3, lý do, khung màu, khung da | None, ghi chú)."""
+    import evoto_bop as eb
+    import evoto_lop
+    if not _cho_o_truoc(pid, dung):
+        return None, "dung", None, None, ""
+    if not _mo_bang_mau(pid):
+        return None, "khong_mo_bang", None, None, ""
+    _ghi(buoc=f"{nhan}: 1/3 màu {ten}…")
+    mau, ly = cho_san_sang_dai(pid, wid, dung, toi_da, cuoi, nhay=False, cho_ket=60.0)
+    if mau is None or ly != "ok":
+        return mau, ly if mau is not None else "dung", None, None, ""
+    if not _cho_o_truoc(pid, dung):
+        return None, "dung", None, None, ""
+    if not _mo_bang(pid, "Chỉnh sửa chân dung"):
+        return None, "khong_mo_bang", None, None, ""
+    da, ghi, so, doi = None, "", None, False
+    try:
+        try:
+            so = eb.chup_so(pid)
+            doi = bool(eb.khac_0(so))
+        except eb.KhongDat as e:
+            ghi = f"không tách được lớp bóp hình ({e})"
+        if doi and not dung():
+            ma = (evoto_lop.trang(ten, tep) or {}).get("ma")
+            try:
+                eb.ve_khong(pid, ten, so, _tep_bop())
+                da, ly = _cho_da_3(pid, wid, ten, tep, dung, toi_da, None, ma, f"{nhan}: 2/3 da (thanh bóp hình về 0) {ten}…")
+            except eb.KhongDat as e:
+                ghi, doi = f"không tách được lớp bóp hình ({e})", False
+    except eb.KhongTra as e:                               # ve_khong tự trả lại mà không khớp
+        raise _DungAnToan(f"⚠ {ten}: chưa trả đúng thông số Evoto – {e}. Số cũ lưu ở {_tep_bop()}")
+    finally:
+        if os.path.isfile(_tep_bop()) and so is not None and doi:
+            ma = (evoto_lop.trang(ten, tep) or {}).get("ma")
+            if ten_evoto(pid) != ten:
+                raise _DungAnToan(f"⚠ Evoto đã chuyển khỏi {ten} khi thanh bóp hình còn ở 0 – mở lại {ten} rồi bấm Chạy tiếp, Loop sẽ trả lại")
+            try:
+                eb.tra_lai(pid, so, _tep_bop())
+            except eb.KhongTra as e:
+                raise _DungAnToan(f"⚠ {ten}: chưa trả đúng thông số Evoto – {e}. Số cũ lưu ở {_tep_bop()}")
+    if dung():
+        return None, "dung", None, None, ""
+    if doi and (da is None or ly != "ok"):
+        return da, ly, None, None, ghi
+    khung, ly = _cho_da_3(pid, wid, ten, tep, dung, toi_da, None, ma if doi else None, f"{nhan}: 3/3 bóp dáng {ten}…")
+    if khung is None and ly == "ok":
+        ly = "chua_da"
+    return khung, ly, mau, da, ghi
+
+
+def _tra_lai_lan_truoc(pid, vt, dung):
+    """Lượt trước sập khi thanh bóp hình đang ở 0: về đúng ảnh, trả lại rồi mới làm tiếp."""
+    import evoto_bop as eb
+    x = doc_json_an_toan(_tep_bop())
+    if not x:
+        return
+    _ghi(buoc=f"Trả lại thông số Evoto của {x['ten']} (lượt trước dừng giữa chừng)…")
+    if not _toi(pid, x["ten"], vt, dung) or not _cho_o_truoc(pid, dung) or not _mo_bang(pid, "Chỉnh sửa chân dung"):
+        raise _DungAnToan(f"⚠ Chưa về được {x['ten']} để trả thông số bóp hình – mở ảnh đó trong Evoto rồi bấm Chạy tiếp")
+    try:
+        eb.mo_muc(pid)
+        eb.tra_lai(pid, x["so"], _tep_bop())
+    except eb.KhongTra as e:
+        raise _DungAnToan(f"⚠ {x['ten']}: chưa trả đúng thông số Evoto – {e}")
+
+
+def _tep_mau(tep_khung):
+    return tep_khung[:-4] + ".mau.jpg"
 
 
 GHI_CHU_DAI = ("Cách theo dải ảnh Evoto: Loop không bấm làm mới phong cách – chụp ảnh nào Evoto đã áp xong (ô sáng trên "
                "dải ảnh + 2048 vàng); ảnh còn tối / vòng xoay thì chờ hoặc quay lại sau (học song song với Evoto)")
 
 
-def bat_dau(so_anh, cho, i0, mt, ghi_de=False, lam_moi=False, tiep_tuc=False, lam_lai_loi=False, cach=None):
+def bat_dau(so_anh, cho, i0, mt, ghi_de=False, lam_moi=False, tiep_tuc=False, lam_lai_loi=False, cach=None, hoc_lai_cd=False,
+            cho_da=None, ds_i=None):
     """mt: các hàm của Loop Retouch – tep_i, doc_anh, doc_phien, luu_phien, khoa_anh, hoc, ts_tu, thu_muc_cs,
     vi_tri_ten, tep_tien_do. lam_moi=True: TRỌN GÓI = (1) bấm làm mới phong cách AI cả lượt rồi (2) học màu.
     tiep_tuc=True: đọc tiến độ đã lưu và làm nốt các ảnh chưa xong (bỏ qua so_anh, i0).
@@ -1344,18 +2181,27 @@ def bat_dau(so_anh, cho, i0, mt, ghi_de=False, lam_moi=False, tiep_tuc=False, la
             return {"ok": False, "loi": "Không có tiến độ đã lưu để chạy tiếp"}
         td.update(trang_thai="dang_chay", ly_do="", so_lan_chay=int(td.get("so_lan_chay", 1)) + 1,
                   lam_lai_loi=bool(lam_lai_loi))
-        if cach in ("cu", "dai_anh"):            # bạn đổi cách ngay lúc chạy tiếp
+        if cach in ("cu", "dai_anh", "e_r", "ba_lan"):            # bạn đổi cách ngay lúc chạy tiếp
             td.setdefault("tham_so", {})["cach"] = cach
+        if hoc_lai_cd:                           # [EVO-09] học lại CHÂN DUNG (giữ màu) các ảnh học khi chưa kiểm lớp da
+            ds_cd = _chua_kiem_da(td)
+            if not ds_cd:
+                return {"ok": False, "loi": "Không còn ảnh nào cần học lại chân dung"}
+            td["chi_cd"] = sorted(set(td.get("chi_cd") or []) | set(ds_cd))
+            for x in ds_cd:
+                td["hoc"][x] = {"kq": "cho_lai", "ghi": "chờ học lại chân dung (giữ màu)"}
     else:
         if mt["tep_i"](i0) is None:
             return {"ok": False, "loi": "Mở trong Loop Retouch đúng ảnh đang hiện trong Evoto rồi bấm Bắt đầu"}
-        ds = [os.path.basename(mt["tep_i"](k)) for k in range(i0, i0 + int(so_anh)) if mt["tep_i"](k)]
+        ds = [os.path.basename(mt["tep_i"](k)) for k in (list(ds_i)[:int(so_anh)] if ds_i else range(i0, i0 + int(so_anh))) if mt["tep_i"](k)]
         td = {"ma": f"{time.time():.0f}", "trang_thai": "dang_chay", "bat_dau": time.strftime("%Y-%m-%d %H:%M:%S"),
               "ds": ds, "lam_moi_bat": bool(lam_moi), "giai_doan": "lam_moi" if lam_moi else "hoc",
               "tham_so": {"cho": float(min(120.0, max(5.0, cho))), "ghi_de": bool(ghi_de),
                           "hoc_da": bool(mt.get("khop_da")), "thong_so": bool(mt.get("thong_so")),
-                          "che_do": mt.get("che_do") or "mau", "cach": "dai_anh" if cach == "dai_anh" else "cu"},
+                          "che_do": mt.get("che_do") or "mau", "cach": cach if cach in ("dai_anh", "e_r", "ba_lan") else "cu"},
               "lam_moi": {}, "hoc": {}, "so_lan_chay": 1}
+    if cho_da is not None:
+        td.setdefault("tham_so", {})["cho_da"] = bool(cho_da)
     tron = mt.get("che_do") == "tron_bo"
     if (td.get("tham_so") or {}).get("cach") == "dai_anh":   # CÁCH MỚI: không bấm làm mới phong cách
         if not o_dai_anh(pid, wid):
@@ -1364,6 +2210,20 @@ def bat_dau(so_anh, cho, i0, mt, ghi_de=False, lam_moi=False, tiep_tuc=False, la
         td["lam_moi_bat"] = False
         td["giai_doan"] = "hoc"
         td["ghi_chu"] = GHI_CHU_DAI
+    elif (td.get("tham_so") or {}).get("cach") == "ba_lan":   # [EVO-16]
+        if not o_dai_anh(pid, wid):
+            return {"ok": False, "loi": "Không đọc được dải ảnh Evoto – mở Evoto ở thẻ Tinh chỉnh, để dải ảnh hiện rồi bấm lại"}
+        td["lam_moi_bat"] = False
+        td["giai_doan"] = "hoc"
+        td["ghi_chu"] = ("Cách 3 lần chụp: màu → da (thanh bóp hình tạm về 0) → trả thanh cũ, chụp bóp dáng. Loop dùng chuột, Evoto phải ở "
+                         "trước – đừng dùng chuột, bàn phím")
+    elif (td.get("tham_so") or {}).get("cach") == "e_r":   # [EVO-12]
+        if not _thay_the_phong_cach(pid, wid, thu):
+            return {"ok": False, "loi": "Không thấy thẻ phong cách AI đang chọn (vd. Trung Tính, tên chữ vàng) – trong Evoto mở "
+                                        "Chỉnh màu AI (phím E) → Phong cách AI, chọn thẻ và để thẻ hiện rồi bấm lại"}
+        td["lam_moi_bat"] = False
+        td["giai_doan"] = "hoc"
+        td["ghi_chu"] = GHI_CHU_ER
     elif tron and not tiep_tuc:                  # Học từ Evoto: có thẻ Phong cách AI -> làm mới trước khi chụp (khung
         td["lam_moi_bat"] = co_the = _thay_the_phong_cach(pid, wid, thu)   # chưa áp phong cách lệch màu ảnh xuất)
         td["giai_doan"] = "lam_moi" if co_the else "hoc"
@@ -1428,7 +2288,7 @@ def _chay(pid, wid, mt):
     vt = mt.get("vi_tri_ten") or (lambda t: None)
     may = _giu_may_thuc()
     ly_do_dung = ""
-    duong = _DuongDi(pid, vt, dung_)
+    duong = _DuongDi(pid, vt, dung_, mt.get("ds_tep"))
     tron = mt.get("che_do") == "tron_bo"
     # chụp nhanh hơn học: giữ tối đa 4 khung chờ (~20 MB/khung). Học từ Evoto: khung lưu đĩa -> hàng chờ không giới hạn,
     # chụp hết lượt không phải chờ học (Evoto rảnh sau ~2 s/ảnh, học chạy nền tiếp)
@@ -1439,6 +2299,8 @@ def _chay(pid, wid, mt):
     try:
         ds = list(TD["ds"])
         cho = float(TD["tham_so"]["cho"])
+        ba = TD["tham_so"].get("cach") == "ba_lan"                  # [EVO-16]
+        er = ba or TD["tham_so"].get("cach") == "e_r"               # [EVO-12]
         theo_dai = TD["tham_so"].get("cach") == "dai_anh"          # cách mới: theo dải ảnh Evoto (xem cho_san_sang_dai)
         # ======== giai đoạn 1: làm mới phong cách AI (cần chuột thật -> Evoto phải ở trước)
         if TD.get("lam_moi_bat"):
@@ -1487,21 +2349,35 @@ def _chay(pid, wid, mt):
                  "khong_doi": "Evoto chưa đổi ảnh",
                  "cho_evoto": "Evoto chưa áp xong ảnh này (ô tối + vòng xoay trên dải ảnh) – chụp các ảnh đã xong trước",
                  "ket": f"Evoto chưa áp xong ảnh này (dải ảnh đứng yên {CHO_KET / 60:g} phút)"}
-        dem_ket = 0
+        LY_DO["khong_mo_bang"] = "không mở được bảng của Evoto"
+        LY_DO["lech_khung"] = "khung màu và khung da lệch nhau (Evoto bị phóng / kéo ảnh giữa chừng)"
+        LY_DO["khong_the"] = "không thấy thẻ phong cách AI đang chọn"
+        LY_DO["chua_da"] = "Evoto chưa áp xong lớp chân dung / da"
+        kiem_da = mt.get("che_do") in ("chan_dung", "tron_bo") and (er or TD["tham_so"].get("cho_da", True))   # [EVO-09] [EVO-14] E → R luôn chờ da
+        dem_ket = dem_da = 0
+        bo_sot, uu = [], _UuTienDa(lambda t: mt["tep_i"](vi_tri(t)))   # [EVO-10]
         nhom_dat, nhom_hong = set(), {}
         vi_tri = lambda ten: vt(ten) if vt(ten) is not None else 0
         hoc = TD.get("hoc", {})
         lam = (None, "cho_lai", "loi") if TD.get("lam_lai_loi") else (None, "cho_lai")
-        con = [t for t in ds if (hoc.get(t) or {}).get("kq") in lam]
+        con = [t for t in ds if (hoc.get(t) or {}).get("kq") in lam or _lai_lai_duoc(hoc.get(t))]
+        if os.path.isfile(_tep_bop()):                     # [EVO-16]
+            _tra_lai_lan_truoc(pid, vt, dung_)
         if tron:                                           # khung đã chụp ở lần trước (thoát khi đang học) -> học từ đĩa
-            co_san = [t for t in con if os.path.isfile(_tep_khung(mt, t))]
+            co_san = [t for t in con if os.path.isfile(_tep_khung(mt, t)) and (not er or os.path.isfile(_tep_mau(_tep_khung(mt, t))))]
+            if kiem_da:                                    # [EVO-09] khung chụp lúc da chưa áp xong -> chụp lại (ghi đè khung cũ)
+                tep_cua = lambda t: mt["tep_i"](vi_tri(t))
+                co_san = [t for t in co_san if t in (TD.get("da") or {}) or _khung_du_da(_tep_khung(mt, t), t, tep_cua(t))]
+                for t in co_san:
+                    td_ghi("da", t, 1)
             for t in co_san:
                 hang.put(("khung", vi_tri(t), _tep_khung(mt, t), None, {}, t))
             con = [t for t in con if t not in co_san]
         truoc, cuoi, dem_treo, lam_lai = None, None, 0, []
-        for vong, (ds_vong, toi_da) in enumerate(((con, cho), (None, cho * 3))):
-            if vong == 1:
-                ds_vong = list(lam_lai)
+        tu_luc, hut, soat = 0.0, {}, False                 # [EVO-08] lúc Evoto bắt đầu ì; số lần hụt từng ảnh; đã dò lại cả dải
+        for vong, (ds_vong, toi_da) in enumerate(((con, cho),) + ((None, cho * 3),) * (len(CHO_DA_VONG) - 1 if kiem_da else 1)):
+            if vong >= 1:
+                ds_vong, lam_lai, dem_da = list(lam_lai), [], 0
                 if truoc is not None:                      # đẩy khung còn chờ trước khi lái Evoto đi xa
                     hang.put(("khung", truoc[0], truoc[1], None, truoc[2], truoc[3]))
                     truoc = None
@@ -1510,52 +2386,148 @@ def _chay(pid, wid, mt):
                 k += 1
                 if dung_():
                     break
-                _kiem_an_toan(dem_treo)
+                _kiem_an_toan()
+                if dem_treo >= 5:                          # [EVO-08] 5 ảnh liền chưa dựng xong: nghỉ rồi làm tiếp
+                    if not _cho_hoi(pid, dung_, "Học từ Evoto", tu_luc, lai=False):
+                        break
+                    dem_treo = 4
                 viec = "chụp" if tron else ("học chân dung" if mt.get("che_do") == "chan_dung" else "học màu")
                 nhan = (f"Giai đoạn 2/2 – " if TD.get("lam_moi_bat") else "") + \
                     (f"{viec} {k + 1}/{len(ds_vong)}" if vong == 0 else f"quay lại ảnh chưa xong {k + 1}/{len(ds_vong)}")
                 _ghi(buoc=f"{nhan}…")
-                ten, duoc = duong.ke_tiep(cho_lam)
+                co = uu.loc(cho_lam) if kiem_da and not er else []    # [EVO-10] có ảnh xong da -> làm trước, không đứng chờ
+                ten, duoc = duong.ke_tiep(co or cho_lam)
+                if ten is None and co and not dung_():
+                    ten, duoc = duong.ke_tiep(cho_lam)
                 if dung_():
                     break
+                if ten is None and not soat:               # [EVO-08] Evoto ì giữa lúc dò cũng ra "không thấy": dò lại một lần
+                    soat = True
+                    if not _cho_hoi(pid, dung_, nhan, time.time()):
+                        break
+                    duong = _DuongDi(pid, vt, dung_, mt.get("ds_tep"))
+                    continue
                 if ten is None:
                     for x in cho_lam:
                         _dong(vi_tri(x), n=vi_tri(x) + 1, ten=x, trang_thai="loi",
                               ghi="Không thấy ảnh này trong dải ảnh Evoto (Evoto đang lọc ảnh / khác dự án?)")
                     break
-                cho_lam.remove(ten)
                 _ghi(buoc=f"{nhan}: {ten}")
-                if not duoc:
-                    _dong(vi_tri(ten), n=vi_tri(ten) + 1, ten=ten, trang_thai="loi",
-                          ghi="Không lái được Evoto tới ảnh này (Evoto bận / tới ảnh cuối?)")
-                    dem_treo += 1
+                if not duoc:                               # [EVO-08] chờ Evoto tỉnh rồi thử lại; hụt 2 lần thì để cuối lượt
+                    hut[ten] = hut.get(ten, 0) + 1
+                    tu_luc = tu_luc or time.time()
+                    if hut[ten] % 2 == 0:
+                        cho_lam.remove(ten)
+                        if vong == 0:
+                            lam_lai.append(ten)
+                        _dong(vi_tri(ten), n=vi_tri(ten) + 1, ten=ten, trang_thai="cho_lai" if vong == 0 else "loi",
+                              ghi=LOI_LAI + " – sẽ quay lại sau" if vong == 0 else "Thử nhiều lần vẫn không tới được ảnh này trong Evoto")
+                    if not _cho_hoi(pid, dung_, nhan, tu_luc):
+                        break
+                    duong = _DuongDi(pid, vt, dung_, mt.get("ds_tep"))   # quên kết luận sai lúc Evoto ì (khác thứ tự…)
                     continue
+                cho_lam.remove(ten)
+                soat = False
+                if not dem_treo:
+                    tu_luc = 0.0
                 if mt.get("che_do") in ("chan_dung", "tron_bo"):   # ảnh dọc ngay sau khi chuyển có lúc giữ mức phóng của ảnh
                     try:                                   # ngang -> tràn khung; bấm "Vừa khung" cho trọn ảnh
                         import ax_evoto as _axe
                         _axe.bam_nut(pid, "Vừa khung")
                     except Exception:                      # noqa: BLE001
                         pass
-                if theo_dai:                               # lượt đầu: ảnh chưa xong mà ảnh sau đã xong -> làm ảnh sau trước
-                    khung, ly_do = cho_san_sang_dai(
-                        pid, wid, dung_, toi_da, cuoi, nhay=(vong == 0),
-                        bao=lambda loai="xu_ly": _ghi(buoc=f"{nhan}: " + (
-                            f"Evoto chưa áp xong {ten} (ô tối + vòng xoay) – chờ Evoto, ảnh đã chụp vẫn học song song…"
-                            if loai == "cho" else f"Evoto đang xử lý {ten} – chờ tối đa {toi_da:g} s…")))
-                else:
-                    khung, ly_do = cho_san_sang(pid, wid, dung_, toi_da, cuoi,
-                                                bao=lambda: _ghi(buoc=f"{nhan}: Evoto đang xử lý {ten} – chờ tối đa {toi_da:g} s…"))
-                if khung is None:
+                t_chup, cuoi_ = time.time(), cuoi
+                giuc = thieu_da = False
+                khung_mau = khung_da = None
+                ghi_ba = ""
+                if ba:                                     # [EVO-16]
+                    khung, ly_do, khung_mau, khung_da, ghi_ba = _chup_ba_lan(pid, wid, ten, mt["tep_i"](vi_tri(ten)), dung_, toi_da, cuoi, nhan)
+                    if ly_do == "ok" and ten_evoto(pid) != ten:
+                        ly_do = "khong_doi"
+                    if ghi_ba:
+                        _ghi(ghi_chu=f"⚠ {ten}: {ghi_ba} – học bằng 2 khung")
+                elif er:                                     # [EVO-12] E: lấy màu trước; R: giữ con mắt cho Evoto xử lý da
+                    _ghi(buoc=f"{nhan}: E – chờ phong cách xong, lấy màu {ten}…")
+                    khung, ly_do = _chup_mau_er(pid, wid, dung_, toi_da, cuoi)
+                    if khung is None:
+                        break
+                    if ly_do == "ok":
+                        khung_mau = khung
+                        _ghi(buoc=f"{nhan}: R – giữ con mắt, chờ Evoto xử lý da {ten}…")
+                        n_mat = _giu_mat(pid, dung_)
+                        if n_mat is None:
+                            break
+                        if n_mat < 0:
+                            ly_do = "khong_mo_bang"
+                        if ten_evoto(pid) != ten:
+                            ly_do = "khong_doi"
+                    cuoi_ = None
+                for lan in range(0 if ba else 6 if not er or ly_do == "ok" else 0):
+                    if theo_dai:                               # lượt đầu: ảnh chưa xong mà ảnh sau đã xong -> làm ảnh sau trước
+                        khung, ly_do = cho_san_sang_dai(
+                            pid, wid, dung_, toi_da, cuoi_, nhay=(vong == 0), cho_ket=20.0 if kiem_da and (dem_ket >= 1 or vong == 0) else CHO_KET,
+                            bao=lambda loai="xu_ly": _ghi(buoc=f"{nhan}: " + (
+                                f"Evoto chưa áp xong {ten} (ô tối + vòng xoay) – chờ Evoto, ảnh đã chụp vẫn học song song…"
+                                if loai == "cho" else f"Evoto đang xử lý {ten} – chờ tối đa {toi_da:g} s…")))
+                    else:
+                        khung, ly_do = cho_san_sang(pid, wid, dung_, toi_da, cuoi_, xem_the=not er,
+                                                    bao=lambda: _ghi(buoc=f"{nhan}: Evoto đang xử lý {ten} – chờ tối đa {toi_da:g} s…"))
+                    if khung is None or ly_do != "ok" or not kiem_da:
+                        break
+                    kq_da, luc_da = cho_lop_da(                # [EVO-09] dải ảnh + 2048 chỉ nói màu đã xong, da tới sau vài giây
+                        ten, mt["tep_i"](vi_tri(ten)), dung_, 5.0 if dem_da >= 20 else CHO_DA_VONG[vong],
+                        bao=lambda: _ghi(buoc=f"{nhan}: chờ Evoto áp xong chân dung / da {ten}…"), pid=pid)
+                    if kq_da == "khong_doc":                   # [EVO-10] không có sổ để kiểm: chờ thêm rồi chụp lại, báo, đi tiếp
+                        if thieu_da:
+                            break
+                        thieu_da = True
+                        _ghi(ghi_chu="⚠ Không đọc được sổ Evoto của một số ảnh: Loop chờ thêm 8 s rồi chụp, ghi vào danh sách xem lại")
+                        for _ in range(27):
+                            if dung_():
+                                break
+                            time.sleep(0.3)
+                        cuoi_ = None
+                        continue
+                    if kq_da == "chua_da" and vong >= 2 and dem_da < 20 and not giuc:   # đứng yên lâu -> giục Evoto rồi chờ lần nữa
+                        giuc = True
+                        _ghi(buoc=f"{nhan}: giục Evoto dựng lại {ten}…")
+                        if _danh_thuc(pid, wid, ten, vt, dung_):
+                            t_chup, cuoi_ = time.time(), None
+                            continue
+                    if kq_da != "ok":
+                        ly_do = kq_da
+                        if kq_da == "chua_da" and vong == len(CHO_DA_VONG) - 1:
+                            ly_do, thieu_da = "ok", True       # hết cách: vẫn học màu, ghi vào danh sách cần học lại chân dung
+                        break
+                    if luc_da + 1.0 <= t_chup:                 # da xong trước khi bắt đầu chụp khung này -> khung dùng được
+                        break
+                    ly_do = "chua_da"                          # vừa xong: cho Evoto vẽ lên màn hình rồi chụp lại
+                    time.sleep(max(0.0, min(3.0, luc_da + 1.2 - time.time())))
+                    t_chup, cuoi_ = time.time(), None
+                if (khung is None and not (ba and ly_do != "ok")) or ly_do == "dung":   # [EVO-16] 3 lần: chưa xong da -> để quay lại, không ngắt lượt
                     break
+                # [EVO-15] không so hai khung E / R với nhau: cột E rộng hơn R và Evoto bóp dáng (DSC06354: 18,79 px) nên ảnh đúng cũng "lệch" –
+                # 04/12 10:13 loại nhầm 3/5. Mỗi khung đã được căn riêng với RAW và có cổng khớp hình / lệch màu lúc học.
+                if khung_mau is not None and ly_do == "ok":    # bảng Chân dung phải còn hiện lúc chụp
+                    import ax_evoto as _axe2
+                    if not _axe2.bang_hien(pid, "Chỉnh sửa chân dung"):
+                        ly_do = "khong_mo_bang"
+                if ten_evoto(pid) != ten and kiem_da:          # giục xong không về đúng ảnh -> không dùng khung này
+                    ly_do = "khong_doi"
                 khung = cat_vung_xem(khung, wid, pid)
                 if ly_do != "ok":
-                    dem_treo += 1 if ly_do == "dang_xu_ly" else 0
+                    if ly_do == "dang_xu_ly":
+                        dem_treo += 1
+                        tu_luc = tu_luc or time.time()
                     dem_ket += 1 if ly_do == "ket" else 0
-                    if dem_ket >= 3:
+                    if dem_ket >= 3 and not kiem_da:
                         raise _DungAnToan("Evoto không áp xong thêm ảnh nào (3 ảnh liền, mỗi ảnh chờ tới khi dải ảnh đứng "
                                           f"yên {CHO_KET / 60:g} phút) – đã tạm dừng & lưu tiến độ. Kiểm tra Evoto (còn "
                                           "đang áp phong cách? mất mạng?) rồi bấm Chạy tiếp.")
-                    if vong == 0:
+                    dem_da = dem_da + 1 if ly_do == "chua_da" else dem_da
+                    if dem_da == 5:                        # [EVO-10] báo nhưng KHÔNG dừng
+                        _ghi(ghi_chu="⚠ 5 ảnh liền Evoto chưa áp xong da – Loop vẫn chạy: làm ảnh đã xong trước, ảnh chậm quay lại sau")
+                    if vong == 0 or (ly_do in ("chua_da", "khong_doi", "ket", "lech_khung", "khong_mo_bang") and kiem_da and vong < len(CHO_DA_VONG) - 1):
                         lam_lai.append(ten)
                         _dong(vi_tri(ten), n=vi_tri(ten) + 1, ten=ten, trang_thai="cho_lai",
                               ghi=LY_DO.get(ly_do, ly_do) + " – sẽ quay lại sau")
@@ -1564,7 +2536,28 @@ def _chay(pid, wid, mt):
                               ghi=LY_DO.get(ly_do, ly_do).replace(f"{cho:g} s", f"{toi_da:g} s") + " – đã bỏ qua")
                     continue
                 dem_treo = dem_ket = 0
+                if thieu_da:                               # [EVO-10]
+                    bo_sot.append(ten)
+                    if ten in (TD.get("chi_cd") or ()):    # đã có màu: giữ nguyên kết quả cũ, không học lại từ khung thiếu da
+                        _dong(vi_tri(ten), n=vi_tri(ten) + 1, ten=ten, trang_thai="da_ap", ghi=THIEU_DA + " – giữ kết quả cũ")
+                        continue
+                    td_ghi("thieu_da", ten, 1)
+                elif kiem_da:
+                    dem_da = 0
+                    td_ghi("da", ten, 1)
+                    with _TD_KHOA:
+                        (TD.get("thieu_da") or {}).pop(ten, None)
+                tu_luc = 0.0
                 cuoi = khung
+                if tron:
+                    _xoa_khung(_tep_mau(_tep_khung(mt, ten)))
+                    _xoa_khung(_tep_da(_tep_khung(mt, ten)))
+                    if khung_da is not None:
+                        os.makedirs(_thu_muc_khung(mt), exist_ok=True)
+                        cv2.imwrite(_tep_da(_tep_khung(mt, ten)), cat_vung_xem(khung_da, wid, pid), [cv2.IMWRITE_JPEG_QUALITY, 96])
+                    if khung_mau is not None:              # ghi khung MÀU trước khung chính: có khung chính là đủ cặp
+                        os.makedirs(_thu_muc_khung(mt), exist_ok=True)
+                        cv2.imwrite(_tep_mau(_tep_khung(mt, ten)), cat_vung_xem(khung_mau, wid, pid), [cv2.IMWRITE_JPEG_QUALITY, 96])
                 ev = doc_thong_so_evoto(pid) if mt.get("thong_so") else {}
                 if tron:                                   # không cần 'nền tĩnh' -> lưu đĩa, đưa đi học ngay
                     hang.put(("khung", vi_tri(ten), _luu_khung(mt, ten, khung) or khung, None, ev, ten))
@@ -1579,6 +2572,10 @@ def _chay(pid, wid, mt):
                 break
         if truoc is not None:
             hang.put(("khung", truoc[0], truoc[1], None, truoc[2], truoc[3]))
+        if bo_sot:                                         # [EVO-10]
+            _ghi(ghi_chu=f"⚠ {len(bo_sot)} ảnh Evoto chưa áp xong da (vẫn có màu): {', '.join(bo_sot[:12])}"
+                         f"{'…' if len(bo_sot) > 12 else ''} – khi Evoto xong, bấm Học lại chân dung")
+            td_dat(ghi_chu=TT.get("ghi_chu") or "")
     except _DungAnToan as e:
         ly_do_dung = str(e)
         if ly_do_dung:
@@ -1607,7 +2604,11 @@ def _chay(pid, wid, mt):
         except Exception:                                    # noqa: BLE001
             pass
     hoc = TD.get("hoc", {})
-    con = sum(1 for t in TD.get("ds", []) if (hoc.get(t) or {}).get("kq") in (None, "cho_lai"))
+    con = sum(1 for t in TD.get("ds", []) if _chua_xong(hoc.get(t)))
+    if ly_do_dung:                                         # [EVO-08] giữ lại lý do: chạy tiếp là ly_do bị xoá
+        td_dat(nhat_ky=(TD.get("nhat_ky") or [])[-19:] + [{"luc": time.strftime("%Y-%m-%d %H:%M:%S"), "ly_do": ly_do_dung}])
+        import sys
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [hoc Evoto] dung: {ly_do_dung}", file=sys.stderr, flush=True)
     if TT["dung"] and not ly_do_dung:
         td_dat(trang_thai="dung", ly_do="Bạn đã bấm Dừng")
     elif ly_do_dung:
@@ -1615,12 +2616,12 @@ def _chay(pid, wid, mt):
     else:
         td_dat(trang_thai="xong" if con == 0 else "tam_dung", ly_do="" if con == 0 else f"Còn {con} ảnh chưa học xong")
     with _KHOA:
-        TT.update(dang_chay=False, buoc=("Đã dừng" if TT["dung"] else ("Tạm dừng" if ly_do_dung else "Xong"))
+        TT.update(dang_chay=False, nghen=False, buoc=("Đã dừng" if TT["dung"] else ("Tạm dừng" if ly_do_dung else "Xong"))
                   + f" · áp {TT['da_ap']} ảnh" + (f" · mượn màu {TT['muon']} ảnh" if TT.get("muon") else ""))
 
 
 def _hoc_thu(ten, mt, vt, dat, hong, dung):
-    """Ảnh đầu của mỗi nhóm máy / ống kính: chờ học xong và ĐẠT mới chụp tiếp. 2 ảnh liền của nhóm không đạt -> dừng cả
+    """Ảnh đầu của mỗi nhóm máy / ống kính: chờ học xong và ĐẠT mới chụp tiếp. 3 ảnh đầu của nhóm không đạt -> dừng cả
     lượt (không áp sai hàng loạt)."""
     k = vt(ten)
     if k is None:
@@ -1640,7 +2641,7 @@ def _hoc_thu(ten, mt, vt, dat, hong, dung):
         dat.add(nhom)
     elif x.get("trang_thai") == "loi":
         hong[nhom] = hong.get(nhom, 0) + 1
-        if hong[nhom] >= 2:
+        if hong[nhom] >= 3:
             raise _DungAnToan(f"Học thử KHÔNG ĐẠT với nhóm {nhom} ({x.get('ghi')}) – đã dừng, không áp hàng loạt. Kiểm "
                               "tra Evoto có đang cắt / xoay ảnh, đúng bộ ảnh không rồi bấm Chạy tiếp.")
 
@@ -1713,7 +2714,7 @@ def _tho_hoc(hang, mt, ghi_de):
                              interpolation=cv2.INTER_AREA).astype(np.float32)
         _dong(i, n=n + 1, ten=os.path.basename(mt["tep_i"](i) or "?"), trang_thai="dang_ghep", anh=_anh_nho_b64(khung))
         try:
-            j, r, goc = _ghep(i, khung, nen, mt)
+            j, r, goc = _ghep(i, khung, nen, mt, ten)
             if j is None:
                 _dong(i, trang_thai="loi", ghi=f"Không nhận ra ảnh RAW quanh vị trí {i + 1} (±{DO}): {r}")
                 continue
@@ -1738,15 +2739,34 @@ def _tho_hoc(hang, mt, ghi_de):
                 _dong(i, ghi=((TT_dong(i).get("ghi") or "") + " · có ảnh gần giống: "
                               + ", ".join(os.path.basename(g) for g in r["gan_giong"])).strip(" ·"))
             vung = vm.p3_sang_srgb(r["vung"])
+            vung_mau = None
+            if tron and tep_khung and os.path.isfile(_tep_mau(tep_khung)):   # [EVO-12] khung màu riêng
+                km = cv2.imread(_tep_mau(tep_khung))
+                jm, rm, _ = _ghep(i, km, None, mt, ten) if km is not None else (None, {}, None)
+                if jm == i:
+                    vung_mau = vm.p3_sang_srgb(rm["vung"])
+            vung_da = None
+            if tron and tep_khung and os.path.isfile(_tep_da(tep_khung)):    # [EVO-16] khung da, chưa bóp hình
+                kd = cv2.imread(_tep_da(tep_khung))
+                jd, rd, _ = _ghep(i, kd, None, mt, ten) if kd is not None else (None, {}, None)
+                if jd == i:
+                    vung_da = vm.p3_sang_srgb(rd["vung"])
             _dong(i, trang_thai="dang_hoc", so_khop=r["so_khop"], xoay=r["xoay"])
             if tron:
                 if mt.get("chup_xong") is not None and mt["chup_xong"].is_set():
                     _ghi(buoc=f"Đã chụp xong – Evoto đã rảnh. Đang học {ten} (còn {_con_cho(hang)} ảnh chờ, chạy nền)…")
-                bc = hoc_tron_bo(mt["tep_i"](i), vung, goc, mt)
+                bc = None
+                if ten and ten in (TD.get("chi_cd") or ()):  # [EVO-09] chỉ học lại chân dung; ảnh chưa có màu Evoto -> học cả
+                    bc = hoc_lai_chan_dung(mt["tep_i"](i), vung, goc, mt)
+                    if bc and bc.get("chan_dung", {}).get("loi"):
+                        _dong(i, trang_thai="loi", ghi="giữ màu; chân dung chưa học lại được: " + str(bc["chan_dung"]["loi"]))
+                        continue
+                if bc is None:
+                    bc = hoc_tron_bo(mt["tep_i"](i), vung, goc, mt, vung_mau, vung_da)
                 if bc.get("bo_qua"):
                     _dong(i, trang_thai="bo_qua", ghi=bc["bo_qua"])
                     continue
-                _dong(i, trang_thai="da_ap", de_truoc=bc.get("de_truoc"), de_sau=bc.get("de_sau"), ghi=_ghi_tron_bo(bc))
+                _dong(i, trang_thai="da_ap", de_truoc=bc.get("de_truoc"), de_sau=bc.get("de_sau"), ghi=(THIEU_DA + " · " if ten in (TD.get("thieu_da") or ()) else "") + _ghi_tron_bo(bc))
                 with _KHOA:
                     TT["da_ap"] += 1
                 continue
@@ -1776,10 +2796,21 @@ def _tho_hoc(hang, mt, ghi_de):
         except HocSai as e:                                  # không đạt: gỡ màu Evoto cũ của ảnh (nếu có, chưa chỉnh tay)
             try:
                 ts_cu = (mt["doc_phien"](mt["tep_i"](i)) or {}).get("ts")
+                cu = doc_json_an_toan(os.path.join(mt["thu_muc_cs"](), str((ts_cu or {}).get("lut") or "")[:-5] + ".json")) or {}
+                if cu.get("kiem"):                           # lần học trước đã kiểm ảnh dựng đạt -> giữ, chỉ báo lần này hỏng
+                    _dong(i, trang_thai="da_ap", ghi="giữ màu học lần trước (lần học lại không đạt: " + str(e)[:80] + ")")
+                    continue
                 if ts_cu and la_mau_evoto(ts_cu) and not da_chinh_tay(ts_cu, mt["thu_muc_cs"](), mt):
                     xoa_mau([mt["tep_i"](i)], mt)
             except Exception:                                # noqa: BLE001
                 pass
+            if tep_khung:                                    # giữ khung hỏng để soi nguyên nhân (evoto_khung/_loi)
+                try:
+                    loi_ = os.path.join(_thu_muc_khung(mt), "_loi")
+                    os.makedirs(loi_, exist_ok=True)
+                    os.replace(tep_khung, os.path.join(loi_, os.path.basename(tep_khung)))
+                except OSError:
+                    pass
             _dong(i, trang_thai="loi", ghi=str(e))
         except Exception as e:                               # noqa: BLE001
             import sys
@@ -1790,6 +2821,8 @@ def _tho_hoc(hang, mt, ghi_de):
         finally:
             if tep_khung:
                 _xoa_khung(tep_khung)
+                _xoa_khung(_tep_da(tep_khung))
+                _xoa_khung(_tep_mau(tep_khung))
 
 
 def _thu_muc_khung(mt):
@@ -1831,6 +2864,7 @@ LM = {"dang_chay": False, "dung": False, "buoc": "", "tong": 0, "lam": 0, "bam":
 _LM_DX, _LM_DY = -59.0, 7.5          # tâm vòng 🔄 so với mép trái / giữa chữ tên thẻ (điểm)
 
 
+@mbn.co_ho
 def _bien_cua_so(wid):
     import Quartz
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID) or []:
@@ -1840,6 +2874,7 @@ def _bien_cua_so(wid):
     return None
 
 
+@mbn.co_ho
 def evoto_o_truoc(pid):
     try:
         import AppKit
@@ -1849,6 +2884,7 @@ def evoto_o_truoc(pid):
         return False
 
 
+@mbn.co_ho
 def dua_evoto_len(pid):
     try:
         import AppKit
@@ -1860,6 +2896,7 @@ def dua_evoto_len(pid):
     subprocess.run(["open", "-b", EVOTO], capture_output=True, timeout=10)
 
 
+@mbn.co_ho
 def _chuot(loai, x, y):
     import Quartz
     Quartz.CGEventPost(Quartz.kCGHIDEventTap,

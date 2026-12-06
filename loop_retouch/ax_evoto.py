@@ -6,6 +6,7 @@ ax_evoto.py – ĐỌC GIAO DIỆN EVOTO qua Trợ năng (Accessibility) của m
 Dùng pyobjc lõi (objc.loadBundleFunctions) – không cần gói pyobjc-framework-ApplicationServices. Chỉ ĐỌC, không bấm.
 Cần quyền Trợ năng cho Loop Retouch (cùng quyền dùng để gửi phím vào Evoto).
 """
+import mac_bo_nho as mbn
 import objc
 from Foundation import NSBundle
 
@@ -61,6 +62,7 @@ def _kich_thuoc(el):
         return None
 
 
+@mbn.co_ho
 def kiem_tra(pid):
     """0 = đọc được; -25211 = chưa có quyền Trợ năng; mã khác = lỗi khác."""
     app = _nap()["AXUIElementCreateApplication"](pid)
@@ -68,6 +70,7 @@ def kiem_tra(pid):
     return loi
 
 
+@mbn.co_ho
 def cay(pid, sau_toi_da=60, toi_da=4000):
     """Duyệt cây giao diện Evoto. Trả về danh sách nút theo thứ tự duyệt (cha trước con):
     {role, title, desc, value, help, pos, size, sau}."""
@@ -116,7 +119,7 @@ def _tim_phan_tu(pid, tieu_de, vai_tro):
         if tim or sau > 40:
             return
         r, _ = _thuoc_tinh(el, "AXRole")
-        if r == vai_tro and str(_thuoc_tinh(el, "AXTitle")[0] or "") == tieu_de:
+        if r == vai_tro and tieu_de in (str(_thuoc_tinh(el, "AXTitle")[0] or ""), str(_thuoc_tinh(el, "AXDescription")[0] or "")):   # [EVO-11] Evoto mới để tên ở Description
             tim.append(el)
             return
         if r in ("AXMenuBar", "AXMenu"):
@@ -146,6 +149,7 @@ def chon_bang(pid, tieu_de):
         return False
 
 
+@mbn.co_ho
 def bam_nut(pid, tieu_de, vai_tro="AXButton"):
     """Bấm (AXPress) nút có tiêu đề 'tieu_de' trong Evoto – dùng cho nút hiển thị như "Vừa khung" (không đổi thông số
     ảnh). True nếu bấm được."""
@@ -275,3 +279,99 @@ def doc_chan_dung(nodes):
     ra["_kieu_nhan_vat"] = (kieu[0]["title"] or "") if kieu else ""
     ra["_tong"] = next((v for k, v in ra.items() if k.endswith("Thanh trượt tổng")), 100.0)
     return ra
+
+
+# ---------------------------------------------------------------- [EVO-11] bấm thẳng phần tử, không cần phím / chuột / Evoto ở trước
+def bam_o_dai(pid, chon, lech):
+    """AXPress một ô trên dải ảnh. chon: chỉ số ô đang chọn trong các ô HIỆN TRỌN (trái -> phải); lech: muốn đi mấy ảnh.
+    Xa quá dải đang hiện thì bấm ô ngoài cùng phía đó. Trả về số ảnh đã đi (0 = không bấm được)."""
+    _tim_phan_tu(pid, "\0", "AXButton")                    # nạp AXUIElementPerformAction
+    app = _nap()["AXUIElementCreateApplication"](pid)
+    tim = []
+
+    def di(el, sau):
+        if tim or sau > 14:
+            return
+        r, _ = _thuoc_tinh(el, "AXRole")
+        if r in ("AXMenuBar", "AXMenu"):
+            return
+        if r == "AXList":
+            k, v = _kich_thuoc(el), _vi_tri(el)
+            if k and v and k[0] >= 400 and 60 <= k[1] <= 400:
+                tim.append((el, v, k))
+                return
+        for c in (_thuoc_tinh(el, "AXChildren")[0] or []):
+            di(c, sau + 1)
+
+    di(app, 0)
+    if not tim:
+        return 0
+    el, v, k = tim[0]
+    o = []
+    for c in (_thuoc_tinh(el, "AXChildren")[0] or []):
+        a, b = _vi_tri(c), _kich_thuoc(c)
+        if a and b and 40 <= b[0] <= 400 and a[0] >= v[0] - 2 and a[0] + b[0] <= v[0] + k[0] + 2:
+            o.append((a[0], c))
+    o.sort(key=lambda x: x[0])
+    dich = max(0, min(len(o) - 1, chon + lech))
+    if not 0 <= chon < len(o) or dich == chon:
+        return 0
+    try:
+        return dich - chon if _nap()["AXUIElementPerformAction"](o[dich][1], "AXPress") == 0 else 0
+    except Exception:                                      # noqa: BLE001
+        return 0
+
+
+def bang_dang_mo(pid, ds):
+    """Tên bảng chỉnh đang mở trong ds (None nếu không thấy)."""
+    for t in ds:
+        el = _tim_phan_tu(pid, t, "AXCheckBox")
+        try:
+            if el is not None and int(_thuoc_tinh(el, "AXValue")[0] or 0) == 1:
+                return t
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def _bang_trong(nut, ten):
+    """[EVO-14] Bảng 'ten' có THẬT hiện không: tên bảng là chữ ở đầu cột phải (cao ~40); riêng Chân dung phải có thanh trượt / con mắt."""
+    td = [x for x in nut if x.get("role") == "AXStaticText" and x.get("value") == ten and x.get("size") and x.get("pos")
+          and 34 <= x["size"][1] <= 46]
+    if not td:
+        return False
+    if ten != "Chỉnh sửa chân dung":
+        return True
+    x0 = td[0]["pos"][0] - 40
+    return any(x.get("pos") and x["pos"][0] >= x0 and (x.get("role") == "AXSlider" or str(x.get("desc") or x.get("title") or "").startswith(
+        "Nhấn và giữ biểu tượng mắt")) for x in nut)
+
+
+def bang_hien(pid, ten):
+    return _bang_trong(cay(pid), ten)
+
+
+def tam_o_bang(pid, ten):
+    """[EVO-14] Tâm biểu tượng mở bảng 'ten' ở cột phải (điểm màn hình), None nếu không thấy."""
+    el = _tim_phan_tu(pid, ten, "AXCheckBox")
+    p, k = (_vi_tri(el), _kich_thuoc(el)) if el is not None else (None, None)
+    return (p[0] + k[0] / 2, p[1] + k[1] / 2) if p and k else None
+
+
+def mat_cua_muc(pid, muc):
+    """[EVO-12] Nút con mắt "Nhấn và giữ … để ẩn các điều chỉnh" cùng hàng với mục 'muc' ở bảng chân dung -> (tâm x, tâm y)
+    điểm màn hình. None nếu không có / bị cuộn khuất."""
+    nut = cay(pid)
+    duoi = [x["pos"][1] for x in nut if x.get("pos") and "Lưu cài sẵn mới" in (x.get("title"), x.get("desc"))]
+    for x in nut:
+        if x.get("role") != "AXStaticText" or muc not in (x.get("title"), x.get("desc"), x.get("value")) or not x.get("pos") or not x.get("size"):
+            continue
+        y = x["pos"][1] + x["size"][1] / 2
+        for n in nut:
+            if n.get("role") == "AXButton" and n.get("pos") and n.get("size") and n["pos"][0] > x["pos"][0] \
+                    and str(n.get("title") or n.get("desc") or "").startswith("Nhấn và giữ biểu tượng mắt") \
+                    and abs(n["pos"][1] + n["size"][1] / 2 - y) <= 6:
+                if duoi and y >= min(duoi) - 8:
+                    return None
+                return n["pos"][0] + n["size"][0] / 2, n["pos"][1] + n["size"][1] / 2
+    return None

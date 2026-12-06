@@ -12,6 +12,7 @@ mat_na_ai.py – mặt nạ người / phông nền chính xác hơn cho Loop Re
 
 Không có Vision (máy cũ) -> trả None, phần mềm dùng lại cách cũ (chỉ phân vùng selfie).
 """
+import mac_bo_nho as mbn
 import hashlib
 import threading
 from collections import OrderedDict
@@ -32,7 +33,9 @@ def van_tay(img):
     return img.shape[1] / img.shape[0] // 0.01, hashlib.sha1((nho // 24).astype(np.uint8).tobytes()).hexdigest()
 
 
+@mbn.co_ho
 def _vision_tien_canh(bgr):
+    mbn.sua_vision()
     import Quartz
     import Vision
     from Foundation import NSData
@@ -55,6 +58,7 @@ def _vision_tien_canh(bgr):
     return cv2.resize(np.clip(m, 0, 1).astype(np.float32), (bgr.shape[1], bgr.shape[0]), interpolation=cv2.INTER_LINEAR)
 
 
+@mbn.co_ho
 def _vision_nguoi(bgr):
     """Tách người độ chính xác cao của Apple Vision (VNGeneratePersonSegmentationRequest, mức 'accurate').
     Rất chi tiết (sợi tóc, khe chân) nhưng chỉ tốt khi người chiếm phần lớn khung -> gọi theo từng ô."""
@@ -155,6 +159,7 @@ def _doc_pb(pb):
         Quartz.CVPixelBufferUnlockBaseAddress(pb, 1)
 
 
+@mbn.co_ho
 def _vision_tung_nguoi(bgr):
     """Nhãn từng người (0 = nền, 1..4) của Apple Vision (VNGeneratePersonInstanceMaskRequest, tối đa 4 người
     mỗi lần) ở cỡ ảnh vào."""

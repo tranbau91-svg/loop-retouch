@@ -3,7 +3,7 @@
 - neo: `loop_retouch/chan_dung_evoto.py:sang_loop`
 - lịch sử trước 30/11/2026: `git log` + docs/*.md (không chép lại)
 
-## CDG-02 · 03/12/2026 · [GÓI, CHƯA CÀI] Kéo thanh ev_* tự bật bảng; chân dung hỏng không làm mất màu; giữ chỉnh tay đang làm
+## CDG-02 · 03/12/2026 · Kéo thanh ev_* tự bật bảng; chân dung hỏng không làm mất màu; giữ chỉnh tay đang làm
 - Vì sao: thanh kéo không ăn
 - Ở đâu: loi_chinh_anh JS doi(); hoc_chan_dung_va_ap
 - Đã thử / lưu ý: CHƯA thử trên giao diện thật

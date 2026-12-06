@@ -13,6 +13,7 @@ Cần:   pip3 install "opencv-contrib-python<5" numpy mediapipe
 """
 import os, sys, urllib.request
 import numpy as np
+import lut_min  # [EVO-07]
 import cv2
 
 # ===================== GIAO DIỆN & THÔNG SỐ =====================
@@ -35,6 +36,7 @@ GIAO_DIEN = [
         {"title": "Màu mẫu", "items": [
             {"t": "ghi", "id": "mauInfo"},
             _s("hoc_muc", "Độ mạnh của mẫu", 0, 200, 100),
+            _s("lut_min", "Mịn chỗ gãy của bảng màu (da)", 0, 100, 100),   # [EVO-07]
             {"t": "bat", "k": "hoc_can_sang", "nhan": "Tự cân sáng ảnh về giống ảnh mẫu trước khi áp", "md": 1}]},
         {"title": "Cơ bản", "items": [
             {"t": "chon", "k": "che_do", "nhan": "Tùy chỉnh", "chon": ["Gốc ảnh", "Tự động"], "md": 0},
@@ -1156,17 +1158,49 @@ def doc_cube(duong):
                 so.append([float(x) for x in d.split()[:3]])
     lut = np.array(so, np.float32).reshape(N, N, N, 3).transpose(2, 1, 0, 3)   # file: R đổi nhanh nhất
     _LUT_CACHE[duong] = (mt, lut)
+    while len(_LUT_CACHE) > 48:                            # mỗi ảnh học từ Evoto một bảng: không giữ hết cả bộ trong RAM
+        try:
+            _LUT_CACHE.pop(next(iter(_LUT_CACHE)))
+        except (KeyError, StopIteration, RuntimeError):
+            break
     return lut
 
 
 def ghi_cube(duong, lut, tieu_de):
     N = lut.shape[0]
-    with open(duong, "w", encoding="utf-8") as fh:
+    tam = duong + ".tam"                                   # ghi tạm rồi đổi tên: tắt ngang không để lại bảng màu hỏng
+    with open(tam, "w", encoding="utf-8") as fh:
         fh.write('TITLE "%s"\nLUT_3D_SIZE %d\n' % (tieu_de, N))
         for b in range(N):
             for g in range(N):
                 for r in range(N):
                     fh.write("%.6f %.6f %.6f\n" % tuple(lut[r, g, b]))
+    os.replace(tam, duong)
+
+
+def sua_dao_sang(lut, phan=0.25, du=1.0):
+    """Bảng màu học: ô TỐI không được ra SÁNG hơn ô cùng sắc sáng hơn nó (đảo sáng -> hạt xám lốm đốm trong vùng đen, đo
+    03/12: 10 / 140 ảnh bị, nặng nhất lệch 56 L*). Dò theo hướng sáng dần (r+1,g+1,b+1), kéo độ sáng ô tối về mức ô kế
+    (+du L*); màu của ô giảm theo. Trả (bảng mới, số ô phải sửa)."""
+    N = lut.shape[0]
+    x = np.clip(lut, 0, 1).astype(np.float32)
+    lab = cv2.cvtColor(x.reshape(1, -1, 3), cv2.COLOR_RGB2LAB).reshape(N, N, N, 3)
+    L = lab[..., 0].copy()
+    m = int(N * phan)
+    r, g, b = np.indices((N, N, N))
+    toi = np.maximum(np.maximum(r, g), b)
+    tran = L.copy()
+    for k in range(m, -1, -1):                             # từ ô sáng xuống ô tối (theo kênh lớn nhất)
+        o = toi == k
+        tran[o] = np.minimum(L[o], tran[r[o] + 1, g[o] + 1, b[o] + 1] + du)
+    sai = L - tran > 0.5
+    if not sai.any():
+        return lut, 0
+    ti = np.where(sai, np.clip(tran, 0, 100) / np.maximum(L, 1e-3), 1.0)
+    lab[..., 0] = np.where(sai, np.clip(tran, 0, 100), L)
+    lab[..., 1:] *= np.clip(ti, 0, 1)[..., None]
+    moi = np.clip(cv2.cvtColor(lab.reshape(1, -1, 3), cv2.COLOR_LAB2RGB).reshape(N, N, N, 3), 0, 1)
+    return np.where(sai[..., None], moi, lut).astype(lut.dtype), int(sai.sum())
 
 
 def _dac_trung_poly(A):
@@ -1182,8 +1216,12 @@ def _lam_mo_3d(a, s):
     r = int(3 * s + 0.5)
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
     k /= k.sum()
-    for ax in range(3):
-        a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, r, mode="edge"), k, mode="valid"), ax, a)
+    for ax in range(3):                                   # [EVO-05] nhân ma trận thay vòng lặp từng hàng (cùng kết quả)
+        n = a.shape[ax]
+        M = np.zeros((n, n))
+        cot = np.clip(np.arange(n)[:, None] + np.arange(-r, r + 1)[None], 0, n - 1)      # ngoài lưới: kéo dài mép
+        np.add.at(M, (np.arange(n)[:, None], cot), k)     # hạt nhân đối xứng -> tích chập = tương quan
+        a = np.moveaxis(np.tensordot(M, a, axes=(1, ax)), 0, ax)
     return a
 
 
@@ -1610,7 +1648,9 @@ def mau_sac(img, p):
                 k = float(np.clip(Y(p["hoc_L_goc"]) / max(Y(L_nay), 1e-4), 0.5, 2.0))
                 if abs(k - 1) > 0.03:
                     f = np.clip((f ** 2.2) * k, 0, 1) ** (1 / 2.2)
-            f = _ap_lut3d(f, doc_cube(duong), muc_mau).astype(np.float32)
+            # [EVO-07] mịn chỗ bảng màu gãy ở tông da (vệt răng cưa, mảng bệch trên má)
+            f = lut_min.ap(f, doc_cube(duong), muc_mau, float(p.get("lut_min", 100) or 0) / 100, _ap_lut3d, _lam_mo_3d,
+                           duong).astype(np.float32)
 
     # 2. Cân trắng (Kelvin + sắc thái) và phơi sáng - làm trong không gian tuyến tính như máy ảnh
     if p["nhiet_do_k"] != 5000 or p["sac_thai"] or p["phoi_sang"]:
@@ -2359,7 +2399,8 @@ def chinh(img, mats, p, goc_nghieng=0.0, tra_tom_tat=False):
         out = da_va_mau_mat(out, mats, p)              # da, tạo khối, mắt, môi, răng
         out = toc_va_da_than(out, mats, p)             # 5. tóc, da cổ vai tay
         out = che_hoi(out, mats, p)                    # che chân tóc thưa / da đầu lộ
-        out = xoa_nhan_ao(out, mats, p)                # xoá nhăn quần áo
+    out = xoa_nhan_ao(out, mats, p)                    # xoá nhăn quần áo (+ bản đồ sáng tối Evoto: cả ảnh KHÔNG có người)
+    if mats:
         out = tao_hinh_mat(out, mats, p)
         out = dang_nguoi(out, mats, p)
     out = chi_tiet_khu_nhieu(out, p)
@@ -2433,6 +2474,10 @@ RAW_MAC = True
 # Nền "như EVOTO": bảng màu 3D học từ 18 cặp ảnh S52 (giải mã macOS -> ảnh EVOTO xuất không chỉnh). Ảnh để riêng kiểm
 # tra: lệch màu ΔE 4–7 -> 1.9–2.7 (gần như không nhận ra khi đặt cạnh). None = không áp (như macOS).
 RAW_BANG_MAU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mau_raw", "evoto_s5m2.cube")
+# [RAW-04] Bảng màu trên học từ máy Panasonic S5M2 -> chỉ áp cho RAW Panasonic (.rw2). Đo 06/12 (so ảnh Evoto xuất):
+# Sony A7M4 24 ảnh bỏ bảng màu lệch ít hơn ở 23/24 (ΔE 6,96 -> 5,41; sau khớp thanh 3,53 -> 2,94); Panasonic 23 ảnh giữ
+# bảng màu tốt hơn ở 15/23 (5,52 so 5,90). None = áp cho mọi máy (như trước 06/12).
+RAW_BANG_MAU_MAY = (".rw2",)
 # Sửa ống kính của macOS (méo hình) CẮT khung: ảnh S5M2 + 50 mm bị phóng ~1,23 % quanh tâm so với Evoto / khung cảm
 # biến (đo 9 ảnh S52: 1,0115–1,0130). Evoto giữ khung gần như không sửa (lệch ≤ 0,2 %). Tối góc không đổi khi tắt.
 # False = không sửa méo (khung như Evoto) – dùng cho chế độ "như EVOTO"; True = như macOS.
@@ -2531,7 +2576,8 @@ def giai_ma_raw_mac(data, ext, ti_le=1.0):
         if "ctx" not in _CI:
             _CI["loc"] = objc.lookUpClass("CIRAWFilter")
             _CI["ctx"] = Quartz.CIContext.contextWithOptions_(
-                {Quartz.kCIContextWorkingColorSpace: Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceExtendedLinearSRGB)})
+                {Quartz.kCIContextWorkingColorSpace: Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceExtendedLinearSRGB),
+                 Quartz.kCIContextCacheIntermediates: False})   # [PHN-04] mỗi RAW chỉ giải một lần: giữ ảnh trung gian chỉ tốn bộ nhớ GPU
             _CI["srgb"] = Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)
         with objc.autorelease_pool():
             loc = _CI["loc"].filterWithImageData_identifierHint_(NSData.dataWithBytes_length_(data, len(data)),
@@ -2552,7 +2598,7 @@ def giai_ma_raw_mac(data, ext, ti_le=1.0):
                     anh = _nen_vung_sang(anh, anh.extent())
                 except Exception:
                     pass
-            if RAW_BANG_MAU and os.path.isfile(RAW_BANG_MAU):
+            if RAW_BANG_MAU and os.path.isfile(RAW_BANG_MAU) and (RAW_BANG_MAU_MAY is None or ext in RAW_BANG_MAU_MAY):  # [RAW-04]
                 if _CI.get("cube_tep") != RAW_BANG_MAU:
                     n, du_lieu = _doc_cube(RAW_BANG_MAU)
                     _CI.update(cube_tep=RAW_BANG_MAU, cube_n=n, cube=du_lieu)
@@ -2586,13 +2632,22 @@ def xoay_theo_raw(im, data):
     return cv2.rotate(im, xoay) if xoay is not None else im
 
 
+RAW_DU_PHONG = []           # ảnh phải dùng JPEG nhúng thay cho RAW (học màu sẽ từ chối các ảnh này)
+
+
 def doc_anh_bytes(data, ten=""):
     ext = os.path.splitext(ten)[1].lower()
     if ext in (".rw2", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng"):
         if RAW_MAC:
-            im = giai_ma_raw_mac(data, ext)
-            if im is not None:
-                return im
+            for lan in range(2):                           # máy đang thiếu bộ nhớ / GPU bận: thử lại một lần trước khi
+                im = giai_ma_raw_mac(data, ext)            # đành dùng ảnh JPEG nhúng (khác màu, khác khung hình)
+                if im is not None:
+                    return im
+                if lan == 0:
+                    time.sleep(0.3)
+            RAW_DU_PHONG.append(ten)
+            del RAW_DU_PHONG[:-200]
+            print(time.strftime("%H:%M:%S"), "RAW: macOS không giải mã được", ten, "– dùng ảnh JPEG nhúng", file=sys.stderr)
         im = jpeg_nhung_lon_nhat(data)
         if im is not None and max(im.shape[:2]) >= 2500:
             return xoay_theo_raw(im, data)
@@ -3285,7 +3340,7 @@ function veCanvas(){if($("mdHist"))veMDHist();if($("dc"))veDC();["trung","toi","
 function cauHinhNhom(g){ts.nhom=ts.nhom||{};if(!ts.nhom[g])ts.nhom[g]={tong:100,rieng:{}};return ts.nhom[g]}
 function doi(k,v,dat){
  if(k=="__tong"){cauHinhNhom(nhomChon).tong=+v;const s=$("s___tong");if(s)s.value=Math.round(v);capNhat();return}
- if(trongNhom(k)){const moi=!(ts.nhom||{})[nhomChon];cauHinhNhom(nhomChon).rieng[k]=+v;if(moi){veThan();capNhat();return}}else ts[k]=+v;const r=$("t_"+k),s=$("s_"+k);
+ if(trongNhom(k)){const moi=!(ts.nhom||{})[nhomChon];cauHinhNhom(nhomChon).rieng[k]=+v;if(moi){veThan();capNhat();return}}else{ts[k]=+v;if(k.startsWith("ev_")&&k!="ev_bat"&&k!="ev_tong"&&+v&&!ts.ev_bat){ts.ev_bat=1;addEventListener("pointerup",()=>setTimeout(veThan,50),{once:true})}}const r=$("t_"+k),s=$("s_"+k);
  if(r&&dat)r.value=v; if(s){const it=timIt(k);s.value=soHien(v,it?it.buoc:1)} capNhat();
  if(k.startsWith("lv_"))veMDHist()}
 function timIt(k){for(const t of GD)for(const s of t.sections)for(const i of s.items)if(i.k==k)return i;return null}

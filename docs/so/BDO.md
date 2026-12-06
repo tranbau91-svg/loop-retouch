@@ -3,7 +3,7 @@
 - neo: `loop_retouch/loop_retouch.py:xoa_nhan_ao_va_ban_do`
 - lịch sử trước 30/11/2026: `git log` + docs/*.md (không chép lại)
 
-## BDO-02 · 03/12/2026 · [GÓI, CHƯA CÀI] Áp cả khi ảnh không có người
+## BDO-02 · 03/12/2026 · Áp cả khi ảnh không có người
 - Vì sao: trước nằm trong nhánh "có mặt" nên bị bỏ
 - Ở đâu: loi_chinh_anh.chinh
 - Đã thử / lưu ý: 52/52; chưa soi ảnh không người thật

@@ -21,6 +21,7 @@ khung Evoto đã chụp: ev_<khoá ảnh>.chan_dung.evoto.jpg (học lại khôn
 import hashlib
 import json
 import os
+import threading
 
 import cv2
 import numpy as np
@@ -95,6 +96,23 @@ def can_toan_canh(L, B, nen):
                                borderMode=cv2.BORDER_REFLECT), M, True
 
 
+_SIFT = {}                  # [EVO-05] điểm đặc trưng của vài ảnh xám vừa dùng (cùng khung Evoto được căn nhiều lần)
+_SIFT_KHOA = threading.Lock()
+
+
+def _diem_sift(x):
+    k = (x.shape, hashlib.sha1(x.tobytes()).digest())
+    with _SIFT_KHOA:
+        if k in _SIFT:
+            return _SIFT[k]
+    v = cv2.SIFT_create(6000).detectAndCompute(x, None)
+    with _SIFT_KHOA:
+        _SIFT[k] = v
+        while len(_SIFT) > 6:
+            _SIFT.pop(next(iter(_SIFT)))
+    return v
+
+
 def can_dac_trung(L, B):
     """Phép đổi khung M (toạ độ L -> toạ độ B, 3×3) bằng điểm đặc trưng SIFT trên CẢ ẢNH, mô hình CO GIÃN ĐỀU + XOAY +
     DỊCH (khung Evoto và Loop chỉ khác nhau vậy). Không dùng phép chiếu 8 bậc / chỉ nền: Evoto kéo chân dài giãn CẢ DẢI
@@ -105,9 +123,8 @@ def can_dac_trung(L, B):
     CANH = 1600
     sL, sB = min(1.0, CANH / max(L.shape[:2])), min(1.0, CANH / max(B.shape[:2]))
     xam = lambda X, s: cv2.resize(cv2.cvtColor(X, cv2.COLOR_BGR2GRAY), None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
-    sift = cv2.SIFT_create(6000)
-    kL, dL = sift.detectAndCompute(xam(L, sL), None)
-    kB, dB = sift.detectAndCompute(xam(B, sB), None)
+    kL, dL = _diem_sift(xam(L, sL))
+    kB, dB = _diem_sift(xam(B, sB))
     if dL is None or dB is None or len(kL) < 20 or len(kB) < 20:
         return None, 0, 0.0, None
     m = [a for a, b in (x for x in cv2.BFMatcher().knnMatch(dL, dB, k=2) if len(x) == 2) if a.distance < 0.75 * b.distance]
@@ -257,7 +274,7 @@ def dai_keo_doc(G, w, s):
     return p * np.clip((np.abs(p) - t0) / (t1 - t0), 0, 1)
 
 
-def hoc(L, B, nguoi, logo=None, bu_nen=None, _tra_khung=False):
+def hoc(L, B, nguoi, logo=None, bu_nen=None, _tra_khung=False, B_da=None):
     """L: Loop dựng (BGR uint8, màu đã học, chưa chân dung); B: bản xem trước Evoto có chân dung (BGR, đã bỏ logo; khung
     có thể lệch / bị cắt một dải / khác cỡ – tự căn); nguoi: mặt nạ người 0..1 cỡ L; logo: mặt nạ chữ logo của B (bool)
     hoặc None. Trả dict dữ liệu học (để luu / ap) + báo cáo; None nếu ảnh không có người; {"loi": ...} nếu khung Evoto
@@ -344,6 +361,10 @@ def hoc(L, B, nguoi, logo=None, bu_nen=None, _tra_khung=False):
     T = _mo_chuan(D, w_t, max(1.5, 0.0011 * s))
     ph = cv2.GaussianBlur(cv2.dilate(ng, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 0.004 * s)
     T *= np.clip(ph * 1.2, 0, 1)[..., None] * phu_m
+    if B_da is not None:                                   # [EVO-16] khung Evoto có da, KHÔNG bóp: sáng tối đo ở chỗ hình trùng hẳn, rồi bóp theo
+        du2 = hoc(L, B_da, nguoi, _tra_khung=True)
+        if du2 and not du2.get("loi"):
+            T = cv2.remap(du2["_T"], gx + Gs[..., 0], gy + Gs[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     T[..., 0] = np.clip(T[..., 0], -25, 25)
     T[..., 1:] = np.clip(T[..., 1:], -15, 15)
     # 3. đóng gói: khung bao phần có bóp / sáng tối, lưới cạnh dài LUOI, số nguyên (dịch chuyển 16 bit, sáng tối 8 bit)
@@ -384,7 +405,7 @@ def hoc(L, B, nguoi, logo=None, bu_nen=None, _tra_khung=False):
     if so_va.get("chap_va") is not None:                  # chấm sẵn: lúc áp biết ngay có bỏ lớp sáng tối không
         du["chap_va"] = np.float32(so_va["chap_va"])
     if _tra_khung:                                         # cho go_bop: khung Evoto đã căn + trường bóp hình đầy đủ
-        du["_B"], du["_Gs"], du["_phu"] = B, Gs, phu
+        du["_B"], du["_Gs"], du["_phu"], du["_T"] = B, Gs, phu, T
     return du
 
 

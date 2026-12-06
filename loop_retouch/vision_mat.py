@@ -11,6 +11,7 @@ Dùng:
     if vision_mat.CO_VISION:
         mats = vision_mat.tim_mat(anh_bgr)   # [{'box': [x, y, w, h], 'q': 0..1 hoặc None}, ...]
 """
+import mac_bo_nho as mbn
 import math
 import os
 import tempfile
@@ -56,6 +57,7 @@ def _cac_o(W, H):
                    int(min(W, (c + 1) * tw + tw * CHONG)), int(min(H, (r + 1) * th + th * CHONG)))
 
 
+@mbn.co_ho
 def _mat_trong_o(img, o, tep_tam):
     x0, y0, x1, y1 = o
     cv2.imwrite(tep_tam, img[y0:y1, x0:x1], [cv2.IMWRITE_JPEG_QUALITY, 94])
@@ -106,6 +108,7 @@ def tim_mat(img):
     return giu
 
 
+@mbn.co_ho
 def diem_tham_my(img):
     """Điểm thẩm mỹ cả ảnh của Apple (-1 xấu .. 1 đẹp): bố cục, ánh sáng, màu, độ nét. None nếu không có."""
     if not CO_VISION or img is None or not hasattr(Vision, "VNCalculateImageAestheticsScoresRequest"):

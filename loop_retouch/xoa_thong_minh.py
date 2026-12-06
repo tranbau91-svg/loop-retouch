@@ -42,7 +42,14 @@ def lam_sach(ds):
         except (TypeError, ValueError):
             r = 0.01
         if d:
-            kq.append({"d": d, "r": min(0.3, max(0.0005, r))})
+            k = {"d": d, "r": min(0.3, max(0.0005, r))}
+            v = [q for q in ([[float(min(2, max(-1, a))), float(min(2, max(-1, b)))] for a, b in c[:3000]]
+                             for c in (n.get("v") or [])[:40]) if len(q) >= 3]
+            if v:                                  # [XOA-01] nét do máy nhớ vật: đa giác (có thể có lỗ chừa người)
+                k["v"] = v
+                if n.get("nho"):
+                    k["nho"] = str(n["nho"])[:80]
+            kq.append(k)
     return kq
 
 
@@ -102,6 +109,11 @@ def mat_na(net, W, H):
     m = np.zeros((H, W), np.uint8)
     canh = max(W, H)
     for n in net:
+        if n.get("v"):                             # [XOA-01]
+            t = np.zeros_like(m)
+            cv2.fillPoly(t, [np.int32(np.round(np.float64(q) * (W, H))) for q in n["v"]], 255)
+            m |= t
+            continue
         r = max(1, int(round(n["r"] * canh)))
         pts = [(int(round(x * W)), int(round(y * H))) for x, y in n["d"]]
         for a, b in zip(pts, pts[1:] or pts):

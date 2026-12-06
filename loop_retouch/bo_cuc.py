@@ -20,6 +20,7 @@ Mỗi khung thử được chấm điểm: đặt đúng điểm bố cục, kh�
 cổ tay), đủ khoảng trống trên đầu, giữ phần ảnh thu hút ánh nhìn, không cắt ngang mặt người đứng ở rìa, cỡ chủ thể
 vừa khung. Khung điểm tốt nhất được chọn.
 """
+import mac_bo_nho as mbn
 import cv2
 import numpy as np
 
@@ -29,6 +30,7 @@ CHU_THE = ["Tất cả mọi người", "Cô dâu & chú rể", "Người nổi 
 _DOI = {"co_dau", "chu_re", "cap_doi"}
 
 
+@mbn.co_ho
 def saliency(bgr):
     """Bản đồ thu hút ánh nhìn 0..1 (cỡ ảnh) của Apple Vision; None nếu không có."""
     try:

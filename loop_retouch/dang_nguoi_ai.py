@@ -11,6 +11,7 @@ dang_nguoi_ai.py – CHỈNH DÁNG TOÀN THÂN kiểu Evoto cho Loop Retouch (ch
 3. Mỗi người dùng thông số theo NHÓM của mình (Cô dâu, Chú rể, Nam, Nữ… – hệ nhóm của lõi), nên có thể làm thon eo
    cô dâu mà không đụng chú rể. Chiều cao (kéo chân) là phép kéo dọc chung cho cả ảnh để sàn không bị gãy.
 """
+import mac_bo_nho as mbn
 import threading
 from collections import OrderedDict
 
@@ -75,6 +76,7 @@ _LOI = {}
 
 
 # ===================== nhận dáng người =====================
+@mbn.co_ho
 def _vision_dang(bgr):
     import Vision
     from Foundation import NSData

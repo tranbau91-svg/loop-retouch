@@ -274,6 +274,19 @@ def khu_nhieu(bgr, h, k, tru=None):
     return (np.clip(cv2.cvtColor(lab, cv2.COLOR_LAB2BGR), 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
+def muc(v):
+    """[PHN-06] thanh Da mới (0–200, 100 = như học) -> hệ số: 0–100 thẳng, trên 100 tăng nhanh (200 = 4 lần) – trước
+    đây 200 chỉ gấp đôi phần học vốn nhẹ nên kéo hết thanh vẫn khó thấy."""
+    v = max(0.0, float(v)) / 100
+    return v if v <= 1 else 1 + 3 * (v - 1)
+
+
+def nguoc(k):
+    """Hệ số -> giá trị thanh (ngược của muc)."""
+    k = max(0.0, float(k))
+    return 100 * k if k <= 1 else 100 * (1 + (k - 1) / 3)
+
+
 def ap(bgr, mats, p, phan_vung=None, da_than=None):
     """bgr uint8 (ảnh sau màu). mats: khuôn mặt (box, lm, fp nếu có). p: thông số. Trả ảnh mới (hoặc chính bgr)."""
     tong = float(p.get("da_moi", 0) or 0) / 100
@@ -284,15 +297,15 @@ def ap(bgr, mats, p, phan_vung=None, da_than=None):
     h = hoc()
     if not h:
         return bgr
-    k_min = tong * float(p.get("dm_min", 100)) / 100
+    k_min = tong * muc(p.get("dm_min", 100))            # [PHN-06]
     k_van = tong * float(p.get("dm_van", 100)) / 100
-    k_sang = tong * float(p.get("dm_sang", 100)) / 100
-    k_deu = tong * float(p.get("dm_deu", 100)) / 100
+    k_sang = tong * muc(p.get("dm_sang", 100))            # [PHN-06]
+    k_deu = tong * muc(p.get("dm_deu", 100))            # [PHN-06]
     k_net = tong * float(p.get("dm_net", 100)) / 100
     k_mat = tong * float(p.get("dm_mat", 100)) / 100
     k_toc = tong * float(p.get("dm_toc", 100)) / 100
-    k_than = tong * float(p.get("dm_than", 100)) / 100
-    k_nhieu = tong * float(p.get("dm_nhieu", 100)) / 100
+    k_than = tong * muc(p.get("dm_than", 100))            # [PHN-06]
+    k_nhieu = tong * muc(p.get("dm_nhieu", 100))            # [PHN-06]
     k_van_toan_cuc[0] = k_van
     H, W = bgr.shape[:2]
     mats = [f for f in mats if max(f["box"][2], f["box"][3]) >= 40]

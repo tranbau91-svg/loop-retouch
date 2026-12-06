@@ -18,8 +18,12 @@ Chọn việc trong bảng → câu lệnh tự chép sẵn, Claude tự mở �
 Không thấy `/lr`? Gõ chữ thường: **lr …** hoặc **tiếp tục Loop**.
 
 ## Mã chức năng
-EVO học từ Evoto · DAM da · RAW giải mã, ống kính · MAU bảng màu · BDO bản đồ sáng tối
-CDG chân dung · MNA mặt nạ · XUA xuất ảnh · PHN phiên, dự án, giao diện · AIT AI tự chỉnh
+**Theo tab** (trong Loop: bấm nút `MÃ ?` ở đầu mỗi bảng, hoặc `?` ở cột trái → hướng dẫn + Chép lệnh)
+AIT Màu AI · MAU Màu sắc · MNA Mặt nạ · NEN Phông nền · CTI Chi tiết · NHD Nhận diện · CDG Chân dung
+DAM Da · KMT Khuôn mặt · MRA Mắt & Răng · TDM Trang điểm · DNG Dáng · CAT Cắt & Xoay
+EVO Học từ Evoto · PHN Dự án, lịch sử, giao diện · CSN Cài sẵn, thư viện phong cách · XOA Xoá · XUA Xuất
+**Không có tab**: RAW giải mã, ống kính · BDO bản đồ sáng tối
+Ví dụ: `/lr MRA răng bị xám (ảnh P1076586.RW2)`
 
 ## Mẹo
 Nói: **tên ảnh + đang thấy gì + muốn ra sao**, kèm ảnh chụp màn hình. Mỗi phiên một việc, cuối phiên `/lr xong`.
